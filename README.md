@@ -150,6 +150,10 @@ Details: [Architecture](docs/ARCHITECTURE.md) · [Simulation spec](docs/SIMULATI
   shortage itself (38 of 157 in the drought scenario). A shock in the first days of a run isn't
   cited, because there is no normal period to compare with. In custom scenarios, a very weak
   shock can be cited next to a strong one without having been needed.
+- **How far to trust the but-for check:** the shipped scenarios are an easy test, because a town
+  without a shock posts almost no quests. In a busy town, small changes shift when quests post, so
+  the check can call a harmless shock needed. A placebo that cut farm output by 0.1% during the
+  mine disaster got that verdict for 217 of 972 quests (10 seeds).
 - **Bounded:** there's at most one live contract per need, plus cooldowns, a global cap and a
   per-day cap. These hold under three simultaneous extreme shocks and against a random "chaos
   player".
