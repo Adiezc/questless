@@ -20,6 +20,24 @@ All notable changes to this project are documented here. The format follows
   can't be combined with land claims yet. Design reviewed by a Claude Fable 5.2 subagent.
 
 ### Fixed
+- A road shock that held nothing up is no longer cited as a cause. A road at 80-95% capacity
+  still moved the whole backlog, yet contracts for ore or food shortages blamed it: with a 95%
+  road beside a mine collapse or a drought, all 63 such citations over 4 seeds failed
+  `but_for`. A road shock now counts only if goods were left waiting on at least one of its
+  days. Site shocks that barely matter (a mine at 99% alongside a real collapse) are still
+  cited; see `but_for` for whether a shock was necessary.
+- Two identical shocks on the same day (the dashboard's Shock button pressed twice) are both
+  cited. Only the first was.
+- The dashboard's event log listed scenario shocks, with their end date, before they happened.
+  It now shows what `Simulation.shocks()` has announced.
+- Crashes: guild loans with a thrift trait of 1.0 (division by zero); a transport job for a guild
+  with no coin when haulage is free (now counted as "unfunded"); a player shock with no name,
+  which failed days later when a contract cited it. A shock with a missing name or a factor that isn't a number is now an
+  `ActionError`.
+- `questless run`, `replay` and `repro` print one line and exit 2 for a missing or invalid file.
+  `repro` used to exit 1, its code for "reproduced". `run`, `export` and `diff` reject negative
+  days and empty seed lists instead of reporting success on no data.
+- A run with a negative seed saved a file that couldn't be loaded.
 - `docs/VALIDATION.md` D3: the "off" row said 2 of 10 seeds stay near base; measured the same
   way as the other rows it's 4 of 10 in the second year and 3 of 10 late.
 

@@ -256,3 +256,26 @@ def test_m16_2_transport_quote_is_the_whole_reward():
                 assert sim.quote(cid) == Quote("haul", 0, c.reward)
                 return
     pytest.skip("no transport contract in 90 days of bandits")
+
+
+@pytest.mark.parametrize(
+    ("factor", "name", "message"),
+    [
+        (0.5, None, "needs a name"),
+        (0.5, " ", "needs a name"),
+        ("0.5", "Bandits", "must be a number"),
+        (None, "Bandits", "must be a number"),
+    ],
+)
+def test_shock_rejects_arguments_of_the_wrong_type(sim, factor, name, message):
+    before = sim.world.state_hash()
+    with pytest.raises(ActionError, match=message):
+        sim.shock("transport_capacity", factor, 10, name)
+    assert sim.world.state_hash() == before and not sim.world.actions
+
+
+def test_a_run_with_a_negative_seed_can_be_loaded_again(tmp_path):
+    sim = Simulation.from_scenario(SCENARIOS / "baseline.toml", seed=-1)
+    sim.step(5)
+    path = save(sim.world, tmp_path / "run.json")
+    assert load(path).state_hash() == sim.world.state_hash()

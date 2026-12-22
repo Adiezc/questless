@@ -273,6 +273,9 @@ class ContractBoard:
             premium = max(premium * (1 + rep / 1000), 1.0)
         # Premium and urgency are >= 1, so the reward always covers at least market value.
         reward = max(min(round(qty * unit_value * premium * _urgency(world, cand)), cap), 1)
+        if reward > cap:  # units worth nothing (free haulage) and a funder without a coin
+            report.suppressed["unfunded"] += 1
+            return None
         if reward < cfg.min_reward:
             report.suppressed["too_small"] += 1
             return None

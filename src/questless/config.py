@@ -537,7 +537,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     cfg = ScenarioConfig(
         name=str(sc["name"]),
         description=str(sc.get("description", "")),
-        seed=_nonneg_int(sc["seed"], "scenario.seed"),
+        seed=_int(sc["seed"], "scenario.seed"),
         days=_pos_int(sc["days"], "scenario.days"),
         guilds_enabled=bool(sc.get("guilds", True)),
         goods=goods,

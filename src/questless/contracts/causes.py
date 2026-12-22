@@ -56,7 +56,8 @@ class _Walk:
     visited: set[Asset] = field(default_factory=set)
     parent: str | None = None
     exclude_parent: tuple | None = None  # the contract's own need key: a repost is not a parent
-    shocks_seen: dict = field(default_factory=dict)  # shock -> evidence index
+    # id(shock) -> evidence index. By identity: two equal shocks are still two causes.
+    shocks_seen: dict[int, int] = field(default_factory=dict)
 
     def add(self, ev: Evidence) -> int:
         self.chain.append(ev)
@@ -212,6 +213,7 @@ def _share_rise(
 def _cited_shocks(walk: _Walk, effect: ShockEffect, site: Site | None = None) -> list:
     """Shocks that can explain the shortage: they cut output (factor < 1), started in the lookback
     window and overlap the shortage, allowing ``SHOCK_MARGIN`` days for their effect to wear off.
+    A road shock must also have held something up (``_road_was_short``).
     Most recent first, so the chain's first shock (the summary's root) is the latest cause."""
     tick = walk.world.tick
     found = [
@@ -225,20 +227,29 @@ def _cited_shocks(walk: _Walk, effect: ShockEffect, site: Site | None = None) ->
             (tick - LOOKBACK <= s.start and s.end + SHOCK_MARGIN > walk.since)
             or _unrecovered(walk.world, s, tick)
         )
+        and (effect is not ShockEffect.TRANSPORT_CAPACITY or _road_was_short(walk.world, s))
     ]
     return sorted(found, key=lambda s: s.start, reverse=True)
+
+
+def _road_was_short(world: World, shock) -> bool:
+    """Whether goods were left waiting on any day of a road shock so far. If the reduced capacity
+    still moved the whole backlog every day, the world is exactly the one without the shock, so
+    it caused nothing."""
+    days = world.stats[shock.start : min(shock.end, world.tick + 1)]
+    return any(d.transport.backlog > d.transport.capacity for d in days if d.transport)
 
 
 def _site_shocks(walk: _Walk, prof: Profession) -> list[int]:
     site = walk.world.config.professions[prof].site
     out = []
     for shock in _cited_shocks(walk, ShockEffect.SITE_OUTPUT, site):
-        if shock not in walk.shocks_seen:
+        if id(shock) not in walk.shocks_seen:
             idx = walk.add(_shock_evidence(walk, shock))
             if shock.end + SHOCK_MARGIN <= walk.since:  # cited only because it never recovered
                 idx = walk.add(_aftermath_evidence(walk, shock, idx))
-            walk.shocks_seen[shock] = idx
-        out.append(walk.shocks_seen[shock])
+            walk.shocks_seen[id(shock)] = idx
+        out.append(walk.shocks_seen[id(shock)])
     return out
 
 
@@ -267,9 +278,9 @@ def _aftermath_evidence(walk: _Walk, shock, shock_idx: int) -> Evidence:
 def _transport_shocks(walk: _Walk) -> list[int]:
     out = []
     for shock in _cited_shocks(walk, ShockEffect.TRANSPORT_CAPACITY):
-        if shock not in walk.shocks_seen:  # one evidence item per shock, however reached
-            walk.shocks_seen[shock] = walk.add(_shock_evidence(walk, shock))
-        out.append(walk.shocks_seen[shock])
+        if id(shock) not in walk.shocks_seen:  # one evidence item per shock, however reached
+            walk.shocks_seen[id(shock)] = walk.add(_shock_evidence(walk, shock))
+        out.append(walk.shocks_seen[id(shock)])
     return out
 
 

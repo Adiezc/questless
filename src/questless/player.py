@@ -176,6 +176,10 @@ def shock(
     if eff is ShockEffect.SITE_OUTPUT and where is None:
         raise ActionError("site_output shocks need a site")
     _positive(duration)
+    if not isinstance(name, str) or not name.strip():
+        raise ActionError("a shock needs a name")
+    if isinstance(factor, bool) or not isinstance(factor, int | float):
+        raise ActionError("factor must be a number")
     if not math.isfinite(factor):
         raise ActionError("factor must be a finite number")
     if factor < 0:

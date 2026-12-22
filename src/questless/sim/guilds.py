@@ -108,10 +108,13 @@ def lend_working_capital(world: World) -> dict[str, dict[str, int]]:
 def loan_target(world: World, npc_id: str) -> int:
     """Wallet a member needs so that ``market.budget`` lets it buy a replacement for broken
     equipment and (for a crafter) one craft's inputs, with its food reserve kept and today's food
-    still to buy. Zero for a member with nothing to buy."""
+    still to buy. Zero for a member with nothing to buy, or so thrifty (1.0) that it never spends:
+    no loan would let it bid."""
     from questless.sim.market import stock_target
 
     npc = world.npcs[npc_id]
+    if npc.traits.thrift >= 1:
+        return 0
     kit = working_capital(world, npc_id, 0)  # equipment if broken, plus one craft's inputs
     reserve = stock_target(world, npc, Asset.FOOD) * world.unit_price(Asset.FOOD)
     spendable = max(math.ceil(kit / (1 - npc.traits.thrift)), kit + reserve) if kit else 0

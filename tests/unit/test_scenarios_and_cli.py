@@ -58,3 +58,37 @@ def test_cli_json_and_replay(tmp_path, capsys):
     assert data["contracts"] and data["contracts"][0]["why"]
     assert main(["replay", str(save)]) == 0
     assert "verified" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", ["run", "replay", "repro", "export"])
+@pytest.mark.parametrize("content", [None, "not a scenario {", "{}"])
+def test_cli_reports_unusable_files_in_one_line(tmp_path, capsys, command, content):
+    """Exit 2, not a traceback. For ``repro`` this matters most: 1 means "bug reproduced"."""
+    path = tmp_path / "input.json"
+    if content is not None:
+        path.write_text(content)
+    extra = ["--out", str(tmp_path / "out")] if command == "export" else []
+    assert main([command, str(path), *extra]) == 2
+    err = capsys.readouterr().err
+    assert len(err.strip().splitlines()) == 1
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["run", "--days", "-1"],
+        ["export", "--days", "-2"],
+        ["export", "--days", "0"],
+        ["export", "--seeds", "0"],
+        ["export", "--seeds", "5-3"],
+    ],
+)
+def test_cli_rejects_runs_that_would_simulate_nothing(tmp_path, args):
+    command, *flags = args
+    if command == "export":
+        flags += ["--out", str(tmp_path / "out")]
+    try:
+        code = main([command, str(SCENARIOS / "baseline.toml"), *flags])
+    except SystemExit as exc:  # argparse's own errors
+        code = exc.code
+    assert code == 2 and not (tmp_path / "out").exists()
