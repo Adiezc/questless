@@ -86,6 +86,7 @@ Headless:
 ```bash
 uv run questless run scenarios/iron_shortage.toml           # contracts and why they exist
 uv run questless run scenarios/drought.toml --json          # machine-readable
+uv run questless run scenarios/drought.toml --causes        # test which shocks each one needed
 uv run questless run scenarios/bandits.toml --save s.json   # save the run
 uv run questless replay s.json                              # rebuild it and verify the state hash
 uv run questless repro bug.json                              # replay a bug report and check what it saw
@@ -138,23 +139,30 @@ Details: [Architecture](docs/ARCHITECTURE.md) · [Simulation spec](docs/SIMULATI
   metric key. Decision records, such as what a guild held when it paid, can't be re-measured
   later, so `verify()` also replays the run from the scenario and the player's actions and checks
   that it posts exactly the same contract. That detects an invented root cause or an edited
-  decision record. It shows the record is genuine, not that the cause is right: the next check
-  tests that.
+  decision record. It shows the record is genuine, not that the cause is right: the next two
+  checks test that.
 - **Cited shocks are tested, not just named:** `sim.but_for(cid)` replays the run without each
   shock a quest cites and checks that the same need doesn't post anyway within a week. In the
   four shipped shock scenarios (5 seeds, 120 days, no player), 752 of 898 quests cite a shock. All
   722 with a conclusive verdict pass; the other 30 posted too close to the end of the run to
   tell. With an active player the verdict is often inconclusive, because what the player would
   have done without the shock can't be replayed.
-- **What the explanations miss:** some quests cite no shock, and some give no cause beyond the
-  shortage itself (38 of 157 in the drought scenario). A shock in the first days of a run isn't
-  cited, because there is no normal period to compare with. In custom scenarios, a very weak
-  shock can be cited next to a strong one without having been needed.
-- **How far to trust the but-for check:** the shipped scenarios are an easy test, because a town
-  without a shock posts almost no quests. In a busy town, small changes shift when quests post, so
-  one replay can make a harmless shock look needed. Applying the same rule to a placebo that cut
-  farm output by 0.1% during the mine disaster got that result for 217 of 972 quests (10 seeds).
-  Most of those quests don't cite the placebo, so `but_for` itself would not have tested it.
+- **Causes can be tested, cited or not:** a chain can miss a shock (one in the first days of a
+  run, say) or cite one that made no difference. `sim.tested_causes(cid)` replays the run without
+  each shock that had started and asks whether *anyone* still posts a quest for that good within
+  14 days. Small changes shift when quests post, so it repeats every replay with three 0.1%
+  nudges and says "can't tell" unless they all agree. On 10 seeds not used to design it:
+
+  | Shock | Quests | Needed | Not needed | Can't tell |
+  |---|---|---|---|---|
+  | Iron Shortage | 359 | 89% | 0% | 11% |
+  | Mine Disaster | 1,017 | 85% | 1% | 14% |
+  | Drought | 383 | 46% | 0% | 54% |
+  | Bandits | 163 | 87% | 0% | 13% |
+  | Placebo: 1% less farm or mine output, next to a real shock | 2,536 | **0%** | 81% | 19% |
+
+  Once the player acts, later quests get "can't tell", because nobody knows what the player would
+  have done without the shock. A shortage with no shock behind it has nothing to test.
 - **Bounded:** there's at most one live contract per need, plus cooldowns, a global cap and a
   per-day cap. These hold under three simultaneous extreme shocks and against a random "chaos
   player".
@@ -214,6 +222,7 @@ sim = Simulation.from_scenario("scenarios/iron_shortage.toml")
 cid = sim.run_until_contract()           # day 30: the Blacksmiths Guild posts C-0001
 print("\n".join(sim.explain(cid)))       # the causal chain above
 assert sim.verify(cid) == []             # numbers re-check, and a replay posts the same quest
+print(sim.tested_causes(cid)[0].render())  # was the mine collapse really needed?
 
 c = sim.contract(cid)
 sim.accept(cid)
