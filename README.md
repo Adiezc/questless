@@ -4,9 +4,9 @@
 
 Questless is an open-source, deterministic **quest-economy engine for MMO-style worlds**. A settlement
 of 100 rule-based NPCs farms, mines, forges, hauls and trades. When the economy leaves needs unmet,
-NPCs, guilds and the town post **funded** player contracts. Every contract can answer the question
-*"Why does this quest exist?"* with a causal chain built from recorded data, and each number in that
-chain can be re-measured to prove it.
+NPCs, guilds and the town post **funded** player contracts. Every contract comes with a chain of
+recorded facts that answers *"Why does this quest exist?"* as far back as the engine can trace it.
+Anyone can check that chain by re-measuring its numbers and replaying the run.
 
 ![The Questless dashboard: a settlement map, a quest board, and the causal chain behind the selected contract](docs/images/dashboard.png)
 
@@ -16,7 +16,7 @@ Questless has two halves:
 
 | | What it is | Status |
 |---|---|---|
-| **The engine** | A small, tested Python engine (one settlement, 100 NPCs, 4 goods) with a dashboard, API and CLI. Coin and goods are conserved every simulated day, every quest is funded and explains itself, and every run replays exactly. | **Working today** (v0.3.0, 400+ tests) |
+| **The engine** | A small, tested Python engine (one settlement, 100 NPCs, 4 goods) with a dashboard, API and CLI. Coin and goods are conserved every simulated day, every quest is funded and carries a checkable explanation, and every run replays exactly. | **Working today** (v0.3.0, 400+ tests) |
 | **The blueprint** | A public [roadmap](docs/ROADMAP.md) and [build guide](docs/BUILD_GUIDE.md) for the systems a 2030s megaserver MMO would need: futures and central banks, courts, elections, diplomacy, ecology, fair automation instead of bots, privacy by design, AI steward NPCs, and real-world skills taught through play. | **Planned and open for contributors** (v0.2 to v0.6, about 70 milestones) |
 
 It is **not a game**: there's no 3D client, no combat and no multiplayer server. It's the
@@ -134,15 +134,27 @@ Details: [Architecture](docs/ARCHITECTURE.md) · [Simulation spec](docs/SIMULATI
 - **Conservation:** coin and goods are conserved on every simulated day. All changes go through
   one ledger, and no balance ever goes negative.
 - **Every contract is funded:** escrow always equals the rewards of live contracts.
-- **Every contract explains itself, verifiably:** the counterfactual test (same seed, no shock)
-  produces no such contract. `verify()` re-measures every number in the chain, then replays the
-  run from the scenario and the player's actions and checks that it posts exactly the same
-  contract, so an invented root cause or an edited decision record is detected too.
+- **Every contract's explanation can be checked:** `verify()` re-measures each number that has a
+  metric key. Decision records, such as what a guild held when it paid, can't be re-measured
+  later, so `verify()` also replays the run from the scenario and the player's actions and checks
+  that it posts exactly the same contract. That detects an invented root cause or an edited
+  decision record. It shows the record is genuine, not that the cause is right: the next check
+  tests that.
 - **Cited shocks are tested, not just named:** `sim.but_for(cid)` replays the run without each
-  shock a quest cites and checks that the same need doesn't post anyway within a week. Every
-  shock-citing quest in the shipped scenarios passes (486 of 486 over 5 seeds, no player). With an
-  active player the verdict is often marked inconclusive, because what the player would have done
-  without the shock can't be replayed.
+  shock a quest cites and checks that the same need doesn't post anyway within a week. In the
+  four shipped shock scenarios (5 seeds, 120 days, no player), 752 of 898 quests cite a shock. All
+  722 with a conclusive verdict pass; the other 30 posted too close to the end of the run to
+  tell. With an active player the verdict is often inconclusive, because what the player would
+  have done without the shock can't be replayed.
+- **What the explanations miss:** some quests cite no shock, and some give no cause beyond the
+  shortage itself (38 of 157 in the drought scenario). A shock in the first days of a run isn't
+  cited, because there is no normal period to compare with. In custom scenarios, a very weak
+  shock can be cited next to a strong one without having been needed.
+- **How far to trust the but-for check:** the shipped scenarios are an easy test, because a town
+  without a shock posts almost no quests. In a busy town, small changes shift when quests post, so
+  one replay can make a harmless shock look needed. Applying the same rule to a placebo that cut
+  farm output by 0.1% during the mine disaster got that result for 217 of 972 quests (10 seeds).
+  Most of those quests don't cite the placebo, so `but_for` itself would not have tested it.
 - **Bounded:** there's at most one live contract per need, plus cooldowns, a global cap and a
   per-day cap. These hold under three simultaneous extreme shocks and against a random "chaos
   player".
