@@ -92,3 +92,16 @@ def test_cli_rejects_runs_that_would_simulate_nothing(tmp_path, args):
     except SystemExit as exc:  # argparse's own errors
         code = exc.code
     assert code == 2 and not (tmp_path / "out").exists()
+
+
+def test_cli_run_causes_prints_tested_causes_only_when_asked(capsys):
+    run = ["run", str(SCENARIOS / "iron_shortage.toml"), "--days", "35"]
+    assert main(run) == 0
+    assert "tested:" not in capsys.readouterr().out
+    assert main([*run, "--causes"]) == 0
+    assert "tested: Mine collapse: needed." in capsys.readouterr().out
+    assert main([*run, "--json"]) == 0
+    assert "tested_causes" not in json.loads(capsys.readouterr().out)["contracts"][0]
+    assert main([*run, "--json", "--causes"]) == 0
+    cause = json.loads(capsys.readouterr().out)["contracts"][0]["tested_causes"][0]
+    assert (cause["name"], cause["verdict"], cause["cited"]) == ("Mine collapse", "needed", True)

@@ -18,6 +18,7 @@ import pandas as pd
 import streamlit as st
 
 from questless import Simulation
+from questless.audit import NotReplayable
 from questless.contracts.model import ContractKind, Status
 from questless.player import ActionError, Quote, quote_buy, quote_caravan
 from questless.sim.ledger import GOODS
@@ -71,7 +72,7 @@ st.markdown(
 def load(label: str, seed: int) -> None:
     sim = Simulation.from_scenario(ROOT / "scenarios" / SCENARIOS[label], seed=seed)
     first = sim.run_until_contract(max_days=45)  # open on a live quest, not an empty board
-    st.session_state.update(sim=sim, selected=first, scenario=label, seed=seed)
+    st.session_state.update(sim=sim, selected=first, scenario=label, seed=seed, tested={})
 
 
 def sim() -> Simulation:
@@ -323,11 +324,31 @@ with why_col:
             st.error("Provenance check failed: " + "; ".join(problems))
         else:
             st.markdown(
-                f'<div class="ql-verified"><b>Verified.</b> All {measured} measured facts '
+                f'<div class="ql-verified"><b>Verified record.</b> All {measured} measured facts '
                 "re-check against the simulation record, and a replay of this run posts exactly "
-                "this quest for exactly these reasons.</div>",
+                "this quest with exactly this chain.</div>",
                 unsafe_allow_html=True,
             )
+        # A quest's verdicts don't change as days pass, so they are kept once tested.
+        tested = st.session_state.setdefault("tested", {})
+        testable = c.id not in tested and any(x["started"] <= c.created_tick for x in s.shocks())
+        if testable and st.button(
+            "Test which shocks it needed",
+            key=f"causes-{c.id}",
+            icon=":material/science:",
+            help="Replays the run without each shock and checks whether anyone still posts a "
+            "quest for this good. Takes a few seconds.",
+        ):
+            with st.spinner("Replaying the run without each shock..."):
+                try:
+                    tested[c.id] = s.tested_causes(c.id)
+                except NotReplayable as exc:
+                    st.error(str(exc))
+        if causes := tested.get(c.id):
+            if causes[0].reason and len({t.reason for t in causes}) == 1:
+                st.markdown(f"Can't tell which shocks this quest needed. {causes[0].reason}")
+            else:
+                st.markdown("\n".join(f"- {t.render()}" for t in causes))
         if steps:
             tags = {i: EVIDENCE_GROUP.get(chain[i].kind, ("", "Fact"))[1] for i in steps}
             chips = {  # add the day only where two facts share a tag
@@ -576,8 +597,10 @@ change the world, which creates new activity.
   nobody could sell), never mere poverty.
 - **Every contract is funded.** The reward is escrowed by the NPC, its guild or the town before
   the contract is posted. A guild that cannot afford it posts less, or nothing.
-- **Every contract explains itself.** The chain on the right is assembled from recorded statistics,
-  and each number is re-measured to verify it.
+- **Every contract shows its reasons.** The chain on the right is assembled from recorded
+  statistics, and each measured number is checked again.
+- **Causes can be tested.** The run is replayed without each shock to see whether anyone still
+  posts a quest for the same good.
 - **Everything is reproducible.** Same scenario, same seed and same actions give the same world.
 
 Source, tests and docs: see the repository README.

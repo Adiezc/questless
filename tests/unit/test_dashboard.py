@@ -35,3 +35,18 @@ def test_event_log_never_reveals_a_shock_or_its_end_in_advance():
     assert _shock_log(5) == []
     assert _shock_log(20) == [(15, "Mine collapse began")]
     assert _shock_log(50) == [(15, "Mine collapse began"), (45, "Mine collapse ended")]
+
+
+def test_causes_are_tested_on_request_and_kept_as_days_pass():
+    sim = Simulation.from_scenario(SCENARIOS / "iron_shortage.toml")
+    cid = sim.run_until_contract()
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.session_state["selected"] = cid
+    app.run()
+    assert not any("Mine collapse: needed." in m.value for m in app.markdown)
+    app.button(key=f"causes-{cid}").click().run()
+    sim.step(3)
+    app.run()
+    assert not app.exception
+    assert any("Mine collapse: needed." in m.value for m in app.markdown)

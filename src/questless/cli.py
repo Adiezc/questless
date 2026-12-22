@@ -4,6 +4,7 @@
 
 questless run scenarios/iron_shortage.toml            # contracts and why they exist
 questless run scenarios/drought.toml --days 60 --json
+questless run scenarios/drought.toml --causes         # and which shocks each one needed
 questless run scenarios/baseline.toml --save saves/base.json
 questless replay saves/base.json                      # rebuild and verify a save
 questless diff --base origin/main                     # economy impact of your changes
@@ -14,6 +15,7 @@ questless demo                                        # open the interactive das
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import math
 import sys
@@ -62,6 +64,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--json", action="store_true", help="machine-readable output")
     run.add_argument("--save", metavar="PATH", help="write a save file at the end")
     run.add_argument("--brief", action="store_true", help="omit provenance chains")
+    run.add_argument(
+        "--causes",
+        action="store_true",
+        help="test which shocks each contract needed, by replaying the run without them "
+        "(several replays per shock)",
+    )
 
     rep = sub.add_parser("replay", help="replay a save file and verify it reproduces exactly")
     rep.add_argument("save")
@@ -139,7 +147,6 @@ def _diff(args: argparse.Namespace) -> int:
     """Run the scenario × seed grid on ``--base`` (in a temporary git worktree, with that commit's
     own engine) and on the working tree, then report what changed. Only scenarios present in both
     are compared."""
-    import dataclasses
     import os
     import shutil
     import subprocess
@@ -289,7 +296,7 @@ def _run(args: argparse.Namespace) -> int:
     if args.save:
         sim.save(args.save)
     if args.json:
-        print(json.dumps(_as_json(sim, elapsed), indent=2))
+        print(json.dumps(_as_json(sim, elapsed, causes=args.causes), indent=2))
         return 0
 
     cfg = sim.config
@@ -310,6 +317,9 @@ def _run(args: argparse.Namespace) -> int:
         if not args.brief:
             for line in sim.explain(c.id):
                 print(f"          · {line}")
+        if args.causes:
+            for cause in sim.tested_causes(c.id):
+                print(f"          tested: {cause.render()}")
         print()
     summary = sim.summary()
     print("suppressed:", ", ".join(f"{k} {v}" for k, v in sorted(summary["suppressed"].items())))
@@ -352,7 +362,7 @@ def _replay(args: argparse.Namespace) -> int:
     return 0
 
 
-def _as_json(sim: Simulation, elapsed: float) -> dict:
+def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
     return {
         "scenario": sim.config.name,
         "seed": sim.config.seed,
@@ -374,6 +384,11 @@ def _as_json(sim: Simulation, elapsed: float) -> dict:
                 "parent": c.parent_id,
                 "reason": c.reason,
                 "why": sim.explain(c.id),
+                **(
+                    {"tested_causes": [dataclasses.asdict(t) for t in sim.tested_causes(c.id)]}
+                    if causes
+                    else {}
+                ),
             }
             for c in sim.contracts()
         ],

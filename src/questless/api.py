@@ -28,6 +28,7 @@ from typing import Any
 
 from questless import audit as checks
 from questless import bugreport, persistence
+from questless.attribution import CauseTester, TestedCause
 from questless.config import ScenarioConfig, load_scenario
 from questless.contracts import causes
 from questless.contracts.model import Contract, Status
@@ -49,6 +50,7 @@ class Simulation:
     def __init__(self, world: World) -> None:
         self.world = world
         self._twin: tuple[str, World] | None = None  # (state hash, replay) cache for verify()
+        self._tester: tuple[str, CauseTester] | None = None  # the same, for tested_causes()
 
     # --- construction ---------------------------------------------------------------------------
 
@@ -207,6 +209,19 @@ class Simulation:
         Raises ``NotReplayable`` if this world can't be replayed."""
         contract = self.contract(contract_id)
         return checks.but_for(self.world, contract, window, twin=self._replayed())
+
+    def tested_causes(self, contract_id: str) -> list[TestedCause]:
+        """Which shocks this quest needed, cited or not, each tested by replaying the run without
+        it (see ``questless.attribution``). Only shocks that had started by the quest's day are
+        tested, and ``[]`` means none had. The first call replays the run several times: about 2
+        seconds for 120 days with one shock, more with several. Later calls share the replays.
+        Raises ``NotReplayable`` if this world can't be replayed."""
+        contract = self.contract(contract_id)
+        self._replayed()
+        key = self.world.state_hash()
+        if self._tester is None or self._tester[0] != key:
+            self._tester = (key, CauseTester(self.world, replayed=True))
+        return self._tester[1].test(contract)
 
     def _replayed(self) -> World:
         # Keyed by the state hash (well under a millisecond), not the tick: a world changed
