@@ -30,9 +30,9 @@ All notable changes to this project are documented here. The format follows
   cited. Only the first was.
 - The dashboard's event log listed scenario shocks, with their end date, before they happened.
   It now shows what `Simulation.shocks()` has announced.
-- Crashes: guild loans with a thrift trait of 1.0 (division by zero), a transport job for a guild
-  with no coin when haulage is free, and a player shock with no name, which failed days later
-  when a contract cited it. A shock with a missing name or a factor that isn't a number is now an
+- Crashes: guild loans with a thrift trait of 1.0 (division by zero); a transport job for a guild
+  with no coin when haulage is free (now counted as "unfunded"); a player shock with no name,
+  which failed days later when a contract cited it. A shock with a missing name or a factor that isn't a number is now an
   `ActionError`.
 - `questless run`, `replay` and `repro` print one line and exit 2 for a missing or invalid file.
   `repro` used to exit 1, its code for "reproduced". `run`, `export` and `diff` reject negative
