@@ -213,7 +213,7 @@ class Simulation:
     def tested_causes(self, contract_id: str) -> list[TestedCause]:
         """Which shocks this quest needed, cited or not, each tested by replaying the run without
         it (see ``questless.attribution``). Only shocks that had started by the quest's day are
-        tested, and ``[]`` means none had. The first call replays the run several times: about 2
+        tested, and ``[]`` means none had. The first call replays the run several times: 2 to 3
         seconds for 120 days with one shock, more with several. Later calls share the replays.
         Raises ``NotReplayable`` if this world can't be replayed."""
         contract = self.contract(contract_id)

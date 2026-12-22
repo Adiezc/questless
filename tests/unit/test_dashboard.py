@@ -46,6 +46,7 @@ def test_causes_are_tested_on_request_and_kept_as_days_pass():
     app.run()
     assert not any("Mine collapse: needed." in m.value for m in app.markdown)
     app.button(key=f"causes-{cid}").click().run()
+    assert not any(b.key == f"causes-{cid}" for b in app.button)
     sim.step(3)
     app.run()
     assert not app.exception

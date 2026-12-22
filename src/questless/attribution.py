@@ -93,7 +93,9 @@ PLAYER_ACTED = (
     "shock is unknown."
 )
 UNSTABLE = "Tiny changes to the world change the answer."
-TOO_MANY = f"It isn't needed alone, and combinations of more than {MAX_JOINT} shocks aren't tested."
+TOO_MANY = (
+    f"It isn't needed alone, and combinations aren't tested with more than {MAX_JOINT} shocks."
+)
 
 _Posting = tuple[Asset, int, int]  # good, day, units
 
@@ -103,7 +105,9 @@ class CauseTester:
 
     Each replay starts from day 0 with only the shocks that had started by the quest's day, minus
     the ones under test. It runs past today when the window needs it, so a live quest gets the same
-    verdict as an old one, and a shock that hasn't started can't influence or leak into it.
+    verdict as an old one, and a shock that hasn't started can't influence or leak into it. Shocks
+    already running keep their real end, so with several of them the counts of quests posted
+    without one can hint at when another ends.
 
     Raises ``NotReplayable`` if the world doesn't replay from its scenario and action log."""
 
@@ -127,21 +131,30 @@ class CauseTester:
         if self._player_from is not None and self._player_from <= c.created_tick:
             unknown = Verdict.CANT_TELL
             return [
-                TestedCause(i, shocks[i].name, unknown, i in cited, reason=PLAYER_ACTED)
+                TestedCause(i, self._name(i), unknown, i in cited, reason=PLAYER_ACTED)
                 for i in sorted(started)
             ]
         return [self._judge(c, i, started, i in cited) for i in sorted(started)]
 
-    def _judge(self, c: Contract, i: int, started: frozenset[int], cited: bool) -> TestedCause:
+    def _name(self, i: int) -> str:
+        """The shock's name, numbered when another shock that has started shares it."""
         shocks = self._world.modifiers.shocks
+        twins = [
+            j
+            for j, s in enumerate(shocks)
+            if s.name == shocks[i].name and s.start < self._world.tick
+        ]
+        if len(twins) == 1:
+            return shocks[i].name
+        return f"{shocks[i].name} #{twins.index(i) + 1}"
+
+    def _judge(self, c: Contract, i: int, started: frozenset[int], cited: bool) -> TestedCause:
         without = [p for p in self._postings(started - {i}, 0) if _near(p, c)]
 
         def result(verdict: Verdict, others: frozenset[int] = frozenset(), reason: str = ""):
-            names = tuple(shocks[j].name for j in sorted(others))
+            names = tuple(self._name(j) for j in sorted(others))
             units = sum(qty for _, _, qty in without)
-            return TestedCause(
-                i, shocks[i].name, verdict, cited, names, reason, len(without), units
-            )
+            return TestedCause(i, self._name(i), verdict, cited, names, reason, len(without), units)
 
         if self._posted(c, started) is not True:
             return result(Verdict.CANT_TELL, reason=UNSTABLE)

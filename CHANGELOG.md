@@ -13,7 +13,8 @@ All notable changes to this project are documented here. The format follows
   together, not needed) is given only when all agree. Over 10 seeds not used to design it, a
   placebo shock next to a real one was never called needed (0 of 2,536), and the real shocks were
   for 85-89% of quests, or 46% in the drought. Replays run past today with only the shocks that
-  had started, so live quests get a verdict and nothing about the schedule leaks. Recorded
+  had started, so live quests get a verdict and a shock that hasn't started is never named or
+  felt. With several shocks running, the quest counts can depend on when the others will end. Recorded
   chains, state hashes, saves and `but_for()` are unchanged. Design reviewed by a Claude Opus
   subagent, which found that the first version blamed harmless shocks.
 - Job switching (`[mobility]`, off by default). An NPC in a farming, mining or smithing job that

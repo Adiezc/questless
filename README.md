@@ -145,7 +145,9 @@ Details: [Architecture](docs/ARCHITECTURE.md) · [Simulation spec](docs/SIMULATI
   shock a quest cites and checks that the same need doesn't post anyway within a week. In the
   four shipped shock scenarios (5 seeds, 120 days, no player), 752 of 898 quests cite a shock. All
   722 with a conclusive verdict pass; the other 30 posted too close to the end of the run to
-  tell. With an active player the verdict is often inconclusive, because what the player would
+  tell. It's a single replay and an easy test here, because a town without a shock posts almost no
+  quests. In a busy town it can blame a harmless shock: its rule, applied to a placebo that cut
+  farm output by 0.1%, said "needed" for 217 of 972 quests. With an active player the verdict is often inconclusive, because what the player would
   have done without the shock can't be replayed.
 - **Causes can be tested, cited or not:** a chain can miss a shock (one in the first days of a
   run, say) or cite one that made no difference. `sim.tested_causes(cid)` replays the run without

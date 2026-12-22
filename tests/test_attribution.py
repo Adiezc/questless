@@ -79,14 +79,17 @@ def test_a_helpful_shock_can_be_needed_too():
     assert tally["Bumper harvest", NEEDED, False] > 0
 
 
-def test_a_live_quest_gets_the_verdict_it_would_get_after_waiting():
-    live = _run(mine_collapse(), days=LIVE)
-    later = _run(mine_collapse(), days=LIVE + WINDOW + 10)
+@pytest.mark.parametrize("extra", [(), (farm(0.4),)], ids=["one shock", "two shocks"])
+def test_a_live_quest_gets_the_verdict_it_would_get_after_waiting(extra):
+    """With two shocks, quests are posted without the first one, some of them after today."""
+    live = _run(mine_collapse(), *extra, days=LIVE)
+    later = _run(mine_collapse(), *extra, days=LIVE + WINDOW + 10)
     quests = [c for c in live.contracts() if c.created_tick > LIVE - WINDOW]
     assert quests
     for c in quests:
         assert live.tested_causes(c.id) == later.tested_causes(c.id)
-        assert live.tested_causes(c.id)[0].verdict is not CANT_TELL
+        if not extra:
+            assert live.tested_causes(c.id)[0].verdict is NEEDED
 
 
 def test_a_shock_that_has_not_started_is_neither_named_nor_felt():
@@ -171,6 +174,14 @@ def test_every_verdict_reads_as_a_sentence():
     mine, road = (t.render() for t in sim.tested_causes(sim.contracts()[0].id))
     assert mine.startswith("Mine collapse: needed. Without it, nobody posts a quest")
     assert road.startswith("Bandits on the road: not needed. Without it, ")
+
+
+def test_shocks_that_share_a_name_are_told_apart():
+    sim = _run(mine_collapse(factor=0.1), mine_collapse(factor=0.1), days=LIVE)
+    causes = [t for c in sim.contracts() for t in sim.tested_causes(c.id)]
+    assert {t.name for t in causes} == {"Mine collapse #1", "Mine collapse #2"}
+    joint = [t for t in causes if t.verdict is TOGETHER]
+    assert joint and all(t.name not in t.together_with for t in joint)
 
 
 # --- error rates on seeds not used to choose the window or the nudges ---------------------------

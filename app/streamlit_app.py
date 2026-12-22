@@ -344,6 +344,8 @@ with why_col:
                     tested[c.id] = s.tested_causes(c.id)
                 except NotReplayable as exc:
                     st.error(str(exc))
+                else:
+                    st.rerun()  # so the button goes away
         if causes := tested.get(c.id):
             if causes[0].reason and len({t.reason for t in causes}) == 1:
                 st.markdown(f"Can't tell which shocks this quest needed. {causes[0].reason}")
