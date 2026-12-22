@@ -543,8 +543,10 @@ with guilds_tab:
 
 with log_tab:
     events = []
-    for sh in shocks:
-        events.append((sh.start, "Shock", f"{sh.name}: x{sh.factor} until day {sh.end - 1}"))
+    for sh in s.shocks():  # only those announced so far, and no end date before it has passed
+        events.append((sh["started"], "Shock", f"{sh['name']} began"))
+        if sh["ended"] is not None:
+            events.append((sh["ended"], "Shock", f"{sh['name']} ended"))
     for c in s.contracts():
         events.append(
             (c.created_tick, "Contract posted", f"{c.id} {quest_title(c)} ({c.reward} coin)")

@@ -328,3 +328,52 @@ def test_simulation_verify_rebuilds_once_and_notices_later_tampering():
     assert sim._replayed() is twin  # one replay serves every check of the same state
     sim.world.ledger.transfer("town", "outside", Asset.COIN, 1, tick=sim.world.tick, reason="x")
     assert sim.verify(cid) and "does not replay" in sim.verify(cid)[-1]
+
+
+def _shocked(*shocks, days=75):
+    from questless.config import load_scenario
+    from tests.conftest import SCENARIOS as DIR
+
+    world = build_world(with_shocks(load_scenario(DIR / "baseline.toml"), *shocks))
+    world.step(days)
+    return world
+
+
+def test_a_road_shock_that_held_nothing_up_is_never_cited():
+    """A road at 95% still moves everything, so the run is the same without it: blaming it for
+    the mine's shortage would be false."""
+    road = bandits(start=15, duration=25, factor=0.95)
+    world = _shocked(mine_collapse(start=15, duration=25), road)
+    without = _shocked(mine_collapse(start=15, duration=25))
+    assert [s.prices for s in world.stats] == [s.prices for s in without.stats]
+    assert [s.produced for s in world.stats] == [s.produced for s in without.stats]
+    cited = [e for _, shocks in _shock_roots(world.contracts.contracts.values()) for e in shocks]
+    assert cited and {e.subject for e in cited} == {"site:mine"}
+
+
+def test_two_identical_shocks_are_both_cited():
+    """The dashboard's Shock button pressed twice adds two equal shocks. Both cut output."""
+    world = _shocked(mine_collapse(start=15, factor=0.5), mine_collapse(start=15, factor=0.5))
+    citing = [s for _, s in _shock_roots(world.contracts.contracts.values()) if s]
+    assert citing
+    for shocks in citing:
+        assert [e.measure[0] for e in shocks] == [("shock_factor", "0"), ("shock_factor", "1")]
+    assert all(not p for p in audit(world).values())
+
+
+def test_a_shock_at_a_site_off_the_causal_path_is_never_cited():
+    """Farms don't feed the ore supply: a drought alongside a mine collapse isn't a cause of an
+    ore shortage unless the chain passes through food."""
+    world = _shocked(mine_collapse(start=15), drought(start=15))
+    checked = 0
+    for c, shocks in _shock_roots(world.contracts.contracts.values()):
+        subjects = {e.subject for e in c.provenance.chain}
+        for e in shocks:
+            good = {"site:farms": "food", "site:mine": "iron_ore"}[e.subject]
+            assert f"production:{good}" in subjects, (c.id, e.subject)
+            checked += 1
+    assert checked
+    ore = [
+        s for c, s in _shock_roots(world.contracts.contracts.values()) if c.good is Asset.IRON_ORE
+    ]
+    assert any({e.subject for e in s} == {"site:mine"} for s in ore)

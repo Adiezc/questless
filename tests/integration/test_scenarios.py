@@ -2,12 +2,16 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Scenarios A and B are reproducible across seeds, not just on the demo seed."""
 
+import dataclasses
+
 import pytest
 
 from questless.api import Simulation
 from questless.contracts.model import ContractKind
+from questless.contracts.validation import obtainable
 from questless.sim.ledger import Asset
-from tests.conftest import SCENARIOS
+from questless.sim.world import build_world
+from tests.conftest import SCENARIOS, bandits, mine_collapse, with_shocks
 
 SEEDS = [1, 2, 3, 4, 5]
 SHOCK_DAY = 15
@@ -47,3 +51,37 @@ def test_scenario_b_drought(seed):
 def test_baseline_stays_quiet(seed):
     sim = _run("baseline", seed, days=120)
     assert len(sim.contracts()) <= 4
+
+
+def test_a_broke_guild_posts_nothing_when_haulage_is_free(baseline):
+    """With no haulage fee the reward floor of 1 coin exceeds an empty treasury. That used to
+    crash the tick; the job goes unposted, as any other unfunded one."""
+    guilds = {
+        gid: dataclasses.replace(g, treasury=0, dues_rate=0.0) if gid == "merchants" else g
+        for gid, g in baseline.guilds.items()
+    }
+    cfg = dataclasses.replace(
+        baseline,
+        guilds=guilds,
+        transport=dataclasses.replace(baseline.transport, fee_rate=0.0),
+        contracts=dataclasses.replace(baseline.contracts, min_reward=1),
+    )
+    world = build_world(with_shocks(cfg, bandits(start=10, factor=0.1)))
+    world.step(40)
+    assert sum(s.contracts.suppressed["unfunded"] for s in world.stats) > 0
+    assert not any(c.funder == "guild:merchants" for c in world.contracts.contracts.values())
+
+
+def test_nothing_is_posted_that_no_player_could_source(baseline):
+    """With the mine shut and no ore outside, an ore order can't be met, so none goes up for more
+    than the town still holds."""
+    outside = {a: q for a, q in baseline.outside.items() if a is not Asset.IRON_ORE}
+    cfg = dataclasses.replace(baseline, outside=outside)
+    world = build_world(with_shocks(cfg, mine_collapse(start=10, duration=50, factor=0.0)))
+    for _ in range(60):
+        world.step()
+        for cid in world.stats[-1].contracts.created:
+            c = world.contracts.contracts[cid]
+            if c.kind is not ContractKind.TRANSPORT:
+                assert c.qty <= obtainable(world, c.good, exclude=set(c.beneficiaries)), cid
+    assert sum(s.contracts.suppressed["infeasible"] for s in world.stats) > 0

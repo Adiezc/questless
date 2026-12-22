@@ -118,3 +118,13 @@ def test_invalid_loan_settings_fail_loudly(baseline, field, value, message):
 def test_loan_settings_survive_a_save_round_trip(baseline):
     cfg = _with_loans(baseline, 250)
     assert parse_scenario(to_dict(cfg)) == cfg
+
+
+def test_a_member_who_never_spends_gets_no_loan(baseline):
+    """thrift = 1.0 is a valid trait: that member never bids, so no loan would help. Sizing one
+    used to divide by zero."""
+    traits = dataclasses.replace(baseline.traits, thrift=(1.0, 1.0))
+    world = build_world(_with_loans(dataclasses.replace(baseline, traits=traits)))
+    world.step(60)
+    assert all(loan_target(world, n) == 0 for n in world.npcs)
+    assert not any(LOAN in n.carry for n in world.npcs.values())

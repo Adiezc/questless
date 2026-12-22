@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adrian Diez Cuadrado
+"""The dashboard tells the player only what the API does. Needs the demo extra; skipped without."""
+
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("streamlit")
+
+from streamlit.testing.v1 import AppTest  # noqa: E402
+
+from questless.api import Simulation  # noqa: E402
+from tests.conftest import SCENARIOS  # noqa: E402
+
+APP = Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py"
+
+
+def _shock_log(day: int) -> list[tuple[int, str]]:
+    sim = Simulation.from_scenario(SCENARIOS / "iron_shortage.toml")
+    sim.step(day)
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.session_state["selected"] = None
+    app.run()
+    assert not app.exception
+    log = next(d.value for d in app.dataframe if "Event" in d.value.columns)
+    rows = log[log["Event"] == "Shock"]
+    return sorted(zip(rows["Day"], rows["Detail"], strict=True))
+
+
+def test_event_log_never_reveals_a_shock_or_its_end_in_advance():
+    """The mine collapses on day 15 and reopens on day 45. The API hides both until they happen
+    (#93); the log used to show them from day 0."""
+    assert _shock_log(5) == []
+    assert _shock_log(20) == [(15, "Mine collapse began")]
+    assert _shock_log(50) == [(15, "Mine collapse began"), (45, "Mine collapse ended")]

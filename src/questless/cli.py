@@ -25,6 +25,28 @@ from questless import __version__, bugreport
 from questless.api import Simulation
 from questless.persistence import ReplayMismatch
 
+# What an unreadable, malformed or wrong kind of input file raises while it is loaded.
+# ConfigError and the JSON and TOML decoding errors are ValueErrors.
+BAD_INPUT = (OSError, ValueError, KeyError, TypeError, AttributeError)
+
+
+def _days(text: str) -> int:
+    if (days := int(text)) < 0:
+        raise argparse.ArgumentTypeError("must be >= 0")
+    return days
+
+
+def _count(text: str) -> int:
+    if (n := int(text)) < 1:
+        raise argparse.ArgumentTypeError("must be >= 1")
+    return n
+
+
+def _bad_input(path: str, exc: Exception) -> int:
+    detail = f"missing {exc}" if isinstance(exc, KeyError) else exc
+    print(f"could not read {path}: {detail}", file=sys.stderr)
+    return 2
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -35,7 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="run a scenario headless and list its contracts")
     run.add_argument("scenario", help="path to a scenario .toml")
-    run.add_argument("--days", type=int, help="days to simulate (default: the scenario's)")
+    run.add_argument("--days", type=_days, help="days to simulate (default: the scenario's)")
     run.add_argument("--seed", type=int, help="override the scenario seed")
     run.add_argument("--json", action="store_true", help="machine-readable output")
     run.add_argument("--save", metavar="PATH", help="write a save file at the end")
@@ -49,8 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="compare the economy against another commit (exit 1 on a failed check)",
     )
     dif.add_argument("--base", default="origin/main", help="git ref to compare against")
-    dif.add_argument("--seeds", type=int, default=10, help="seeds per scenario (default 10)")
-    dif.add_argument("--days", type=int, help="days per run (default: each scenario's own)")
+    dif.add_argument("--seeds", type=_count, default=10, help="seeds per scenario (default 10)")
+    dif.add_argument("--days", type=_count, help="days per run (default: each scenario's own)")
     dif.add_argument("--workers", type=int, default=0, help="processes (default: one per CPU)")
     dif.add_argument("--out", default=".", help="where to write economy-diff.md and .json")
     dif.add_argument("--gates", help="gates file (default: .questless/ci.toml if present)")
@@ -58,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp = sub.add_parser(
         "repro",
         help="replay a bug report and check its observation "
-        "(exit 0 not reproduced, 1 reproduced, 2 replay mismatch)",
+        "(exit 0 not reproduced, 1 reproduced, 2 replay mismatch or unreadable report)",
     )
     rp.add_argument("report")
 
@@ -76,7 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument(
         "--seeds", default="10", help="'20' for seeds 1-20, or '5-9', or '3,7,11' (default 10)"
     )
-    exp.add_argument("--days", type=int, help="days per run (default: the scenario's)")
+    exp.add_argument("--days", type=_count, help="days per run (default: the scenario's)")
     exp.add_argument(
         "--player",
         choices=("local", "importer"),
@@ -215,6 +237,8 @@ def _export(args: argparse.Namespace) -> int:
 
     try:
         seeds = export.parse_seeds(args.seeds)
+        if not seeds:
+            raise ValueError("no seeds")
     except ValueError:
         print(f"--seeds: expected '20', '5-9' or '3,7,11', got {args.seeds!r}", file=sys.stderr)
         return 2
@@ -230,7 +254,7 @@ def _export(args: argparse.Namespace) -> int:
             transactions=args.transactions,
             command=" ".join(["questless", *sys.argv[1:]]),
         )
-    except ConfigError as exc:
+    except (ConfigError, FileNotFoundError, IsADirectoryError) as exc:
         print(exc, file=sys.stderr)
         return 2
     elapsed = time.perf_counter() - started
@@ -242,8 +266,11 @@ def _export(args: argparse.Namespace) -> int:
 
 
 def _repro(args: argparse.Namespace) -> int:
-    report = json.loads(Path(args.report).read_text())
-    outcome = bugreport.repro(report)
+    try:
+        report = json.loads(Path(args.report).read_text())
+        outcome = bugreport.repro(report)
+    except BAD_INPUT as exc:
+        return _bad_input(args.report, exc)
     print(f"{outcome.status}: {outcome.message}")
     if report.get("note"):
         print(f"note: {report['note']}")
@@ -251,7 +278,10 @@ def _repro(args: argparse.Namespace) -> int:
 
 
 def _run(args: argparse.Namespace) -> int:
-    sim = Simulation.from_scenario(args.scenario, seed=args.seed)
+    try:
+        sim = Simulation.from_scenario(args.scenario, seed=args.seed)
+    except BAD_INPUT as exc:
+        return _bad_input(args.scenario, exc)
     days = args.days if args.days is not None else sim.config.days
     started = time.perf_counter()
     sim.step(days)
@@ -312,6 +342,8 @@ def _replay(args: argparse.Namespace) -> int:
     except ReplayMismatch as exc:
         print(f"replay FAILED: {exc}", file=sys.stderr)
         return 1
+    except BAD_INPUT as exc:
+        return _bad_input(args.save, exc)
     print(
         f"replayed {args.save}: day {sim.day}, {len(sim.world.actions)} player actions, "
         f"{len(sim.contracts())} contracts, state hash {sim.world.state_hash()[:16]} verified "
