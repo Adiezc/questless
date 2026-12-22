@@ -1,6 +1,11 @@
 # Roadmap: v0.2 to v0.6 build path
 
-Status: **planned, not started** · drafted 2026-10-21 · follows v0.1.0 and [REVIEW.md](REVIEW.md)
+Status: **partly built, most of it still open** · drafted 2026-10-21, status updated 2026-12-22 ·
+follows v0.1.0 and [REVIEW.md](REVIEW.md)
+
+The version numbers below are scopes, not releases: v0.2.0 and v0.3.0 shipped work from several
+of them and finished none. Built so far, in full or in part: M13, M14, M15, M16, M21, M23, M28,
+M48, M52, M54, M55, M58 and M60. The [changelog](../CHANGELOG.md) lists what exists.
 
 v0.2 turns the prototype into a richer economy:
 - **Fixes and usability:** the bugs and UX problems found in the review.
