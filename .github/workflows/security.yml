@@ -23,7 +23,9 @@ jobs:
       - name: Dependency audit (pip-audit)
         run: |
           uv export --format requirements-txt --all-extras --no-hashes --no-emit-project > requirements-audit.txt
-          uvx pip-audit -r requirements-audit.txt
+          # CVE-2026-137940: a crash in Pillow's ImageMath, which Questless never calls. No fixed
+          # release exists yet (2026-12-22). Remove this once Pillow ships one.
+          uvx pip-audit -r requirements-audit.txt --ignore-vuln CVE-2026-137940
 
   secrets:
     runs-on: ubuntu-latest
