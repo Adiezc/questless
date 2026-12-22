@@ -183,7 +183,7 @@ def but_for_all(world: World, window: int = BUT_FOR_WINDOW) -> dict[str, list[Bu
 
 
 def _judge(world: World, contract: Contract, window: int, replay_without) -> list[ButFor]:
-    cited = _cited_shock_indexes(world, contract)
+    cited = cited_shock_indexes(world, contract)
     tests = [frozenset({i}) for i in cited]
     if len(cited) > 1:
         tests.append(frozenset(cited))
@@ -233,7 +233,7 @@ def _live_at(candidate: Contract, original: Contract) -> bool:
     return candidate.created_tick <= original.created_tick < closed
 
 
-def _cited_shock_indexes(world: World, contract: Contract) -> list[int]:
+def cited_shock_indexes(world: World, contract: Contract) -> list[int]:
     indexes = set()
     for ev in contract.provenance.chain:
         if ev.kind == "shock" and ev.measure and ev.measure[0][0] == "shock_factor":

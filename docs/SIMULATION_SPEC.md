@@ -115,6 +115,16 @@ The reward is escrowed before the contract is posted.
 - **Lineage:** the most recent contract for an upstream good becomes the parent.
 - **Verification:** measured evidence stores `(metric key, tick)`; `verify()` recomputes value
   and baseline from `TickStats` and checks the causal ordering.
+- **Tested causes** (`attribution.py`), on request, not part of the chain:
+  - Every shock that had started by the quest's day is removed in turn, in a replay from day 0
+    with no player. The question is whether a quest for the same good is posted within 14 days.
+  - Each replay is repeated with three nudges (mine output × 0.999, farm output × 0.999, mine
+    output × 1.001). If the four disagree, or a nudge alone removes the quest, the verdict is
+    "can't tell".
+  - **Needed:** no such quest without the shock. **Needed together:** the quest survives losing
+    this shock and survives losing some others, but not both. Combinations are tested up to 3
+    shocks. **Not needed:** the quest is posted anyway, though it may be smaller.
+  - Any player action other than a shock, on or before the quest's day, gives "can't tell".
 - **Quest summary:** the middle step prefers evidence for the contract's good, in order of
   production drop, transport backlog, price spike and unfilled demand. If only an upstream
   good has such evidence, its own name labels the quoted numbers. Funding still names the

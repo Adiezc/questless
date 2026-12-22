@@ -28,6 +28,7 @@ ends. The engine never imports the UI.
                   │ player.py       logged actions (accept/buy/caravan/...)   │
                   │ persistence.py  save / load / replay + state hash check   │
                   │ audit.py        replay checks: rebuild contracts, but-for │
+                  │ attribution.py  which shocks a quest needed, by replay    │
                   │ metrics.py      time series for UIs and experiments       │
                   │ api.py          Simulation facade (the public API)        │
                   │ cli.py          questless run | replay | demo             │
