@@ -16,14 +16,17 @@ The player has no goods of their own: to deliver, they must *source* them.
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from questless.config import ShockEffect
+from questless.charter import parse_charter
+from questless.config import ConfigError, ShockEffect, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
+from questless.sim import institutions
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Site
 from questless.sim.ledger import Asset
@@ -42,7 +45,8 @@ def apply_action(world: World, action: str, **args: Any) -> Any:
     handler = ACTIONS.get(action)
     if handler is None:
         raise ActionError(f"unknown action {action!r}; known: {', '.join(sorted(ACTIONS))}")
-    result = handler(world, **args)
+    args = copy.deepcopy(args)  # the log must not change if the caller reuses a table
+    result = handler(world, **copy.deepcopy(args))
     world.actions.append({"tick": world.tick, "action": action, "args": args})
     return result
 
@@ -190,6 +194,62 @@ def shock(
     return name
 
 
+def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
+    """Start an institution with the player's own coin. ``charter`` is the same table a scenario
+    uses (docs/INSTITUTIONS.md). The world's ``[chartering]`` law applies, and a player can't
+    grant themselves public money."""
+    law = world.config.law
+    if not law.players_may_found:
+        raise ActionError("this world doesn't let players found institutions")
+    try:
+        inst_id = _name(institution_id, "institution_id")
+        parsed = parse_charter(charter, "charter", law)
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+    if inst_id in world.institutions:
+        raise ActionError(f"{inst_id!r} is taken")
+    if parsed.town_grant:
+        raise ActionError("charter.town_grant: only the town can give public money")
+    if parsed.treasury < law.min_treasury:
+        raise ActionError(f"charter.treasury: put in at least {law.min_treasury} coin")
+    if world.ledger.balance(PLAYER, Asset.COIN) < parsed.treasury:
+        raise ActionError(f"founding it costs {parsed.treasury} coin")
+    running = [i for i in world.institutions.values() if i.founder == PLAYER and i.is_open]
+    if len(running) >= law.max_per_player:
+        raise ActionError(f"you already run {len(running)}, the most this world allows")
+    institutions.found(world, inst_id, parsed, PLAYER)
+    return inst_id
+
+
+def support(world: World, institution_id: str, coin: int) -> str:
+    """Give an open institution coin, such as a bank facing a run. It's a gift, not a loan."""
+    inst = _institution(world, institution_id)
+    coin = _positive(coin)
+    if world.ledger.balance(PLAYER, Asset.COIN) < coin:
+        raise ActionError(f"you don't have {coin} coin")
+    institutions.support(world, inst, PLAYER, coin)
+    return institution_id
+
+
+def close(world: World, institution_id: str) -> str:
+    """Close an institution the player founded. Customers are paid first, then the charter's
+    ``remainder``, once its loans are in."""
+    inst = _institution(world, institution_id)
+    if inst.founder != PLAYER:
+        raise ActionError(f"you didn't found {institution_id!r}")
+    institutions.wind_up(world, inst, "closing")
+    return institution_id
+
+
+def _institution(world: World, institution_id: str) -> institutions.Institution:
+    inst = world.institutions.get(institution_id)
+    if inst is None:
+        raise ActionError(f"no institution {institution_id!r}")
+    if not inst.is_open:
+        raise ActionError(f"{institution_id!r} is no longer open")
+    return inst
+
+
 ACTIONS: dict[str, Callable[..., Any]] = {
     "accept": accept,
     "buy": buy,
@@ -198,6 +258,9 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "deliver": deliver,
     "abandon": abandon,
     "shock": shock,
+    "found": found,
+    "support": support,
+    "close": close,
 }
 
 

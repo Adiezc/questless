@@ -76,6 +76,10 @@ def guild_account(guild_id: str) -> str:
     return f"guild:{guild_id}"
 
 
+def institution_account(institution_id: str) -> str:
+    return f"institution:{institution_id}"
+
+
 @dataclass(frozen=True, slots=True)
 class Traits:
     skill: float  # production multiplier

@@ -64,6 +64,15 @@ def build_report(world: World) -> dict[str, Any]:
         "idle_history": idle_history,
         "live_contracts": live_contracts,
         "guilds": guild_data,
+        "institutions": [
+            {
+                "name": inst.charter.name,
+                "standing": str(inst.standing).replace("_", " "),
+                "cash": world.ledger.balance(inst.account, Asset.COIN),
+                "owed": inst.owed,
+            }
+            for _, inst in sorted(world.institutions.items())
+        ],
     }
 
 
@@ -112,6 +121,14 @@ def render_markdown(data: dict[str, Any]) -> str:
         )
         lines.append(f"| {html.escape(ginfo.get('name', gid))} | {curr} coin |")
 
+    if data.get("institutions"):
+        lines.extend(["", "## Institutions", ""])
+        lines.append("| Institution | Standing | Cash | Owed to customers |")
+        lines.append("| :--- | :--- | :--- | :--- |")
+        for i in data["institutions"]:
+            name = html.escape(i["name"]).replace("|", "\\|")
+            lines.append(f"| {name} | {i['standing']} | {i['cash']} coin | {i['owed']} coin |")
+
     lines.extend(["", "## Active Contracts", ""])
     if data.get("live_contracts"):
         lines.append("| ID | Kind | Good | Qty | Reward |")
@@ -153,6 +170,18 @@ def render_html(data: dict[str, Any]) -> str:
         else "<tr><td colspan='5'>No active contracts</td></tr>"
     )
 
+    institutions = ""
+    if data.get("institutions"):
+        rows = "".join(
+            f"<tr><td><strong>{html.escape(i['name'])}</strong></td><td>{i['standing']}</td>"
+            f"<td>{i['cash']} coin</td><td>{i['owed']} coin</td></tr>"
+            for i in data["institutions"]
+        )
+        institutions = (
+            "<h2>Institutions</h2><table><thead><tr><th>Institution</th><th>Standing</th>"
+            f"<th>Cash</th><th>Owed to customers</th></tr></thead><tbody>{rows}</tbody></table>"
+        )
+
     hungry_spark = _svg_sparkline(data.get("hungry_history", []))
     scen = html.escape(str(data.get("scenario", "World")))
     days = data.get("total_days", 0)
@@ -192,6 +221,7 @@ def render_html(data: dict[str, Any]) -> str:
   <tbody>{guild_table}</tbody>
 </table>
 
+{institutions}
 <h2>Active Contracts</h2>
 <table>
   <thead><tr><th>ID</th><th>Kind</th><th>Good</th><th>Qty</th><th>Reward</th></tr></thead>

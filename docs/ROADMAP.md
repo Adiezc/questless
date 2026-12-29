@@ -481,6 +481,9 @@ the planted commit.
 
 ## M29: courts for broken contracts (8 h)
 
+> **Partly built:** courts exist as institutions ([INSTITUTIONS.md](INSTITUTIONS.md)) and rule on
+> overdue loans by a fixed rule. Quest disputes, bonds, appeals and juries are still to do.
+
 **Goal:** disputes over late, short or abandoned contracts are settled by a court that uses only
 verifiable evidence. It teaches simplified versions of real contract law:
 - offer, acceptance and consideration;

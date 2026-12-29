@@ -14,7 +14,7 @@ from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
 from questless.metrics import gini, top_share
-from questless.sim import claims, legitimacy, mobility
+from questless.sim import claims, institutions, legitimacy, mobility
 from questless.sim.entities import (
     ESCROW,
     IN_TRANSIT,
@@ -38,6 +38,7 @@ from questless.sim.guilds import (
 )
 from questless.sim.guilds import close_reports as close_guild_reports
 from questless.sim.guilds import reports as guild_reports
+from questless.sim.institutions import Event, Institution, InstitutionReport
 from questless.sim.ledger import Asset, Ledger
 from questless.sim.market import MarketReport
 from questless.sim.market import clear as clear_market
@@ -72,6 +73,7 @@ class TickStats:
     guilds: dict[str, GuildReport] = field(default_factory=dict)
     contracts: ContractTickReport | None = None
     claims: claims.ClaimsReport | None = None  # M60; None while the feature is off
+    institutions: dict[str, InstitutionReport] = field(default_factory=dict)
     coin_gini: float = 0.0  # over NPC wallets after the market clears (M58)
     coin_top10_share: float = 0.0  # share of NPC coin held by the richest 10%
     wealth_gini: float | None = None  # NPC coin plus claims at their price (M60); None while off
@@ -95,6 +97,8 @@ class World:
     tick: int = 0
     legitimacy: float = 1.0  # the town's authority, 0-1; only moves when enabled (M48)
     claims: dict[str, claims.Claim] = field(default_factory=dict)  # M60; empty while off
+    institutions: dict[str, Institution] = field(default_factory=dict)
+    institution_events: list[Event] = field(default_factory=list)
     check_every_tick: bool = True  # conservation check per tick; cheap at prototype scale
     # npcs_in_order() is called dozens of times a tick; the NPC set never changes after
     # genesis, so sort once and re-sort only if an NPC is ever added or removed.
@@ -136,13 +140,16 @@ class World:
         self._pay_wages(stats)
         if self.config.legitimacy.enabled:
             legitimacy.update(self, stats)
+        paid_out = institutions.withdraw(self) if self.institutions else Counter()
         relief = provide_relief(self)  # before the market, so relief buys food today
         loans = lend_working_capital(self)  # off unless a guild sets loan_limit
+        if self.institutions:
+            paid_out.update(institutions.lend(self))
         stats.market = clear_market(self, stats.produced, stats.consumed)
         stats.prices = dict(self.prices)
         if self.config.claims.enabled:
             stats.claims = claims.step(self, records)
-        wallets = [self.ledger.balance(n.account, Asset.COIN) for n in self.npcs_in_order()]
+        wallets = self._coin_owned()
         stats.coin_gini = gini(wallets)
         stats.coin_top10_share = top_share(wallets)
         if self.config.claims.enabled:
@@ -151,10 +158,17 @@ class World:
         for gid, lent in loans.items():
             for member, amount in lent.items():
                 received.setdefault(gid, {})[member] = received[gid].get(member, 0) + amount
+        for member, amount in paid_out.items():  # savings and loans aren't earnings either
+            guild_id = self.npcs[member].guild_id or ""
+            to = received.setdefault(guild_id, {})
+            to[member] = to.get(member, 0) + amount
         repaid = collect_repayments(self, start_coin, received)
         dues = collect_dues(self, start_coin, received)
         stats.guilds = guild_reports(self, dues, relief, guild_upkeep, loans, repaid)
+        stats.institutions = institutions.evening(self, start_coin, received)
         self.stats.append(stats)
+        if self.institutions:
+            institutions.settle_failures(self)
         self.needs.update(self)
         stats.contracts = self.contracts.step(self)
         stats.guilds = close_guild_reports(self, stats.guilds)  # escrow moved after dues
@@ -171,16 +185,18 @@ class World:
         forever. Below its reserve target (#72) the town raises every rate by ``reserve_rate``.
         Returns the levy paid by each guild."""
         town = self.config.town
-        surcharge = town.reserve_rate if self._below_reserve() else 0.0
+        surcharge = town.reserve_rate if self.below_reserve() else 0.0
         rate = town.upkeep_rate + surcharge
         evading = self.config.legitimacy.enabled
         pays = legitimacy.compliance(self) if evading else 1.0
         npcs = self.npcs_in_order()
-        wallets = [self.ledger.balance(n.account, Asset.COIN) for n in npcs]
+        wallets = self._coin_owned()  # so a bank isn't a place to hide from the levy
         brackets = town.brackets_for(wallets)
         stats.levy_thresholds = tuple(t for t, _ in brackets)
         for npc, wallet in zip(npcs, wallets, strict=True):
             levy = town.levy(wallet, surcharge, brackets)
+            if self.institutions:  # owed on savings too, but paid from coin in hand
+                levy = min(levy, self.ledger.balance(npc.account, Asset.COIN))
             if evading and levy and self.rng.stream("levy").random() >= pays:
                 stats.levy_evaded += levy  # the coin stays in the NPC's wallet
                 continue
@@ -201,7 +217,16 @@ class World:
             stats.upkeep += levy
         return paid
 
-    def _below_reserve(self) -> bool:
+    def _coin_owned(self) -> list[int]:
+        """Each NPC's coin in NPC id order, savings included: money in a bank is still theirs."""
+        coin = [self.ledger.balance(n.account, Asset.COIN) for n in self.npcs_in_order()]
+        if not self.institutions:
+            return coin
+        npcs = self.npcs_in_order()
+        return [c + institutions.savings(self, n.id) for c, n in zip(coin, npcs, strict=True)]
+
+    def below_reserve(self) -> bool:
+        """Whether the town holds less than its reserve target (#72)."""
         town = self.config.town
         floor = town.reserve_days * town.guard_wage * len(self.npcs_by_role(Role.GUARD))
         return self.ledger.balance(TOWN, Asset.COIN) < floor
@@ -248,6 +273,7 @@ class World:
         return {
             **{n.id: n.name for n in self.npcs.values()},
             **{g.account: g.name for g in self.guilds.values()},
+            **{i.account: i.charter.name for i in self.institutions.values()},
             TOWN: _capital(labels.town),
             "road:transport": _capital(labels.road),
             "guards": labels.guards,
@@ -258,6 +284,7 @@ class World:
         self.ledger.check_conservation()
         check_board(self, self.contracts)
         claims.check(self)
+        institutions.check(self)
         if self.ledger.holdings(MARKET):
             raise AssertionError(
                 f"market clearing account not empty: {self.ledger.holdings(MARKET)}"
@@ -301,6 +328,7 @@ class World:
             "rng": repr(self.rng.getstate()),
             # Only when on, so worlds without the feature keep their hashes.
             **({"legitimacy": round(self.legitimacy, 9)} if self.config.legitimacy.enabled else {}),
+            **({"institutions": institutions.state(self)} if self.institutions else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
         }
 
@@ -380,5 +408,7 @@ def build_world(config: ScenarioConfig) -> World:
     )
     if config.claims.enabled:
         world.claims = claims.genesis(world)
+    for inst_id, charter in config.institutions.items():
+        institutions.found(world, inst_id, charter, TOWN)
     world.check_invariants()
     return world

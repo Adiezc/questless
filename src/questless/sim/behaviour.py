@@ -12,6 +12,7 @@ import random
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from questless.sim import institutions
 from questless.sim.entities import NPC, DailyRecord, NPCState
 from questless.sim.ledger import Asset
 from questless.sim.market import stock_target
@@ -71,6 +72,8 @@ def productivity(world: World, npc: NPC) -> float:
         factor *= needs.hungry_productivity
     if pc.equipment is not None and npc.tool_condition < needs.equipment_threshold:
         factor *= pc.no_tool_factor
+    if world.institutions:
+        factor *= 1 - institutions.study_share(world, npc.id)
     return factor
 
 

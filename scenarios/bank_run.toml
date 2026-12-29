@@ -1,0 +1,25 @@
+# The chartered town, except that the bank starts with little of its own money and lends out
+# almost every coin people save with it. Then the mine collapses.
+# Expect: borrowers can't repay, the losses eat the bank's own money, savers all ask for their
+# coin on the same day, and the bank fails owing them some of it.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "chartered_town.toml"
+name = "Bank Run"
+description = "A thinly funded bank lends out nearly all its savings, and the mine collapses on day 40."
+days = 240
+
+[institutions.bank]
+treasury = 60
+
+[institutions.bank.loans]
+keep_share = 0.05
+
+[[shocks]]
+name = "Mine collapse"
+effect = "site_output"
+site = "mine"
+start = 40
+duration = 40
+factor = 0.2

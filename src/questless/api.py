@@ -32,10 +32,11 @@ from questless.attribution import CauseTester, TestedCause
 from questless.config import ScenarioConfig, load_scenario
 from questless.contracts import causes
 from questless.contracts.model import Contract, Status
-from questless.contracts.provenance import series, verify
+from questless.contracts.provenance import series, verify, verify_chain
 from questless.contracts.summary import summarise
 from questless.metrics import timeseries
 from questless.player import Quote, apply_action, quote_contract
+from questless.sim import institutions as inst_kit
 from questless.sim.entities import PLAYER
 from questless.sim.ledger import Asset
 from questless.sim.world import World, build_world
@@ -156,6 +157,72 @@ class Simulation:
             name=name,
             site=site,
         )
+
+    def found(self, institution_id: str, charter: dict[str, Any]) -> str:
+        """Start a bank, court, university or mixture of them (docs/INSTITUTIONS.md)."""
+        return apply_action(
+            self.world, "found", institution_id=institution_id, charter=dict(charter)
+        )
+
+    def support(self, institution_id: str, coin: int) -> str:
+        return apply_action(self.world, "support", institution_id=institution_id, coin=coin)
+
+    def close(self, institution_id: str) -> str:
+        return apply_action(self.world, "close", institution_id=institution_id)
+
+    # --- institutions ---------------------------------------------------------------------------
+
+    def institutions(self) -> dict[str, dict[str, Any]]:
+        """Every institution and its latest books."""
+        out = {}
+        for inst_id, inst in sorted(self.world.institutions.items()):
+            books = next(
+                (
+                    s.institutions[inst_id]
+                    for s in reversed(self.world.stats)
+                    if inst_id in s.institutions
+                ),
+                None,
+            )
+            out[inst_id] = {
+                "name": inst.charter.name,
+                "duties": list(inst.charter.duties),
+                "founder": inst.founder,
+                "standing": str(inst.standing),
+                "staff": [self.world.npcs[n].name for n in inst.staff],
+                "cash": inst_kit.cash(self.world, inst),
+                "owed_to_customers": inst.owed,
+                "lent_out": inst.lent_out,
+                "books": dataclasses.asdict(books) if books else None,
+            }
+        return out
+
+    def institution_news(self, institution_id: str | None = None) -> list[str]:
+        """What happened at the institutions, oldest first, as sentences."""
+        if institution_id is not None:
+            self._institution(institution_id)
+        names = {PLAYER: "The player", **self.world.display_names()}
+        return [
+            e.render(names)
+            for e in self.world.institution_events
+            if institution_id in (None, e.institution)
+        ]
+
+    def why_failed(self, institution_id: str) -> list[str]:
+        """Why an institution failed, root causes first; ``[]`` if it hasn't."""
+        why = self._institution(institution_id).why
+        return [e.render(self.world.display_names()) for e in why]
+
+    def verify_failure(self, institution_id: str) -> list[str]:
+        """Re-measure every number in ``why_failed`` from the books; ``[]`` means they hold."""
+        why = self._institution(institution_id).why
+        return verify_chain(self.world, why, why[-1].tick) if why else []
+
+    def _institution(self, institution_id: str) -> inst_kit.Institution:
+        try:
+            return self.world.institutions[institution_id]
+        except KeyError:
+            raise UnknownIdError(f"unknown institution {institution_id!r}") from None
 
     # --- contracts ------------------------------------------------------------------------------
 

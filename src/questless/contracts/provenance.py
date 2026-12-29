@@ -35,6 +35,8 @@ class Evidence:
     # kind: "shock" | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
     #       | "price_spike" | "unfilled_demand" | "need_persisted" | "guild_emergency"
+    #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
+    #       | "insolvent" | "institution_failed" (why an institution failed)
     #       | "town_emergency" | "transport_backlog" | "partial_funding" | "funding_decision"
     kind: str
     subject: str  # "site:mine", "npc_031", "market:iron_ore", "guild:blacksmiths"
@@ -98,6 +100,15 @@ TEMPLATES = {
     "transport_backlog": "{subject}: {value} units waiting at production sites.",
     "partial_funding": "{subject} could fund {value} of the {threshold} units needed.",
     "funding_decision": "{subject} escrowed {value} coin (had {baseline}, limit {threshold}).",
+    "loans_lost": "{subject} lost {value} coin on bad loans in {threshold} days.",
+    "grant_missed": "{subject} went without {value} coin of its public grant in {threshold} days.",
+    "income_short": (
+        "{subject} earned {value} coin in {threshold} days and paid {baseline} in wages."
+    ),
+    "savers_refused": "{subject} had to turn savers away, {value} coin short.",
+    "staff_unpaid": "{subject} couldn't pay {value} coin of wages over {threshold} days.",
+    "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
+    "institution_failed": "{subject} failed after {value} days in a row of missed obligations.",
 }
 
 
@@ -121,6 +132,12 @@ def _share(world: World, tick: int, profession: str, what: str, days: int) -> fl
     return round(fmean(values), 3) if values else 0.0
 
 
+def _institution(world: World, tick: int, inst_id: str, field_: str, days: int) -> float:
+    """A line of an institution's books, added up over ``days``."""
+    books = [s.institutions.get(inst_id) for s in _window(world, tick, days)]
+    return sum(getattr(b, field_) for b in books if b is not None)
+
+
 METRICS: dict[str, Callable[..., float]] = {
     "unfilled": lambda w, t, good: w.stats[t].market[Asset(good)].unfilled,
     "price": lambda w, t, good: round(w.stats[t].prices[Asset(good)], 2),
@@ -130,6 +147,7 @@ METRICS: dict[str, Callable[..., float]] = {
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0
     ),
     "share": _share,
+    "institution": _institution,
     "site_factor": lambda w, t, site: w.modifiers.site_output(Site(site), t),
     "transport_factor": lambda w, t: w.modifiers.transport_capacity(t),
     # One shock's own factor on a day (1.0 when it is not active). Unlike site_factor, this
@@ -154,9 +172,14 @@ def series(world: World, key: tuple, start: int = 0, end: int | None = None) -> 
 def verify(world: World, contract: Contract) -> list[str]:
     """Recompute every measured evidence value and check the chain's structure.
     Returns a list of problems (empty when the provenance holds)."""
+    return verify_chain(world, contract.provenance.chain, contract.created_tick)
+
+
+def verify_chain(world: World, chain: tuple[Evidence, ...], decided: int) -> list[str]:
+    """``verify`` for any evidence chain behind a decision made on tick ``decided``."""
     problems = []
-    for i, ev in enumerate(contract.provenance.chain):
-        if ev.tick > contract.created_tick:
+    for i, ev in enumerate(chain):
+        if ev.tick > decided:
             problems.append(f"#{i} {ev.kind} is dated after the contract")
         if any(j >= i for j in ev.caused_by):
             problems.append(f"#{i} {ev.kind} is caused by later evidence")

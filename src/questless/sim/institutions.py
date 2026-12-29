@@ -1,0 +1,781 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adrian Diez Cuadrado
+"""The institution kit: banks, courts, universities and mixtures of them, run from a charter
+(``questless.charter``). Off unless a scenario has ``[institutions]`` or a player founds one.
+
+Every institution has one ledger account and keeps books on what it owes. Its *own money* is
+cash plus loans still owed to it (without their fees), minus savings and minus tuition for days
+not yet taught. The charter is enforced here, not left to good behaviour:
+
+- Wages and tax come only out of its own money, never out of savings or untaught tuition. Only
+  loans that go bad can eat into what customers are owed (``check`` proves it every day).
+- Lending stops at ``keep_share`` of savings and never touches untaught tuition.
+- An institution that misses wages or a withdrawal, or owes more than it has, for
+  ``grace_days`` in a row fails. What is left is paid out in the charter's order, and its loans
+  are still collected for the people it owes.
+
+The day, in order: people take savings out (before relief), borrowers borrow (before the market),
+then after dues: grants, repayments, wages, rulings, teaching, saving, tax. An institution whose
+staff weren't paid does no work that day.
+
+They depend on each other. A bank without a court can only write off a borrower who holds back
+coin; a court without a grant or enough costs awarded can't pay its judge; a graduate produces
+more; and when savers see a bank in trouble they all want their money at once.
+"""
+
+from __future__ import annotations
+
+import math
+from collections import Counter
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any
+
+from questless.charter import FOUNDER_GETS, SAVERS, Charter
+from questless.contracts.provenance import Evidence, measure
+from questless.sim.alloc import allocate, split
+from questless.sim.entities import TOWN, institution_account
+from questless.sim.guilds import loan_target, working_capital
+from questless.sim.ledger import Asset
+from questless.sim.mobility import realised_income
+
+if TYPE_CHECKING:
+    from questless.sim.world import World
+
+INCOME_WINDOW = 30  # days of income a would-be student looks back on
+WHY_WINDOW = 60  # days before a failure that its explanation covers
+
+
+class Standing(StrEnum):
+    OPEN = "open"
+    WINDING_UP = "winding_up"  # failed or closed; still collecting loans to pay people back
+    CLOSED = "closed"
+
+
+class LoanStatus(StrEnum):
+    RUNNING = "running"
+    OVERDUE = "overdue"
+    IN_COURT = "in_court"
+    ORDERED = "ordered"  # a court set a last date to pay the rest from earnings
+
+
+@dataclass
+class Loan:
+    id: str
+    borrower: str
+    principal: int  # coin lent and not yet repaid; repayments cover this before the fee
+    fee: int
+    due: int  # tick
+    status: LoanStatus = LoanStatus.RUNNING
+    court: str | None = None
+
+    @property
+    def owed(self) -> int:
+        return self.principal + self.fee
+
+
+@dataclass
+class Student:
+    tuition: int
+    days: int
+    days_left: int
+
+    @property
+    def untaught(self) -> int:
+        """Tuition for days not yet taught: still the student's money."""
+        return math.ceil(self.tuition * self.days_left / self.days)
+
+
+@dataclass(frozen=True)
+class Event:
+    """Something worth telling. The sentence is rendered from ``facts``, never stored."""
+
+    tick: int
+    institution: str
+    kind: str
+    facts: dict[str, Any]
+
+    def render(self, names: dict[str, str]) -> str:
+        facts = {k: names.get(v, v) if isinstance(v, str) else v for k, v in self.facts.items()}
+        name = names.get(institution_account(self.institution), self.institution)
+        return f"Day {self.tick}: " + EVENTS[self.kind].format(name=name, **facts)
+
+
+EVENTS = {
+    "opened": "{name} opened with {treasury} coin from {founder}.",
+    "supported": "{founder} gave {name} {coin} coin.",
+    "run": "Savers lost faith in {name} and all asked for their money: {wanted} coin.",
+    "refused": "{name} could pay savers only {paid} of the {wanted} coin they asked for.",
+    "ruling": (
+        "{name} ruled that {borrower}, who owed {lender} {owed} coin and held {held}, "
+        "must pay {paid} now; {left} was left to pay from earnings."
+    ),
+    "written_off": "{name} gave up on {coin} coin owed by {borrower}.",
+    "graduated": "{student} finished a course at {name}: skill {before} to {after}.",
+    "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
+    "closing": "{founder} closed {name}. It owed its customers {owed} coin and had {cash} in cash.",
+    "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class InstitutionReport:
+    """One day of one institution's books, kept in ``TickStats.institutions``."""
+
+    standing: str
+    cash: int
+    owed: int  # to customers: savings and untaught tuition
+    lent_out: int
+    own_money: int
+    working: int  # staff paid, and so working, today
+    wages_paid: int
+    wages_unpaid: int
+    grant_paid: int
+    grant_missed: int
+    income: int  # loan fees, tuition for days taught, court costs
+    lost: int  # coin lent that will never come back
+    refused: int  # coin savers asked for and didn't get
+    savers: int
+    borrowers: int
+    students: int
+    cases: int  # waiting for a ruling here
+    trouble_days: int  # in a row, up to and including today
+
+
+@dataclass
+class Institution:
+    id: str
+    charter: Charter
+    founder: str  # ledger account
+    opened: int
+    standing: Standing = Standing.OPEN
+    staff: list[str] = field(default_factory=list)  # NPC ids
+    working: int = 0  # staff paid today, or yesterday until wages are paid
+    savings: dict[str, int] = field(default_factory=dict)  # NPC id -> coin
+    students: dict[str, Student] = field(default_factory=dict)
+    loans: dict[str, Loan] = field(default_factory=dict)
+    refused_credit: set[str] = field(default_factory=set)  # people whose loan it lost coin on
+    claims: dict[str, dict[str, int]] = field(default_factory=dict)  # winding up: who is owed
+    repaid: int = 0  # winding up: coin paid to customers so far
+    trouble_days: int = 0
+    distrusted: bool = False  # savers are running, so it's told as news only once
+    lent: int = 0  # loans made so far; numbers their ids
+    lost: int = 0
+    fee_carry: float = 0.0
+    why: tuple[Evidence, ...] = ()  # why it failed
+    today: Counter[str] = field(default_factory=Counter)
+
+    @property
+    def account(self) -> str:
+        return institution_account(self.id)
+
+    @property
+    def is_open(self) -> bool:
+        return self.standing is Standing.OPEN
+
+    @property
+    def lent_out(self) -> int:
+        return sum(loan.principal for loan in self.loans.values())
+
+    @property
+    def untaught(self) -> int:
+        return sum(s.untaught for s in self.students.values())
+
+    @property
+    def owed(self) -> int:
+        """To customers. While winding up, what is still unpaid of it."""
+        if not self.is_open:
+            return sum(sum(c.values()) for c in self.claims.values())
+        return sum(self.savings.values()) + self.untaught
+
+
+def cash(world: World, inst: Institution) -> int:
+    return world.ledger.balance(inst.account, Asset.COIN)
+
+
+def own_money(world: World, inst: Institution) -> int:
+    return cash(world, inst) + inst.lent_out - inst.owed
+
+
+def trusted(world: World, inst: Institution) -> bool:
+    """What anyone can see from outside: it paid everything it owed yesterday, and its books
+    cover its customers."""
+    return inst.is_open and inst.trouble_days == 0 and own_money(world, inst) >= 0
+
+
+def savings(world: World, npc_id: str) -> int:
+    """Coin ``npc_id`` has in savings anywhere. It is still theirs, so it counts as wealth."""
+    return sum(i.savings.get(npc_id, 0) for i in world.institutions.values() if i.is_open)
+
+
+def study_share(world: World, npc_id: str) -> float:
+    """Share of today ``npc_id`` spends studying instead of working."""
+    for inst in world.institutions.values():
+        if npc_id in inst.students and inst.charter.courses is not None:
+            return inst.charter.courses.study_share
+    return 0.0
+
+
+# --- founding and closing ------------------------------------------------------------------------
+
+
+def found(world: World, inst_id: str, charter: Charter, founder: str) -> Institution:
+    """Open an institution with the founder's own coin. Callers check it's allowed."""
+    inst = Institution(id=inst_id, charter=charter, founder=founder, opened=world.tick)
+    world.ledger.add_empty_account(inst.account)
+    _pay(world, founder, inst.account, charter.treasury, "founds institution")
+    world.institutions[inst_id] = inst
+    _appoint(world, inst)
+    inst.working = len(inst.staff)
+    _tell(world, inst, "opened", treasury=charter.treasury, founder=founder)
+    return inst
+
+
+def support(world: World, inst: Institution, giver: str, coin: int) -> None:
+    """A gift: it becomes the institution's own money. One that brings its books back above water
+    restores trust, so a run can be stopped without covering everyone's savings."""
+    short = own_money(world, inst) < 0
+    _pay(world, giver, inst.account, coin, "supports institution")
+    if short and own_money(world, inst) >= 0:
+        inst.trouble_days = 0
+    _tell(world, inst, "supported", founder=giver, coin=coin)
+
+
+def wind_up(world: World, inst: Institution, kind: str) -> None:
+    """Stop trading, turn what customers are owed into claims, and pay what can be paid now."""
+    owed = {SAVERS: dict(sorted(inst.savings.items()))}
+    owed["students"] = {n: s.untaught for n, s in sorted(inst.students.items()) if s.untaught}
+    facts: dict[str, Any] = {"owed": inst.owed, "cash": cash(world, inst)}
+    if kind == "closing":
+        facts["founder"] = inst.founder
+    inst.standing = Standing.WINDING_UP
+    inst.claims = {who: owed[who] for who in inst.charter.if_it_fails.pay_first if owed[who]}
+    inst.savings, inst.students, inst.staff = {}, {}, []
+    inst.working = 0
+    _tell(world, inst, kind, **facts)
+    _pay_claims(world, inst)
+
+
+def _pay_claims(world: World, inst: Institution) -> None:
+    """Share out the cash in the charter's order, then shut once no more can come in."""
+    for who, claims in inst.claims.items():
+        paid = allocate(cash(world, inst), claims.items(), world.rng.stream("institutions"))
+        for npc_id, coin in sorted(paid.items()):
+            _pay(world, inst.account, npc_id, coin, f"{who} paid back")
+            claims[npc_id] -= coin
+            inst.repaid += coin
+        inst.claims[who] = {n: c for n, c in claims.items() if c}
+    if inst.loans:
+        return
+    to = inst.founder if inst.charter.if_it_fails.remainder == FOUNDER_GETS else TOWN
+    _pay(world, inst.account, to, cash(world, inst), "institution remainder")
+    _tell(world, inst, "closed", repaid=inst.repaid, lost=inst.owed)
+    inst.standing = Standing.CLOSED
+
+
+# --- morning: before relief and the market -------------------------------------------------------
+
+
+def withdraw(world: World) -> Counter[str]:
+    """People short of coin take savings out, and everyone does once trust is gone. Returns coin
+    received per NPC."""
+    law = world.config.law
+    got: Counter[str] = Counter()
+    for inst in _open(world):
+        if not inst.savings:
+            continue
+        running = not trusted(world, inst)
+        wants = {}
+        for npc_id, saved in sorted(inst.savings.items()):
+            held = world.ledger.balance(npc_id, Asset.COIN)
+            if running:
+                wants[npc_id] = saved
+            elif held < law.withdraw_below:
+                wants[npc_id] = min(saved, law.save_above - held)
+        wanted = sum(wants.values())
+        if running and not inst.distrusted:
+            _tell(world, inst, "run", wanted=wanted)
+        inst.distrusted = running
+        vault = max(cash(world, inst) - inst.untaught, 0)
+        paid = allocate(vault, wants.items(), world.rng.stream("institutions"))
+        for npc_id, coin in sorted(paid.items()):
+            _pay(world, inst.account, npc_id, coin, "savings withdrawn")
+            _reduce(inst.savings, npc_id, coin)
+            got[npc_id] += coin
+        refused = wanted - sum(paid.values())
+        if refused:
+            inst.today["refused"] += refused
+            _tell(world, inst, "refused", wanted=wanted, paid=wanted - refused)
+    return got
+
+
+def lend(world: World) -> Counter[str]:
+    """Lend to anyone who can't afford to work (the guilds' test, ``working_capital``), from the
+    cheapest lender that will. Returns coin received per NPC."""
+    got: Counter[str] = Counter()
+    lenders = [
+        (loans.fee, inst.id, inst, loans)
+        for inst in _open(world)
+        if (loans := inst.charter.loans) and inst.working and trusted(world, inst)
+    ]
+    if not lenders:
+        return got
+    lenders.sort(key=lambda entry: entry[:2])
+    in_debt = {loan.borrower for i in world.institutions.values() for loan in i.loans.values()}
+    for npc in world.npcs_in_order():
+        if npc.id in in_debt or not working_capital(world, npc.id, 0):
+            continue
+        short = loan_target(world, npc.id) - world.ledger.balance(npc.id, Asset.COIN)
+        if short <= 0:
+            continue
+        for _, _, inst, terms in lenders:
+            if short > terms.limit or npc.id in inst.refused_credit:
+                continue
+            kept = math.ceil(terms.keep_share * sum(inst.savings.values())) + inst.untaught
+            if cash(world, inst) - kept < short:
+                continue
+            _pay(world, inst.account, npc.id, short, "loan")
+            inst.lent += 1
+            loan_id = f"{inst.id}-{inst.lent:04d}"
+            fee = math.ceil(short * terms.fee)
+            inst.loans[loan_id] = Loan(loan_id, npc.id, short, fee, world.tick + terms.days)
+            got[npc.id] += short
+            break
+    return got
+
+
+# --- evening: after the market and guild dues ----------------------------------------------------
+
+
+def evening(
+    world: World, start_coin: dict[str, int], received: dict[str, dict[str, int]]
+) -> dict[str, InstitutionReport]:
+    """The rest of the institutions' day. ``received`` is relief, loans and savings paid out
+    today, which don't count as earnings. Returns today's books."""
+    if not world.institutions:
+        return {}
+    got: Counter[str] = Counter()
+    for paid in received.values():
+        got.update(paid)
+    insts = [world.institutions[k] for k in sorted(world.institutions)]
+    insts = [i for i in insts if i.standing is not Standing.CLOSED]
+    for inst in insts:
+        if inst.is_open:
+            _grant(world, inst)
+        _collect(world, inst, start_coin, got)
+        if inst.is_open:
+            _pay_staff(world, inst)
+    _file_cases(world)
+    for inst in _open(world):
+        _hear(world, inst)
+        _teach(world, inst)
+        _enrol(world, inst)
+    _save(world)
+    reports = {}
+    for inst in insts:
+        if inst.is_open:
+            _tax(world, inst)
+            t = inst.today
+            trouble = t["wages_unpaid"] or t["refused"] or own_money(world, inst) < 0
+            inst.trouble_days = inst.trouble_days + 1 if trouble else 0
+        else:
+            _pay_claims(world, inst)
+        reports[inst.id] = _report(world, inst)
+        inst.today.clear()
+    return reports
+
+
+def settle_failures(world: World) -> None:
+    """Fail whoever has run out of grace. Runs once today's books are on record, so the reasons
+    given can be read back from them."""
+    for inst in _open(world):
+        if inst.trouble_days >= inst.charter.if_it_fails.grace_days:
+            inst.why = _why(world, inst)
+            wind_up(world, inst, "failed")
+
+
+def _grant(world: World, inst: Institution) -> None:
+    grant = inst.charter.town_grant
+    if not grant:
+        return
+    # Guards' wages come first: no grants while the town is below its reserve.
+    if world.below_reserve() or world.ledger.balance(TOWN, Asset.COIN) < grant:
+        inst.today["grant_missed"] += grant
+        return
+    _pay(world, TOWN, inst.account, grant, "town grant")
+    inst.today["grant_paid"] += grant
+
+
+def _collect(
+    world: World, inst: Institution, start_coin: dict[str, int], got: Counter[str]
+) -> None:
+    """Borrowers pay a share of today's earnings. On the due date the rest is asked for, but
+    people hold back their usual reserve (``thrift``), so a borrower can owe while holding coin.
+    That is the dispute a court settles."""
+    terms = inst.charter.loans
+    if terms is None:
+        return
+    for loan in list(inst.loans.values()):
+        npc = world.npcs[loan.borrower]
+        held = world.ledger.balance(npc.id, Asset.COIN)
+        if loan.status in (LoanStatus.RUNNING, LoanStatus.ORDERED):
+            gain = max(held - start_coin[npc.id] - got[npc.id], 0)
+            pay = min(int(gain * terms.repay_share), held)
+            if world.tick >= loan.due and loan.status is LoanStatus.RUNNING:
+                pay = max(pay, held - math.ceil(npc.traits.thrift * held))
+            _repay(world, inst, loan, pay)
+        if loan.id not in inst.loans or world.tick < loan.due:
+            continue
+        if loan.status is LoanStatus.RUNNING:
+            loan.status = LoanStatus.OVERDUE
+        elif loan.status is LoanStatus.ORDERED or (
+            loan.status is LoanStatus.OVERDUE and world.tick >= loan.due + terms.write_off_days
+        ):
+            _write_off(world, inst, loan)
+
+
+def _repay(world: World, inst: Institution, loan: Loan, coin: int) -> int:
+    coin = min(coin, loan.owed)
+    if coin <= 0:
+        return 0
+    _pay(world, loan.borrower, inst.account, coin, "loan repayment")
+    principal = min(coin, loan.principal)
+    fee = coin - principal
+    loan.principal -= principal
+    loan.fee -= fee
+    if fee:
+        inst.today["income"] += fee
+        _share_fee(world, inst, fee)
+    if not loan.owed:
+        del inst.loans[loan.id]
+    return coin
+
+
+def _share_fee(world: World, inst: Institution, fee: int) -> None:
+    """Pass ``fee_share`` of a loan fee on to savers, in proportion to their savings."""
+    deposits = inst.charter.deposits
+    if deposits is None or not inst.savings:
+        return
+    due = fee * deposits.fee_share + inst.fee_carry
+    whole = int(due)
+    inst.fee_carry = round(due - whole, 9)
+    shares = split(whole, sorted(inst.savings.items()), world.rng.stream("institutions"))
+    for npc_id, coin in shares.items():
+        inst.savings[npc_id] += coin
+
+
+def _write_off(world: World, inst: Institution, loan: Loan) -> None:
+    del inst.loans[loan.id]
+    inst.refused_credit.add(loan.borrower)
+    inst.today["lost"] += loan.principal
+    inst.lost += loan.principal
+    _tell(world, inst, "written_off", coin=loan.owed, borrower=loan.borrower)
+
+
+def _appoint(world: World, inst: Institution) -> None:
+    """Fill empty seats with the most skilled people who hold no other post."""
+    free = inst.charter.staff.seats - len(inst.staff)
+    if free <= 0:
+        return
+    busy = {n for i in world.institutions.values() for n in i.staff}
+    pool = [n for n in world.npcs_in_order() if n.id not in busy]
+    pool.sort(key=lambda n: (-n.traits.skill, n.id))
+    inst.staff += [n.id for n in pool[:free]]
+
+
+def _pay_staff(world: World, inst: Institution) -> None:
+    _appoint(world, inst)
+    wage = inst.charter.staff.wage
+    inst.working = 0
+    for npc_id in inst.staff:
+        if min(cash(world, inst) - inst.untaught, own_money(world, inst)) >= wage:
+            _pay(world, inst.account, npc_id, wage, "institution wage")
+            inst.today["wages_paid"] += wage
+            inst.working += 1
+        else:
+            inst.today["wages_unpaid"] += wage
+
+
+def _file_cases(world: World) -> None:
+    """Send overdue loans to the working court with the shortest queue. Nobody judges a case it
+    brought itself. A case waiting at a court that has closed goes back to the lender."""
+    courts = {i.id: i for i in _open(world) if i.charter.hearings}
+    waiting = _cases(world)
+    for lender in _lenders(world):
+        for loan in lender.loans.values():
+            if loan.status is LoanStatus.IN_COURT and loan.court not in courts:
+                loan.status, loan.court = LoanStatus.OVERDUE, None
+            if loan.status is not LoanStatus.OVERDUE:
+                continue
+            options = [
+                (waiting[c.id], c.id) for c in courts.values() if c.working and c is not lender
+            ]
+            if options:
+                _, court_id = min(options)
+                loan.status, loan.court = LoanStatus.IN_COURT, court_id
+                waiting[court_id] += 1
+
+
+def _hear(world: World, court: Institution) -> None:
+    """Rule on the oldest cases. The ruling uses only what the ledger shows: the debt, and what
+    the borrower holds. Coin above ``protects`` pays the debt, then the court's costs; any debt
+    left is paid from earnings until ``order_days`` are up, and then forgiven."""
+    terms = court.charter.hearings
+    if terms is None:
+        return
+    docket = [
+        (loan.due, loan.id, lender, loan)
+        for lender in _lenders(world)
+        for loan in lender.loans.values()
+        if loan.court == court.id and loan.status is LoanStatus.IN_COURT
+    ]
+    docket.sort(key=lambda case: case[:2])
+    for _, _, lender, loan in docket[: terms.per_day * court.working]:
+        owed = loan.owed
+        held = world.ledger.balance(loan.borrower, Asset.COIN)
+        paid = _repay(world, lender, loan, max(held - terms.protects, 0))
+        costs = min(terms.fee, max(held - paid - terms.protects, 0))
+        _pay(world, loan.borrower, court.account, costs, "court costs")
+        court.today["income"] += costs
+        loan.status, loan.court = LoanStatus.ORDERED, None
+        loan.due = world.tick + terms.order_days
+        _tell(
+            world,
+            court,
+            "ruling",
+            borrower=loan.borrower,
+            lender=lender.account,
+            owed=owed,
+            held=held,
+            paid=paid,
+            left=owed - paid,
+        )
+
+
+def _teach(world: World, inst: Institution) -> None:
+    terms = inst.charter.courses
+    if terms is None or not inst.working:
+        return
+    before = inst.untaught
+    for npc_id, student in list(inst.students.items())[: terms.places * inst.working]:
+        student.days_left -= 1
+        if student.days_left:
+            continue
+        del inst.students[npc_id]
+        npc = world.npcs[npc_id]
+        old = npc.traits.skill
+        new = round(max(old, min(old + terms.skill_gain, world.config.law.max_skill)), 3)
+        npc.traits = replace(npc.traits, skill=new)
+        _tell(world, inst, "graduated", student=npc_id, before=old, after=new)
+    inst.today["income"] += before - inst.untaught
+
+
+def _enrol(world: World, inst: Institution) -> None:
+    """Offer free places to whoever gains most. People pay only if the course should earn back
+    its tuition and the lost working time within ``payback_days``, judged on what they really
+    earned lately, and only if they can still live afterwards."""
+    terms, law = inst.charter.courses, world.config.law
+    if terms is None or not trusted(world, inst):
+        return
+    free = terms.places * inst.working - len(inst.students)
+    if free <= 0:
+        return
+    studying = {n for i in world.institutions.values() for n in i.students}
+    offers = []
+    for npc in world.npcs_in_order():
+        pc = world.config.professions[npc.profession]
+        gain = min(terms.skill_gain, law.max_skill - npc.traits.skill)
+        if npc.id in studying or gain <= 0 or not (pc.output or pc.recipes):
+            continue
+        if world.ledger.balance(npc.id, Asset.COIN) < terms.tuition + law.withdraw_below:
+            continue
+        income = max(realised_income(world, npc, INCOME_WINDOW), 0.0)
+        cost = terms.tuition + income * terms.study_share * terms.days
+        worth = income * gain / npc.traits.skill * law.payback_days - cost
+        if worth > 0:
+            offers.append((-round(worth, 6), npc.id))
+    for _, npc_id in sorted(offers)[:free]:
+        _pay(world, npc_id, inst.account, terms.tuition, "tuition")
+        inst.students[npc_id] = Student(terms.tuition, terms.days, terms.days)
+
+
+def _save(world: World) -> None:
+    """People put part of their spare coin in the bank that shares most of its fees."""
+    law = world.config.law
+    banks = [
+        (-inst.charter.deposits.fee_share, inst.id, inst)
+        for inst in _open(world)
+        if inst.charter.deposits and inst.working and trusted(world, inst)
+    ]
+    if not banks:
+        return
+    bank = min(banks, key=lambda b: b[:2])[2]
+    for npc in world.npcs_in_order():
+        spare = world.ledger.balance(npc.id, Asset.COIN) - law.save_above
+        coin = int(max(spare, 0) * law.save_share)
+        if coin:
+            _pay(world, npc.id, bank.account, coin, "savings")
+            bank.savings[npc.id] = bank.savings.get(npc.id, 0) + coin
+
+
+def _tax(world: World, inst: Institution) -> None:
+    """The town's levy on the institution's own money above ``untaxed``, so tuition and fees
+    can't pile up out of circulation."""
+    excess = own_money(world, inst) - world.config.law.untaxed
+    levy = int(max(excess, 0) * world.config.town.upkeep_rate)
+    levy = min(levy, max(cash(world, inst) - inst.untaught, 0))
+    _pay(world, inst.account, TOWN, levy, "institution upkeep")
+
+
+def _report(world: World, inst: Institution) -> InstitutionReport:
+    t = inst.today
+    return InstitutionReport(
+        standing=str(inst.standing),
+        cash=cash(world, inst),
+        owed=inst.owed,
+        lent_out=inst.lent_out,
+        own_money=own_money(world, inst),
+        working=inst.working,
+        wages_paid=t["wages_paid"],
+        wages_unpaid=t["wages_unpaid"],
+        grant_paid=t["grant_paid"],
+        grant_missed=t["grant_missed"],
+        income=t["income"],
+        lost=t["lost"],
+        refused=t["refused"],
+        savers=len(inst.savings),
+        borrowers=len(inst.loans),
+        students=len(inst.students),
+        cases=_cases(world)[inst.id],
+        trouble_days=inst.trouble_days,
+    )
+
+
+# --- why it failed -------------------------------------------------------------------------------
+
+
+def _why(world: World, inst: Institution) -> tuple[Evidence, ...]:
+    """The reasons in its own books, each one re-measurable (``provenance.verify_chain``)."""
+    tick = world.stats[-1].tick
+    chain: list[Evidence] = []
+
+    def add(kind: str, field_: str, days: int, causes: list[int], base: str | None = None) -> int:
+        key = ("institution", inst.id, field_, days)
+        base_key = ("institution", inst.id, base, days) if base else None
+        chain.append(
+            Evidence(
+                tick=tick,
+                kind=kind,
+                subject=inst.account,
+                metric=field_,
+                value=measure(world, key, tick),
+                threshold=days,
+                baseline=measure(world, base_key, tick) if base_key else None,
+                caused_by=tuple(causes),
+                measure=(key, tick),
+                baseline_measure=(base_key, tick) if base_key else None,
+            )
+        )
+        return len(chain) - 1
+
+    def total(field_: str, days: int) -> float:
+        return measure(world, ("institution", inst.id, field_, days), tick)
+
+    window = min(WHY_WINDOW, tick - inst.opened + 1)
+    grace = inst.trouble_days
+    roots = []
+    if total("lost", window):
+        roots.append(add("loans_lost", "lost", window, []))
+    if total("grant_missed", window):
+        roots.append(add("grant_missed", "grant_missed", window, []))
+    if total("income", window) < total("wages_paid", window):
+        roots.append(add("income_short", "income", window, [], "wages_paid"))
+    effects = []
+    if total("refused", 1):  # today's only: the same coin is asked for again every day
+        lost = [i for i in roots if chain[i].kind == "loans_lost"]
+        effects.append(add("savers_refused", "refused", 1, lost))
+    if total("wages_unpaid", grace):
+        effects.append(add("staff_unpaid", "wages_unpaid", grace, roots))
+    if total("own_money", 1) < 0:
+        lost = [i for i in roots if chain[i].kind == "loans_lost"]
+        effects.append(add("insolvent", "own_money", 1, lost))
+    add("institution_failed", "trouble_days", 1, effects)
+    return tuple(chain)
+
+
+# --- checks and state ----------------------------------------------------------------------------
+
+
+def check(world: World) -> None:
+    """The promises the charter makes, checked every day like the ledger."""
+    for inst in world.institutions.values():
+        books = [*inst.savings.items(), *((b.borrower, b.owed) for b in inst.loans.values())]
+        if bad := [n for n, coin in books if n not in world.npcs or coin <= 0]:
+            raise AssertionError(f"institution {inst.id}: bad entries for {bad}")
+        if inst.is_open and own_money(world, inst) + inst.lost < 0:
+            raise AssertionError(f"institution {inst.id} spent its customers' money")
+        if inst.standing is Standing.CLOSED and (cash(world, inst) or inst.loans):
+            raise AssertionError(f"institution {inst.id} is closed but still holds something")
+    debtors = Counter(b.borrower for i in world.institutions.values() for b in i.loans.values())
+    if doubled := sorted(n for n, k in debtors.items() if k > 1):
+        raise AssertionError(f"more than one loan each: {doubled}")
+
+
+def state(world: World) -> dict[str, Any]:
+    """JSON-friendly, for the state hash. Skill is here because teaching can change it."""
+    return {
+        "books": {
+            i.id: [
+                str(i.standing),
+                i.founder,
+                i.staff,
+                i.working,
+                sorted(i.savings.items()),
+                [[n, s.tuition, s.days, s.days_left] for n, s in i.students.items()],
+                [
+                    [b.id, b.borrower, b.principal, b.fee, b.due, str(b.status), b.court]
+                    for b in i.loans.values()
+                ],
+                sorted(i.refused_credit),
+                i.claims,
+                [i.repaid, i.trouble_days, i.distrusted, i.lent, i.lost, i.fee_carry],
+            ]
+            for i in world.institutions.values()
+        },
+        "events": [[e.tick, e.institution, e.kind, e.facts] for e in world.institution_events],
+        "skill": {n.id: n.traits.skill for n in world.npcs_in_order()},
+    }
+
+
+# --- internals -----------------------------------------------------------------------------------
+
+
+def _open(world: World) -> list[Institution]:
+    return [i for _, i in sorted(world.institutions.items()) if i.is_open]
+
+
+def _lenders(world: World) -> list[Institution]:
+    return [i for _, i in sorted(world.institutions.items()) if i.loans]
+
+
+def _cases(world: World) -> Counter[str]:
+    return Counter(
+        loan.court
+        for lender in _lenders(world)
+        for loan in lender.loans.values()
+        if loan.status is LoanStatus.IN_COURT and loan.court
+    )
+
+
+def _pay(world: World, src: str, dst: str, coin: int, reason: str) -> None:
+    world.ledger.transfer(src, dst, Asset.COIN, coin, tick=world.tick, reason=reason)
+
+
+def _reduce(book: dict[str, int], key: str, by: int) -> None:
+    book[key] -= by
+    if not book[key]:
+        del book[key]
+
+
+def _tell(world: World, inst: Institution, kind: str, **facts: Any) -> None:
+    world.institution_events.append(Event(world.tick, inst.id, kind, facts))
