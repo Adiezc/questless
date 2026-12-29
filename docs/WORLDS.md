@@ -22,7 +22,7 @@ Labels used below:
 | **Built** | In the engine today, at the scale of one town of about 100 characters |
 | **Planned** | A milestone in the [roadmap](ROADMAP.md), with its number |
 | **Backlog** | Listed in the roadmap, not scheduled |
-| **New** | Proposed here for the first time (W1 to W28), with nothing built |
+| **New** | Proposed here (W1 to W28). Some grow out of an earlier idea, which is named |
 
 ## 1. The first principle: a world outlives its studio
 
@@ -43,7 +43,7 @@ five things, all much easier to plan on the first day than on the last:
 
 | What survives | How | Status |
 |---|---|---|
-| **The rules** | The engine is open source under MIT, so nobody needs permission to run it | Built |
+| **The rules** | The engine is open source, and its MIT licence already lets anyone run and change it | Built |
 | **The history** | The world can be rebuilt exactly from its starting file and a log of what players did | Built for small worlds, within a compatible engine version |
 | **The people** | Each player holds a key that proves which character is theirs, with no personal data in the archive | Planned: M42, M77 |
 | **The right to continue** | The charter (W19) says from the start who may run the world, and which names and art they may use | New |
@@ -103,15 +103,15 @@ a funded job). The rest needs the systems below.
 
 | System | On your first day | At the scale of a civilisation | What you learn | Status |
 |---|---|---|---|---|
-| **Economy and trade** | Fill a shortage for pay | Run an exchange, set monetary policy | Prices, incentives, inflation | Built: markets, prices, funded jobs, guild loans. Planned: M17, M18, M20 |
+| **Economy and trade** | Fill a shortage for pay | Run an exchange, set monetary policy | Prices, incentives, inflation | Built: markets, prices, funded jobs, optional guild loans. Planned: M17, M18, M20 |
 | **Supply chains and logistics** | Haul one load | Plan a network that survives losing any one link | Bottlenecks, buffers, resilience | Built: limited haulage. Planned: M34, M35, M61 |
-| **Law** | Sign and keep a contract | Write a legal code, sit on an appeal court | Evidence, rights, precedent | Planned: M29. Built: land and mine claims (M60) |
-| **Politics** | Vote on a local rule | Draft a constitution, hold a coalition together | Representation, trade-offs, legitimacy | Built: a legitimacy model (M48). Planned: M32 |
+| **Law** | Sign and keep a contract | Write a legal code, sit on an appeal court | Evidence, rights, precedent | Planned: M29. Built, off by default: land and mine claims (M60) |
+| **Politics** | Vote on a local rule | Draft a constitution, hold a coalition together | Representation, trade-offs, legitimacy | Built, off by default: legitimacy (M48). Planned: M32 |
 | **Diplomacy** | Carry a message | Negotiate a treaty and enforce it | Interests, trust, deterrence | Planned: M39 |
 | **Security** | Guard a road, spot a fake seal | Protect a nation's records, routes and institutions | Threat modelling, fraud, trade-offs with freedom | Planned: M19, M30. New: W11, W12 |
 | **Mathematics** | Work out the cheapest route | Prove a better schedule for the whole port | Optimisation, probability, game theory | Planned: M37. New: W5, W10 |
 | **Science** | Repeat someone's measurement | Discover a law of nature nobody has written down | Hypotheses, controls, replication | New: W4 |
-| **Engineering** | Repair a pump | Keep a city's infrastructure from failing | Systems, safety margins, maintenance | Built in part: dependency maps (M55). New: W7, W16 |
+| **Engineering** | Repair a pump | Keep a city's infrastructure from failing | Systems, safety margins, maintenance | Built in part: a quest's causes exported as a graph (M55). New: W7, W16 |
 | **Information and media** | Check a rumour | Run a newspaper or a statistics office | Sources, sampling, bias | Planned: M49, M70. New: W6, W8 |
 | **Health and care** | Look after someone who is ill | Contain an outbreak without stopping trade | Epidemics, ethics, unpaid work | New: W9, W13 |
 | **Education** | Learn a trade from a master | Found a university | Teaching, assessment | Planned: M62, M47 |
@@ -151,7 +151,7 @@ someone did stays private unless they choose to share it (M45).
 
 ## 6. New ideas
 
-None of these are built or scheduled. Each has a **first version** small enough for one town.
+None of these were built when this page was written. Each has a **first version** small enough to try early.
 
 ### Institutions
 
@@ -233,8 +233,9 @@ about paying for them. *First version:* a second set of town accounts that inclu
 **W14. Different kinds of mind.** Some peoples need heat instead of food, live for 400 years, or
 share one memory. Law, money and architecture have to work for all of them. It gives fantasy and
 science fiction something only they can do: make fairness a practical design problem. It also gives
-labelled AI citizens a legal place. *First version:* a people whose daily need is fuel. This becomes
-possible when goods and needs are defined in data.
+labelled AI citizens a legal place. *First version:* two peoples in one town, one needing food and
+one needing fuel. Data-defined worlds (M33) let a whole world choose its daily need, but not yet two
+at once.
 
 **W15. Towns that split and merge.** A district can leave, and two towns can join. Someone must
 divide the debts, the land, the court cases and the army. *First version:* split one town's
@@ -250,7 +251,8 @@ and must survive a change of mayor.
 **W17. The story desk.** Storytellers search the world's history for real rivalries, betrayals and
 near misses, each with its evidence. They can also add **pressure**: a hard winter, a stranger with
 a claim, a rumour. They can't decide the **outcome**. Every pressure comes from a published budget
-and is recorded, so players know what was authored and what happened by itself. *First version:* a
+and is recorded, so players know what was authored and what happened by itself. It takes the backlog's
+drama director and puts a person in the chair. *First version:* a
 report listing the ten most dramatic causal chains in a run.
 
 **W18. The travelling museum.** Objects keep their history: who made this blade and which famine
@@ -277,8 +279,8 @@ one discovery that halves spoilage or travel time, and a record of who gained an
 **W22. Civilisation laboratories.** Many worlds run the same experiment, such as a land tax or two
 competing currencies, with a plan published before it starts. Agreement across very different
 worlds is more convincing than one good run. Results say something about these worlds first, and
-about the real one only after testing against real data (M80). People are told when they are in an
-experiment and can opt out. *First version:* one policy tested on every scenario in this repo.
+about the real one only after testing against real data (M80). People are told before they join
+a world that is part of an experiment. It extends the backlog's transparent experiments. *First version:* one policy tested on every scenario in this repo.
 
 **W23. The handover drill.** Once a year, a world practises losing its studio. Someone outside the
 company restores the archive, runs the world for a day and publishes what broke. If the studio
@@ -296,7 +298,7 @@ require. *First version:* players vote on one setting, inside limits the creator
 **W25. Inhabitants with lives of their own.** The world's characters have families, memories,
 businesses and careers that carry on when nobody is logged in. You may come back to find that the
 apprentice you trained is now the mayor. Rules decide what they do, and an AI may give them a voice.
-AI-run citizens are always labelled. *First version:* characters who remember who helped them, and
+AI-run citizens are always labelled. It extends the backlog's NPC memory and favours. *First version:* characters who remember who helped them, and
 trade with those people first.
 
 **W26. One world, many doors.** A captain in VR, a planner on a laptop, a trader on a phone and a
@@ -345,7 +347,7 @@ makes later ideas easier:
 Alongside them, start **W19, the world charter**. It's mostly writing, needs no new engine work, and
 puts the first principle in front of creators from the start.
 
-The four engine ideas come after worlds defined in data files, which almost everything here depends
+The four engine ideas come after worlds defined in data files (M33), which almost everything here depends
 on.
 
 ## 9. What could go wrong

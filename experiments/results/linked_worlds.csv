@@ -1,31 +1,31 @@
-case,seed,food_sent,food_released,port_left,hungry_npc_days,refused,both_conserved,each_replays_alone,npc_state
-no port,1,0,0,,529,{},True,True,0a5479bb66d7
-no port,2,0,0,,393,{},True,True,4efe492a0df6
-no port,3,0,0,,434,{},True,True,f1d03ce2cb35
-no port,4,0,0,,462,{},True,True,9515f012987f
-no port,5,0,0,,479,{},True,True,c5f62827684a
-silent,1,0,0,200,529,{},True,True,0a5479bb66d7
-silent,2,0,0,200,393,{},True,True,4efe492a0df6
-silent,3,0,0,200,434,{},True,True,f1d03ce2cb35
-silent,4,0,0,200,462,{},True,True,9515f012987f
-silent,5,0,0,200,479,{},True,True,c5f62827684a
-honest,1,150,150,50,484,"{""repeated"": 12}",True,True,bf9dd8e44233
-honest,2,150,150,50,533,"{""repeated"": 10}",True,True,32bf5cd5232d
-honest,3,182,182,18,393,"{""repeated"": 17}",True,True,36c788caa1ae
-honest,4,150,150,50,491,"{""repeated"": 13}",True,True,57598c18f0b5
-honest,5,175,175,25,486,"{""repeated"": 14}",True,True,d424ad0e38fe
-cut on day 20,1,98,40,160,497,"{""repeated"": 2}",True,True,a571caaebc7f
-cut on day 20,2,100,40,160,435,"{""repeated"": 2}",True,True,280f353c5ae0
-cut on day 20,3,100,40,160,426,"{""repeated"": 2}",True,True,def3a66d974d
-cut on day 20,4,97,40,160,501,"{""repeated"": 2}",True,True,0fc9d42b1cdb
-cut on day 20,5,100,40,160,489,"{""repeated"": 2}",True,True,5e8acec2f385
-liar,1,0,200,0,452,"{""cap or empty port"": 230, ""repeated"": 5}",True,True,6ada6239c68d
-liar,2,0,200,0,392,"{""cap or empty port"": 230, ""repeated"": 5}",True,True,a65ce105a5b6
-liar,3,0,200,0,369,"{""cap or empty port"": 230, ""repeated"": 5}",True,True,5c7322dd2ee9
-liar,4,0,200,0,494,"{""cap or empty port"": 230, ""repeated"": 5}",True,True,3c01ccd7c5d5
-liar,5,0,200,0,461,"{""cap or empty port"": 230, ""repeated"": 5}",True,True,e8a649fc9b5c
-forger,1,0,0,200,529,"{""forged"": 240}",True,True,0a5479bb66d7
-forger,2,0,0,200,393,"{""forged"": 240}",True,True,4efe492a0df6
-forger,3,0,0,200,434,"{""forged"": 240}",True,True,f1d03ce2cb35
-forger,4,0,0,200,462,"{""forged"": 240}",True,True,9515f012987f
-forger,5,0,0,200,479,"{""forged"": 240}",True,True,c5f62827684a
+case,seed,food_sent,food_released,returned_to_sender,left_in_hold,port_left,hungry_npc_days,refused,both_conserved,each_replays_alone,npc_state,max_price_gap_pct
+no port,1,0,0,0,0,,529,{},True,True,0a5479bb66d7,0
+no port,2,0,0,0,0,,393,{},True,True,4efe492a0df6,0
+no port,3,0,0,0,0,,434,{},True,True,f1d03ce2cb35,0
+no port,4,0,0,0,0,,462,{},True,True,9515f012987f,0
+no port,5,0,0,0,0,,479,{},True,True,c5f62827684a,0
+silent,1,0,0,0,0,200,529,{},True,True,0a5479bb66d7,0
+silent,2,0,0,0,0,200,393,{},True,True,4efe492a0df6,0
+silent,3,0,0,0,0,200,434,{},True,True,f1d03ce2cb35,0
+silent,4,0,0,0,0,200,462,{},True,True,9515f012987f,0
+silent,5,0,0,0,0,200,479,{},True,True,c5f62827684a,0
+honest,1,150,150,0,0,50,484,"{""repeated"": 12}",True,True,bf9dd8e44233,24
+honest,2,150,150,0,0,50,533,"{""repeated"": 10}",True,True,32bf5cd5232d,16
+honest,3,182,182,0,0,18,393,"{""repeated"": 17}",True,True,36c788caa1ae,13
+honest,4,150,150,0,0,50,491,"{""repeated"": 13}",True,True,57598c18f0b5,53
+honest,5,175,175,0,0,25,486,"{""repeated"": 14}",True,True,d424ad0e38fe,14
+cut mid-voyage,1,40,0,40,0,200,529,{},True,True,0a5479bb66d7,0
+cut mid-voyage,2,60,0,60,0,200,393,{},True,True,4efe492a0df6,0
+cut mid-voyage,3,80,20,60,0,180,426,"{""repeated"": 1}",True,True,743658bcf1f2,2
+cut mid-voyage,4,97,40,57,0,160,501,"{""repeated"": 2}",True,True,0fc9d42b1cdb,21
+cut mid-voyage,5,118,60,58,0,140,476,"{""repeated"": 3}",True,True,5300e46e8cf1,5
+liar,1,0,200,0,0,0,452,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,6ada6239c68d,18
+liar,2,0,200,0,0,0,392,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,a65ce105a5b6,30
+liar,3,0,200,0,0,0,369,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,5c7322dd2ee9,12
+liar,4,0,200,0,0,0,494,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,3c01ccd7c5d5,24
+liar,5,0,200,0,0,0,461,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,e8a649fc9b5c,24
+forger,1,0,0,0,0,200,529,"{""forged"": 720}",True,True,0a5479bb66d7,0
+forger,2,0,0,0,0,200,393,"{""forged"": 720}",True,True,4efe492a0df6,0
+forger,3,0,0,0,0,200,434,"{""forged"": 720}",True,True,f1d03ce2cb35,0
+forger,4,0,0,0,0,200,462,"{""forged"": 720}",True,True,9515f012987f,0
+forger,5,0,0,0,0,200,479,"{""forged"": 720}",True,True,c5f62827684a,0
