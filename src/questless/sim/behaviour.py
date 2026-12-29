@@ -34,16 +34,17 @@ def run_npc_day(world: World, npc: NPC) -> DailyRecord:
 
 def eat(world: World, npc: NPC, rec: DailyRecord) -> None:
     need = world.config.needs.food_per_day
+    staple = world.config.needs.staple
     eaten = 0
     # Personal stock first, then own output still waiting at the site (a farmer eats their harvest).
     for account in dict.fromkeys((npc.account, npc.site_account)):
-        take = min(need - eaten, world.ledger.balance(account, Asset.FOOD))
-        world.ledger.consume(account, Asset.FOOD, take, tick=world.tick, reason="eat")
+        take = min(need - eaten, world.ledger.balance(account, staple))
+        world.ledger.consume(account, staple, take, tick=world.tick, reason="eat")
         eaten += take
-    _add(rec.consumed, Asset.FOOD, eaten)
+    _add(rec.consumed, staple, eaten)
     if eaten < need:
         npc.hunger += 1
-        _add(rec.unmet, Asset.FOOD, need - eaten)
+        _add(rec.unmet, staple, need - eaten)
     else:
         npc.hunger = 0
 

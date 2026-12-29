@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -53,7 +53,7 @@ def stock_target(world: World, npc: NPC, good: Asset) -> int:
     pc = world.config.professions[npc.profession]
     days = npc.traits.stock_days
     target = 0
-    if good is Asset.FOOD:
+    if good is world.config.needs.staple:
         target += world.config.needs.food_per_day * days
     if good == pc.equipment:
         target += 1
@@ -68,9 +68,10 @@ def budget(world: World, npc: NPC, good: Asset) -> int:
     must leave a reserve of the larger of ``thrift`` x wallet and the cost of its food target,
     so buying inputs or tools never starves the buyer."""
     wallet = world.ledger.balance(npc.account, Asset.COIN)
-    if good is Asset.FOOD:
+    if good is world.config.needs.staple:
         return wallet
-    food_reserve = stock_target(world, npc, Asset.FOOD) * world.unit_price(Asset.FOOD)
+    staple = world.config.needs.staple
+    food_reserve = stock_target(world, npc, staple) * world.unit_price(staple)
     return max(wallet - max(int(wallet * npc.traits.thrift), food_reserve), 0)
 
 
@@ -78,7 +79,7 @@ def _worth_buying(world: World, npc: NPC, good: Asset) -> bool:
     """Consumables (food, own equipment) are always worth buying. Crafting inputs only while some
     recipe that uses them sells for more than its inputs cost."""
     pc = world.config.professions[npc.profession]
-    if good is Asset.FOOD or good == pc.equipment:
+    if good is world.config.needs.staple or good == pc.equipment:
         return True
     return any(
         world.unit_price(out) > sum(world.unit_price(a) * q for a, q in inputs.items())
@@ -91,7 +92,7 @@ def clear(
     world: World, produced: Mapping[Asset, int], consumed: Mapping[Asset, int]
 ) -> dict[Asset, MarketReport]:
     """Clear every market, then move prices using today's production and consumption flows."""
-    reports = {good: _clear_good(world, good) for good in GOODS}
+    reports = {good: _clear_good(world, good) for good in world.goods}
     _update_prices(world, reports, produced, consumed)
     exported = _export(world)
     return {g: replace(r, exported=exported.get(g, 0)) for g, r in reports.items()}
@@ -103,7 +104,7 @@ def _export(world: World) -> dict[Asset, int]:
     budget = int(world.ledger.balance(OUTSIDE, Asset.COIN) * world.config.market.export_share)
     exported: dict[Asset, int] = {}
     rng = world.rng.stream("export")
-    for good in GOODS:
+    for good in world.goods:
         price = world.unit_price(good)
         if budget < price:
             continue  # a cheaper good later in the list may still be affordable

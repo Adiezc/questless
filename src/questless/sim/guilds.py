@@ -116,7 +116,8 @@ def loan_target(world: World, npc_id: str) -> int:
     if npc.traits.thrift >= 1:
         return 0
     kit = working_capital(world, npc_id, 0)  # equipment if broken, plus one craft's inputs
-    reserve = stock_target(world, npc, Asset.FOOD) * world.unit_price(Asset.FOOD)
+    staple = world.config.needs.staple
+    reserve = stock_target(world, npc, staple) * world.unit_price(staple)
     spendable = max(math.ceil(kit / (1 - npc.traits.thrift)), kit + reserve) if kit else 0
     return spendable + reserve
 
@@ -126,7 +127,7 @@ def working_capital(world: World, npc_id: str, food_days: int) -> int:
     equipment it has no spare of, and inputs for one craft."""
     npc = world.npcs[npc_id]
     pc = world.config.professions[npc.profession]
-    need = food_days * world.config.needs.food_per_day * world.unit_price(Asset.FOOD)
+    need = food_days * world.config.needs.food_per_day * world.unit_price(world.config.needs.staple)
     broken = npc.tool_condition < world.config.needs.equipment_threshold
     if pc.equipment is not None and broken and not world.ledger.balance(npc_id, pc.equipment):
         need += world.unit_price(pc.equipment)

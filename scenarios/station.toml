@@ -1,0 +1,242 @@
+# Meridian Station: a science-fiction settlement, and a worked example of building a world from
+# scratch. Nothing here extends baseline.toml: the goods, professions and sites are its own, and
+# the engine has no special knowledge of any of them. See docs/WORLDS.md for a guide.
+#
+# It is not the fantasy town with new words. The thing everyone needs daily (oxygen) is crafted,
+# not gathered, so a fault in either ice mining or life support reaches everyone.
+#   ice (ice field) -> oxygen (reactor deck) -> everyone
+#   ore (asteroid)  -> parts (hub)           -> everyone who works with machines
+#   shield cells (reactor deck)              -> station security
+# SPDX-License-Identifier: MIT
+
+[scenario]
+name = "Meridian Station"
+description = "A mining station that makes its own air. Calm: few needs go unmet."
+seed = 42
+days = 365
+guilds = true
+
+# What this world calls the things the engine names itself. Words only.
+[labels]
+town = "station"
+watch = "Station Security"
+guards = "officers"
+road = "the shuttle lane"
+
+# Prices are integers in credits ("coin" to the engine).
+[goods.oxygen]
+base_price = 4
+price_floor = 0.25
+price_ceiling = 4.0
+
+[goods.ice]
+base_price = 3
+price_floor = 0.25
+price_ceiling = 4.0
+
+[goods.ore]
+base_price = 8
+price_floor = 0.25
+price_ceiling = 4.0
+
+[goods.parts]
+base_price = 24
+price_floor = 0.25
+price_ceiling = 4.0
+
+[goods.shield_cells]
+base_price = 40
+price_floor = 0.25
+price_ceiling = 4.0
+
+# Places people work away from the market, which every world has.
+[sites.ice_field]
+[sites.asteroid]
+[sites.reactor_deck]
+
+# Population: 28 + 14 + 9 + 8 + 3 + 14 + 24 = 100. Rough daily balance at average skill:
+#   oxygen: 9 technicians x 12 = 108 crafts of capacity for 100 breathed, from 100 ice
+#   ice:    28 miners x 4.0 = 112
+#   parts:  wear uses ~6.2/day (12.4 ore); 14 prospectors x 1.4 = 20 ore
+#   shuttles: 14 pilots x 14 = 196 units/day for ~133 units of site output
+[professions.ice_miner]
+count = 28
+site = "ice_field"
+wallet = [60, 100]
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5, parts = 1 }
+equipment = "parts"
+wear = 0.1
+no_tool_factor = 0.5
+output = { ice = 4.0 }
+
+[professions.prospector]
+count = 14
+site = "asteroid"
+wallet = [60, 100]
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5, parts = 1 }
+equipment = "parts"
+wear = 0.1
+no_tool_factor = 0.3
+output = { ore = 1.4 }
+
+[professions.life_support_technician]
+count = 9
+site = "reactor_deck"         # crafters trade at the market wherever they work; the site only
+wallet = [150, 250]           # decides which shocks reach them
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5, ice = 40, parts = 1 }
+equipment = "parts"
+wear = 0.1
+no_tool_factor = 0.5
+crafts_per_day = 12
+recipes = { oxygen = { ice = 1 } }
+
+[professions.engineer]
+count = 8
+site = "market"
+wallet = [120, 180]
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5, ore = 12, parts = 2 }
+equipment = "parts"
+wear = 0.1
+no_tool_factor = 0.5
+crafts_per_day = 2
+recipes = { parts = { ore = 2 } }
+
+[professions.reactor_operator]
+count = 3
+site = "reactor_deck"
+wallet = [60, 100]
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5, parts = 1 }
+equipment = "parts"
+wear = 0.1
+no_tool_factor = 0.5
+output = { shield_cells = 0.45 }
+
+[professions.pilot]
+count = 14
+role = "hauler"               # moves site output to the market for a fee
+site = "market"
+wallet = [150, 250]
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5 }
+
+[professions.security_officer]
+count = 24
+role = "guard"                # paid town.guard_wage a day
+site = "market"
+wallet = [40, 80]
+tool_condition = [0.3, 1.0]
+inventory = { oxygen = 5, shield_cells = 1 }
+equipment = "shield_cells"
+wear = 0.05
+
+[needs]
+staple = "oxygen"             # what everyone uses daily; "hunger" counts days without it
+food_per_day = 1              # units of the staple per person per day
+equipment_threshold = 0.2
+hungry_after = 2
+hungry_productivity = 0.5
+max_unsold_days = 6
+
+[market]
+price_adjustment = 0.05
+target_cover_days = 3.0
+stock_weight = 0.5
+effort = [0.6, 1.3]
+export_share = 0.2
+
+[transport]
+capacity_per_merchant = 14    # units/day per hauler
+fee_rate = 0.2
+
+[contracts]
+max_open = 12
+max_new_per_tick = 3
+deadline_days = 10
+cooldown_days = 5
+resolve_days = 3
+npc_premium = 1.2
+urgency_step = 0.1
+max_urgency = 2.0
+town_max_share = 0.2
+caravan_days = 3              # days a supply ship takes
+transport_backlog_days = 3.0
+min_reward = 60
+town_emergency_threshold = 0.4
+
+[traits]
+skill = [0.8, 1.2]
+thrift = [0.1, 0.5]
+stock_days = [2, 5]
+patience = [2, 5]
+
+[guilds.miners]
+name = "Belt Miners Union"
+professions = ["ice_miner", "prospector"]
+treasury = 800
+dues_rate = 0.05
+
+[guilds.miners.policy]
+emergency_threshold = 0.6
+max_contract_share = 0.4
+reward_premium = 1.3
+relief_days = 2
+max_daily_relief_share = 0.05
+reserve = 500
+max_treasury = 3000
+
+[guilds.engineers]
+name = "Engineering Corps"
+professions = ["life_support_technician", "engineer", "reactor_operator"]
+treasury = 1200
+dues_rate = 0.05
+
+[guilds.engineers.policy]
+emergency_threshold = 0.6
+max_contract_share = 0.4
+reward_premium = 1.3
+relief_days = 2
+max_daily_relief_share = 0.05
+reserve = 500
+max_treasury = 3000
+
+[guilds.pilots]
+name = "Pilots Cooperative"
+professions = ["pilot"]
+treasury = 600
+dues_rate = 0.05
+
+[guilds.pilots.policy]
+emergency_threshold = 0.6
+max_contract_share = 0.4
+reward_premium = 1.3
+relief_days = 2
+max_daily_relief_share = 0.05
+reserve = 500
+max_treasury = 3000
+
+[town]
+treasury = 5000
+guard_wage = 7
+market_tax = 0.05
+upkeep_rate = 0.03
+upkeep_exempt = 60
+reserve_days = 10
+reserve_rate = 0.02
+
+[player]
+wallet = 600
+caravan_markup = 1.25
+max_buy_share = 0.25
+
+# What supply ships can bring in from other stations.
+[outside]
+oxygen = 100000
+ice = 100000
+ore = 100000
+parts = 2000
+shield_cells = 1000

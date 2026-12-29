@@ -35,7 +35,7 @@ from questless.config import ConfigError, ScenarioConfig, load_scenario
 from questless.contracts.model import Status
 from questless.sim import claims
 from questless.sim.entities import PLAYER
-from questless.sim.ledger import GOODS, Asset, Entry
+from questless.sim.ledger import Asset, Entry
 from questless.sim.world import World
 
 DAILY = [
@@ -60,7 +60,6 @@ DAILY = [
     "rent_unpaid",
     "claims_sold",
     "claims_top10_share",
-    *(f"{col}_{g}" for g in map(str, GOODS) for col in ("price", "produced", "traded", "unfilled")),
 ]
 NPC_DAYS = [
     "arm",
@@ -91,6 +90,7 @@ NPC_DAYS = [
     "unmet_units",
     "idle",
 ]
+PER_GOOD = ["price", "produced", "traded", "unfilled"]  # daily.csv: one column per good each
 EVENTS = ["arm", "seed", "kind", "name", "start_day", "end_day", "detail"]
 PLAYER_DAYS = [
     "arm",
@@ -174,13 +174,15 @@ def export(
         raise ConfigError(f"player: expected one of {', '.join(STRATEGIES)}, got {player!r}")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    tables = {"daily": DAILY, "npc_days": NPC_DAYS, "events": EVENTS, "runs": RUNS}
+    all_arms = arms(scenario, policies)
+    goods = [str(g) for g in all_arms[0].config.goods]  # policies can't change them
+    daily = [*DAILY, *(f"{col}_{g}" for g in goods for col in PER_GOOD)]
+    tables = {"daily": daily, "npc_days": NPC_DAYS, "events": EVENTS, "runs": RUNS}
     if player:
         tables["player_days"] = PLAYER_DAYS
     if transactions:
         tables["transactions"] = TRANSACTIONS
     counts = dict.fromkeys(tables, 0)
-    all_arms = arms(scenario, policies)
     with ExitStack() as stack:
         w = {
             name: stack.enter_context(_table(out / f"{name}.csv", h)) for name, h in tables.items()
@@ -287,7 +289,7 @@ def _daily_row(world: World, npc_rows: list[list[Any]]) -> list[Any]:
     s = world.stats[-1]
     coin_col, wealth_col = NPC_DAYS.index("coin") - 2, NPC_DAYS.index("wealth") - 2
     per_good: list[Any] = []
-    for good in GOODS:
+    for good in world.goods:
         market = s.market.get(good)
         per_good += [
             round(s.prices[good], 2),
@@ -452,14 +454,14 @@ COLUMNS: dict[str, dict[str, str]] = {
     "npc_days.csv": {
         "arm, seed, day": "As in daily.csv.",
         "npc_id": "Stable id, e.g. `npc_042`; the same NPC across days, arms and seeds.",
-        "profession": "miner, farmer, smith or guard; fixed for life.",
+        "profession": "The NPC's trade, as named in the scenario.",
         "site": "Where the NPC works.",
         "guild": "Guild id, or blank.",
         "skill": "Production multiplier, drawn at genesis.",
         "thrift": "Share of wallet the NPC holds back as a cash reserve, 0-1.",
         "state": "working, idle_no_input, idle_no_demand, hungry or waiting_on_contract.",
-        "hunger": "Days in a row without enough food.",
-        "tool_condition": "Condition of tools (workers) or weapons (guards), 0-1.",
+        "hunger": "Days in a row without enough of the scenario's staple good (food by default).",
+        "tool_condition": "Condition of the NPC's equipment, 0-1.",
         "coin": "Coin at the end of the day.",
         "coin_change": "Coin today minus coin yesterday (or at genesis on day 0): net income.",
         "goods_value": "Goods held at market and at the work site, at the day's prices.",
@@ -484,7 +486,7 @@ COLUMNS: dict[str, dict[str, str]] = {
     },
     "player_days.csv": {
         "arm, seed, day": "As in daily.csv.",
-        "strategy": "`local` (buys at market, imports only food and ore) or `importer` (caravans "
+        "strategy": "`local` (buys at market, imports only raw goods) or `importer` (caravans "
         "first). Both are greedy and honest, and use only the public API.",
         "coin": "The player's coin at the end of the day.",
         "goods_value": "Goods the player holds, at the day's prices.",
@@ -562,7 +564,7 @@ def _codebook(
             continue
         lines += ["", f"## {table}", "", "| Column | Meaning |", "|---|---|"]
         lines += [f"| `{col}` | {meaning} |" for col, meaning in columns.items()]
-    goods = ", ".join(f"`{g}`" for g in map(str, GOODS))
+    goods = ", ".join(f"`{g}`" for g in all_arms[0].config.goods)
     lines += ["", f"`<good>` is one of {goods}.", ""]
     return "\n".join(lines)
 

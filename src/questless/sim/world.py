@@ -25,6 +25,7 @@ from questless.sim.entities import (
     TOWN,
     Guild,
     Profession,
+    Role,
     Site,
     Traits,
 )
@@ -202,12 +203,12 @@ class World:
 
     def _below_reserve(self) -> bool:
         town = self.config.town
-        floor = town.reserve_days * town.guard_wage * len(self.npcs_by_profession(Profession.GUARD))
+        floor = town.reserve_days * town.guard_wage * len(self.npcs_by_role(Role.GUARD))
         return self.ledger.balance(TOWN, Asset.COIN) < floor
 
     def _pay_wages(self, stats: TickStats) -> None:
         wage = self.config.town.guard_wage
-        guards = self.npcs_by_profession(Profession.GUARD)
+        guards = self.npcs_by_role(Role.GUARD)
         if self.ledger.balance(TOWN, Asset.COIN) < wage * len(guards):
             self.rng.stream("wages").shuffle(guards)
         for guard in guards:
@@ -230,6 +231,27 @@ class World:
 
     def npcs_by_profession(self, profession: Profession) -> list[NPC]:
         return [n for n in self.npcs_in_order() if n.profession is profession]
+
+    def npcs_by_role(self, role: Role) -> list[NPC]:
+        professions = self.config.professions
+        return [n for n in self.npcs_in_order() if professions[n.profession].role is role]
+
+    @property
+    def goods(self) -> tuple[Asset, ...]:
+        """The goods this world trades, in the scenario's order."""
+        return tuple(self.config.goods)
+
+    def display_names(self) -> dict[str, str]:
+        """What to call each evidence subject when rendering it: NPC and guild names, plus this
+        world's words for the town, its guards and its roads."""
+        labels = self.config.labels
+        return {
+            **{n.id: n.name for n in self.npcs.values()},
+            **{g.account: g.name for g in self.guilds.values()},
+            TOWN: _capital(labels.town),
+            "road:transport": _capital(labels.road),
+            "guards": labels.guards,
+        }
 
     def check_invariants(self) -> None:
         self.ledger.check_conservation()
@@ -286,6 +308,10 @@ class World:
         return hashlib.sha256(blob.encode()).hexdigest()
 
 
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def build_world(config: ScenarioConfig) -> World:
     """Create the genesis world. Same config (incl. seed) -> identical world, every time."""
     rng = RngStreams(config.seed)
@@ -297,8 +323,7 @@ def build_world(config: ScenarioConfig) -> World:
     t = config.traits
 
     index = 0
-    for profession in Profession:  # enum order is fixed, so ids are stable
-        pc = config.professions[profession]
+    for profession, pc in config.professions.items():  # config order is fixed, so ids are stable
         for _ in range(pc.count):
             npc_id = f"npc_{index:03d}"
             index += 1

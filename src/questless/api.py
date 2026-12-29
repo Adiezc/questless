@@ -37,7 +37,7 @@ from questless.contracts.summary import summarise
 from questless.metrics import timeseries
 from questless.player import Quote, apply_action, quote_contract
 from questless.sim.entities import PLAYER
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.ledger import Asset
 from questless.sim.world import World, build_world
 
 
@@ -175,8 +175,7 @@ class Simulation:
 
     def explain(self, contract_id: str) -> list[str]:
         """ "Why does this quest exist?" as sentences, root cause first."""
-        names = {n.id: n.name for n in self.world.npcs.values()}
-        return self.contract(contract_id).provenance.render(names)
+        return self.contract(contract_id).provenance.render(self.world.display_names())
 
     def quote(self, contract_id: str) -> Quote | None:
         """Estimated profit if you sourced this contract the cheapest feasible way today."""
@@ -252,7 +251,7 @@ class Simulation:
         ledger = self.world.ledger
         return {
             "coin": ledger.balance(PLAYER, Asset.COIN),
-            "goods": {str(g): q for g in GOODS if (q := ledger.balance(PLAYER, g))},
+            "goods": {str(g): q for g in self.world.goods if (q := ledger.balance(PLAYER, g))},
             "reputation": {g.id: g.reputation.get(PLAYER, 0) for g in self.world.guilds.values()},
             "caravans": [
                 {"arrives": t, "good": g, "qty": q} for t, g, q in self.world.pending_caravans
@@ -277,8 +276,10 @@ class Simulation:
             "guild": n.guild_id,
             "state": str(n.state),
             "coin": ledger.balance(n.account, Asset.COIN),
-            "goods": {str(g): q for g in GOODS if (q := ledger.balance(n.account, g))},
-            "at_site": {str(g): q for g in GOODS if (q := ledger.balance(n.site_account, g))}
+            "goods": {str(g): q for g in self.world.goods if (q := ledger.balance(n.account, g))},
+            "at_site": {
+                str(g): q for g in self.world.goods if (q := ledger.balance(n.site_account, g))
+            }
             if n.site_account != n.account
             else {},
             "equipment_condition": round(n.tool_condition, 2),

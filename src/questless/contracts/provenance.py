@@ -47,7 +47,8 @@ class Evidence:
     baseline_measure: Measure | None = None  # how to recompute ``baseline``
 
     def render(self, names: dict[str, str] | None = None) -> str:
-        """One sentence. ``names`` maps NPC ids to display names."""
+        """One sentence. ``names`` maps subjects to what this world calls them
+        (``world.display_names()``)."""
         text = TEMPLATES.get(self.kind, "{subject} {metric} = {value}")
         return f"Day {self.tick}: " + text.format(
             subject=(names or {}).get(self.subject) or _label(self.subject),
@@ -57,6 +58,7 @@ class Evidence:
             threshold=_num(self.threshold) if self.threshold is not None else "?",
             pct=_pct(self.value),
             base_pct=_pct(self.baseline) if self.baseline is not None else "?",
+            guards=(names or {}).get("guards", "guards"),
             thr_pct=_pct(self.threshold) if self.threshold is not None else "?",
         )
 
@@ -91,7 +93,7 @@ TEMPLATES = {
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
-    "town_emergency": "{subject}: {pct} of guards are short (emergency at {thr_pct}).",
+    "town_emergency": "{subject}: {pct} of {guards} are short (emergency at {thr_pct}).",
     "transport_backlog": "{subject}: {value} units waiting at production sites.",
     "partial_funding": "{subject} could fund {value} of the {threshold} units needed.",
     "funding_decision": "{subject} escrowed {value} coin (had {baseline}, limit {threshold}).",

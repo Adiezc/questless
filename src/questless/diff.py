@@ -34,7 +34,7 @@ from typing import Any
 from questless.config import load_scenario
 from questless.contracts.model import Status
 from questless.sim.entities import ESCROW, TOWN
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.ledger import Asset
 from questless.sim.world import World, build_world
 
 REFERENCE_DAYS = slice(10, 15)  # after warm-up, before the shipped scenarios' shocks
@@ -47,7 +47,7 @@ def suite_metrics(world: World) -> dict[str, float]:
     """The run's outcome: prices, hunger, shortages, recovery, contracts and where the coin is."""
     stats = world.stats
     out: dict[str, float] = {}
-    for good in GOODS:
+    for good in world.config.goods:
         base = world.config.goods[good].base_price
         out[f"price_index.{good}"] = round(st.mean(s.prices[good] for s in stats) / base, 4)
         out[f"shortage_days.{good}"] = sum(

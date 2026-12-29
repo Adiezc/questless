@@ -7,7 +7,8 @@ Starting from the contract's good, each step asks the recorded statistics a conc
 - Did production of the good fall below its normal level?
   - Gathered goods: was the site hit by a shock? Did more producers than usual work without
     equipment (then: why is equipment scarce? recurse) or go hungry (then: why is food scarce?)
-  - Crafted goods: did more crafters than usual sit idle for lack of inputs? (recurse on inputs)
+  - Crafted goods: was the site hit by a shock? Did more crafters than usual sit idle for lack
+    of inputs? (recurse on inputs)
 - Was transport capacity cut?
 - Did the price spike?
 
@@ -117,7 +118,7 @@ def _aftermath_good(world: World, shock, tick: int) -> Asset | None:
     for _, pc in sorted(world.config.professions.items()):
         if pc.site is not shock.site:
             continue
-        for good in sorted(pc.output):
+        for good in sorted({*pc.output, *pc.recipes}):
             normal = measure(world, ("produced", str(good), BASELINE_DAYS), shock.start - 1)
             peak = measure(world, _peak_key(good, shock), tick)
             if normal > 0 and peak < DROP * normal:
@@ -154,9 +155,10 @@ def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> int | None:
         if pc.equipment is not None:
             idx = _share_rise(walk, prof, "broken", "equipment_shortage", pc.equipment, depth)
             causes += [idx] if idx is not None else []
-        idx = _share_rise(walk, prof, "hungry", "hunger", Asset.FOOD, depth)
+        idx = _share_rise(walk, prof, "hungry", "hunger", world.config.needs.staple, depth)
         causes += [idx] if idx is not None else []
     for prof in crafters:
+        causes += _site_shocks(walk, prof)
         inputs = sorted(
             {
                 a
@@ -178,7 +180,7 @@ def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> int | None:
             now,
             threshold=round(DROP * normal, 2),
             baseline=normal,
-            caused_by=tuple(causes),
+            caused_by=tuple(dict.fromkeys(causes)),  # two trades can share a cause
             measure=(key, world.tick),
             baseline_measure=(("produced", str(good), BASELINE_DAYS), walk.base_tick),
         )
@@ -347,7 +349,7 @@ def graph(world: World, contract: Contract) -> dict[str, Any]:
     Nodes are the chain's evidence, in chain order, with their rendered sentence and the measure
     keys ``verify()`` re-checks. Edges run from cause to effect, one per ``caused_by`` link, so a
     map (M15) or wiki page (M25) can draw the chain without knowing the engine's types."""
-    names = {n.id: n.name for n in world.npcs.values()}
+    names = world.display_names()
     chain = contract.provenance.chain
     nodes = [
         {

@@ -25,7 +25,7 @@ import bisect
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from questless.sim.entities import Profession
+from questless.sim.entities import Profession, Site
 from questless.sim.guilds import LOAN
 from questless.sim.ledger import Asset
 
@@ -57,7 +57,7 @@ def expected_income(world: World, npc: NPC, profession: Profession) -> float:
         )
         gross = max(margin, 0) * pc.crafts_per_day * skill
     else:
-        fee = world.config.transport.fee_rate if pc.site.value != "market" else 0.0
+        fee = world.config.transport.fee_rate if pc.site is not Site.MARKET else 0.0
         gross = sum(rate * skill * world.unit_price(g) for g, rate in pc.output.items())
         gross *= 1 - fee
     wear = pc.wear * world.unit_price(pc.equipment) if pc.equipment is not None else 0.0
@@ -91,7 +91,7 @@ def _going_rate(world: World, profession: Profession, window: int) -> float | No
 def step(world: World) -> list[Move]:
     """Run today's switches. Called at the start of the tick, before anyone works."""
     cfg = world.config.mobility
-    mobile = [p for p in Profession if p.value in cfg.professions]
+    mobile = [p for p in world.config.professions if p in cfg.professions]
     live = {b for c in world.contracts.live() for b in c.beneficiaries}
     # What each trade's members actually earn, per unit of skill: the evidence a newcomer would
     # go on. The median, so a few rich survivors don't advertise a trade most members can't live by.

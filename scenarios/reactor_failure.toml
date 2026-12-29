@@ -1,0 +1,18 @@
+# The reactor fails on Meridian Station: life support drops to 40% for 20 days.
+# Expect: oxygen runs short within days, then everyone who goes without works at half speed, so
+# the shortage spreads to ice, ore and parts.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "station.toml"
+name = "Reactor Failure"
+description = "A reactor fault on Meridian Station cuts life support to 40% for 20 days from day 15."
+days = 120
+
+[[shocks]]
+name = "Reactor failure"
+effect = "site_output"
+site = "reactor_deck"
+start = 15
+duration = 20
+factor = 0.4

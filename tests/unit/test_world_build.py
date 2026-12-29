@@ -12,8 +12,8 @@ from questless.sim.world import build_world
 def test_builds_100_npcs_with_expected_professions(baseline):
     world = build_world(baseline)
     assert len(world.npcs) == 100
-    counts = {p: len(world.npcs_by_profession(p)) for p in Profession}
-    assert counts == {p: baseline.professions[p].count for p in Profession}
+    counts = {p: len(world.npcs_by_profession(p)) for p in baseline.professions}
+    assert counts == {p: baseline.professions[p].count for p in baseline.professions}
     assert len({n.name for n in world.npcs.values()}) == 100  # names are unique
 
 

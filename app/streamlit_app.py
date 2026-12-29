@@ -21,7 +21,7 @@ from questless import Simulation
 from questless.audit import NotReplayable
 from questless.contracts.model import ContractKind, Status
 from questless.player import ActionError, Quote, quote_buy, quote_caravan
-from questless.sim.ledger import GOODS
+from questless.sim.entities import Site
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = {
@@ -30,13 +30,33 @@ SCENARIOS = {
     "Drought": "drought.toml",
     "Bandits on the Road": "bandits.toml",
     "Baseline (no shocks)": "baseline.toml",
+    "Sci-fi: Reactor Failure": "reactor_failure.toml",
+    "Sci-fi: Meridian Station": "station.toml",
 }
-SHOCKS = {
+FANTASY_SHOCKS = {
     "Mine collapse": dict(effect="site_output", site="mine", factor=0.2, duration=25),
     "Drought": dict(effect="site_output", site="farms", factor=0.4, duration=20),
     "Bandits on the road": dict(effect="transport_capacity", factor=0.3, duration=15),
     "New ore deposit": dict(effect="site_output", site="mine", factor=1.8, duration=30),
 }
+
+
+def shock_menu(config) -> dict[str, dict]:
+    """Shocks to offer: the fantasy town's own, or one per site in a world with other places."""
+    if {"mine", "farms"} <= set(config.sites):
+        return FANTASY_SHOCKS
+    sites = [s for s in config.sites if s is not Site.MARKET]
+    return {
+        **{
+            f"{charts.label(s)} failure": dict(
+                effect="site_output", site=str(s), factor=0.3, duration=20
+            )
+            for s in sites
+        },
+        "Transport trouble": dict(effect="transport_capacity", factor=0.3, duration=15),
+    }
+
+
 KIND_LABEL = {
     ContractKind.PROCUREMENT: ("Procurement", ":material/person:"),
     ContractKind.GUILD_SUPPLY: ("Guild order", ":material/groups:"),
@@ -112,7 +132,10 @@ def next_quest() -> None:
 
 
 def fire_shock(name: str) -> None:
-    act(lambda: sim().shock(name=name, **SHOCKS[name]), success=f"{name} from day {sim().day}")
+    act(
+        lambda: sim().shock(name=name, **shock_menu(sim().config)[name]),
+        success=f"{name} from day {sim().day}",
+    )
 
 
 if "sim" not in st.session_state:
@@ -123,7 +146,7 @@ if "sim" not in st.session_state:
 
 
 def names() -> dict[str, str]:
-    return {n.id: n.name for n in sim().world.npcs.values()}
+    return sim().world.display_names()
 
 
 def requester_label(c) -> str:
@@ -131,13 +154,13 @@ def requester_label(c) -> str:
     if c.requester.startswith("guild:"):
         return world.guilds[c.requester.removeprefix("guild:")].name
     if c.requester == "town":
-        return "Town Watch"
+        return world.config.labels.watch
     npc = world.npcs[c.requester]
-    return f"{npc.name}, {npc.profession}"
+    return f"{npc.name}, {charts.label(npc.profession).lower()}"
 
 
 def quest_title(c) -> str:
-    good = charts.GOOD_LABELS[str(c.good)]
+    good = charts.label(c.good)
     if c.kind is ContractKind.TRANSPORT:
         return f"Haul {good.lower()} to market"
     return f"{good} for {requester_label(c).split(',')[0]}"
@@ -194,7 +217,7 @@ with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
         st.caption(
             "Starts today. Shocks only change rates; every effect flows through the economy."
         )
-        for name, spec in SHOCKS.items():
+        for name, spec in shock_menu(sim().config).items():
             detail = f"x{spec['factor']} for {spec['duration']} days"
             st.button(f"{name} ({detail})", on_click=fire_shock, args=(name,), width="stretch")
 
@@ -216,7 +239,7 @@ with world_col:
         st.metric("Live contracts", len(s.world.contracts.live()))
         st.metric("Your coin", s.player()["coin"])
     prices = " ".join(
-        f'<span>{charts.GOOD_LABELS[g]} <b class="ql-num">{p:.1f}</b></span>'
+        f'<span>{charts.label(g)} <b class="ql-num">{p:.1f}</b></span>'
         for g, p in s.prices().items()
     )
     st.markdown(f'<div class="ql-card-meta">Prices today: {prices}</div>', unsafe_allow_html=True)
@@ -251,7 +274,7 @@ with board_col:
                     f'<div class="ql-card-title">{html.escape(quest_title(c))}</div>'
                     f'<div class="ql-card-reason">{html.escape(c.reason)}</div>'
                     f'<div class="ql-card-meta"><span class="ql-reward">{c.reward} coin</span>'
-                    f"<span><b>{c.qty}</b> {charts.GOOD_LABELS[str(c.good)].lower()}</span>"
+                    f"<span><b>{c.qty}</b> {charts.label(c.good).lower()}</span>"
                     f"<span>{kind}</span>"
                     + (profit_tag(quote) if c.live else "")
                     + (
@@ -398,7 +421,7 @@ with why_col:
             )
         elif c.status is Status.ACCEPTED:
             st.markdown(
-                f"You hold **{held}/{c.qty}** {charts.GOOD_LABELS[good].lower()}. "
+                f"You hold **{held}/{c.qty}** {charts.label(good).lower()}. "
                 f"Deadline: day {c.deadline_tick}."
             )
             if c.kind is not ContractKind.TRANSPORT:
@@ -409,7 +432,7 @@ with why_col:
                     st.button(
                         f"Buy {missing} at market ({market_cost} coin)"
                         if market_cost is not None
-                        else f"Not enough {charts.GOOD_LABELS[good].lower()} for sale",
+                        else f"Not enough {charts.label(good).lower()} for sale",
                         disabled=not missing or market_cost is None,
                         icon=":material/shopping_cart:",
                         on_click=act,
@@ -534,11 +557,11 @@ with npcs_tab:
         rows.append(
             {
                 "Name": info["name"],
-                "Profession": info["profession"],
+                "Profession": charts.label(info["profession"]).lower(),
                 "Guild": info["guild"] or "",
                 "State": info["state"].replace("_", " "),
                 "Coin": info["coin"],
-                **{charts.GOOD_LABELS[str(g)]: info["goods"].get(str(g), 0) for g in GOODS},
+                **{charts.label(g): info["goods"].get(str(g), 0) for g in s.world.goods},
                 "Equipment": info["equipment_condition"],
                 "Days hungry": info["hunger"],
             }
@@ -587,7 +610,7 @@ with log_tab:
 with about_tab:
     st.markdown(
         """
-100 rule-based NPCs farm, mine, forge, haul and trade. When the economy leaves needs unmet,
+100 rule-based NPCs gather, craft, haul and trade. When the economy leaves needs unmet,
 guilds and townsfolk post funded contracts. Every quest below was caused by the simulation,
 and can show you why.
 

@@ -17,6 +17,7 @@ import random
 import plotly.graph_objects as go
 
 from questless.contracts.provenance import _label as subject_label
+from questless.sim.entities import Role, Site
 from questless.sim.ledger import Asset
 
 SURFACE = "#1a1a19"
@@ -31,7 +32,9 @@ ACCENT = "#e0a33c"
 CRITICAL = "#d03b3b"
 
 GOOD_COLORS = {"food": "#3987e5", "iron_ore": "#d95926", "tools": "#199e70", "weapons": "#c98500"}
-GOOD_LABELS = {"food": "Food", "iron_ore": "Iron ore", "tools": "Tools", "weapons": "Weapons"}
+# Goods a scenario makes up take these in order. Past the last one, lines share a grey and the
+# hover label tells them apart.
+MORE_COLORS = ("#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300", "#9085e9")
 # Guilds have their own distinct palette (purple, teal, and gold)
 # to avoid clashing with good colors
 GUILD_COLORS = {"miners": "#9c6ade", "merchants": "#0bb8b8", "blacksmiths": "#d49b28"}
@@ -43,8 +46,27 @@ STATE_STYLE = {
     "hungry": ("Hungry", CRITICAL, "x"),
 }
 
-SITE_POS = {"market": (5.0, 3.7), "mine": (1.6, 1.2), "farms": (8.4, 1.2)}
-SITE_LABEL = {"market": "Market", "mine": "Mine", "farms": "Farms"}
+MARKET_POS = (5.0, 3.7)
+
+
+def label(name: str) -> str:
+    """An id from the scenario as a label: ``iron_ore`` -> "Iron ore"."""
+    return name.replace("_", " ").capitalize()
+
+
+def good_colors(goods) -> dict[str, str]:
+    """A fixed colour per good, whatever is on screen: the fantasy goods keep theirs."""
+    taken = {GOOD_COLORS[str(g)] for g in goods if str(g) in GOOD_COLORS}
+    free = iter([c for c in MORE_COLORS if c not in taken])
+    return {str(g): GOOD_COLORS.get(str(g)) or next(free, MUTED) for g in goods}
+
+
+def site_positions(sites) -> dict[str, tuple[float, float]]:
+    """The market at the top, every other site spread along the bottom."""
+    away = [str(s) for s in sites if s is not Site.MARKET]
+    step = 6.8 / max(len(away) - 1, 1)
+    out = {s: (1.6 + i * step if len(away) > 1 else 5.0, 1.2) for i, s in enumerate(away)}
+    return {"market": MARKET_POS, **out}
 
 
 def _layout(
@@ -110,11 +132,14 @@ def _shade_shocks(fig: go.Figure, shocks, day_max: int) -> None:
 
 
 def settlement_map(sim) -> go.Figure:
-    """Three sites, the roads between them, and every NPC as a dot coloured by its state."""
+    """The market, every work site, the roads between them, and every NPC as a dot coloured by its
+    state."""
     world = sim.world
     fig = go.Figure()
-    for site in ("mine", "farms"):
-        (x0, y0), (x1, y1) = SITE_POS["market"], SITE_POS[site]
+    positions = site_positions(world.config.sites)
+    away = [s for s in positions if s != "market"]
+    for site in away:
+        (x0, y0), (x1, y1) = positions["market"], positions[site]
         fig.add_trace(
             go.Scatter(
                 x=[x0, x1],
@@ -126,11 +151,11 @@ def settlement_map(sim) -> go.Figure:
             )
         )
 
-    stockpile = {"mine": 0, "farms": 0}
+    stockpile = dict.fromkeys(away, 0)
     for n in world.npcs.values():
         if n.site_account != n.account:
             stockpile[str(n.site)] += sum(world.ledger.holdings(n.site_account).values())
-    for site, (x, y) in SITE_POS.items():
+    for site, (x, y) in positions.items():
         extra = f"<br>{stockpile[site]} units waiting" if site in stockpile else ""
         fig.add_trace(
             go.Scatter(
@@ -141,52 +166,57 @@ def settlement_map(sim) -> go.Figure:
                     size=34, symbol="square", color="#222220", line=dict(color=AXIS, width=1)
                 ),
                 showlegend=False,
-                hovertemplate=f"{SITE_LABEL[site]}{extra}<extra></extra>",
+                hovertemplate=f"{label(site)}{extra}<extra></extra>",
             )
         )
         # Label clear of the NPC cluster around the site.
         fig.add_annotation(
             x=x,
             y=y + (1.55 if site == "market" else -1.25),
-            text=SITE_LABEL[site],
+            text=label(site),
             showarrow=False,
             font=dict(color=INK, size=12),
         )
 
     groups: dict[str, list] = {k: [] for k in STATE_STYLE}
-    merchants = sorted(n.id for n in world.npcs.values() if str(n.profession) == "merchant")
+    haulers = {n.id: i for i, n in enumerate(world.npcs_by_role(Role.HAULER))} if away else {}
+    guards = {n.id for n in world.npcs_by_role(Role.GUARD)}
     for n in world.npcs_in_order():
         rng = random.Random(n.id)  # stable position per NPC
-        if str(n.profession) == "merchant":
-            dest = "mine" if merchants.index(n.id) % 2 else "farms"
+        if n.id in haulers:
+            dest = away[-1 - haulers[n.id] % len(away)]
             t = 0.2 + 0.6 * rng.random()
-            (x0, y0), (x1, y1) = SITE_POS["market"], SITE_POS[dest]
+            (x0, y0), (x1, y1) = positions["market"], positions[dest]
             x, y = (
                 x0 + t * (x1 - x0) + rng.uniform(-0.15, 0.15),
                 y0 + t * (y1 - y0) + rng.uniform(-0.15, 0.15),
             )
         else:
-            cx, cy = SITE_POS[str(n.site)]
-            radius = 0.55 + 0.6 * rng.random() + (0.35 if str(n.profession) == "guard" else 0)
+            cx, cy = positions[str(n.site)]
+            radius = 0.55 + 0.6 * rng.random() + (0.35 if n.id in guards else 0)
             angle = rng.uniform(0, 2 * math.pi)
             x, y = cx + radius * math.cos(angle) * 1.25, cy + radius * math.sin(angle) * 0.8
         groups[str(n.state) if str(n.state) in groups else "working"].append((x, y, n))
 
-    for state, (label, color, symbol) in STATE_STYLE.items():
+    for state, (text, color, symbol) in STATE_STYLE.items():
         pts = groups[state]
         fig.add_trace(
             go.Scatter(
                 x=[p[0] for p in pts],
                 y=[p[1] for p in pts],
                 mode="markers",
-                name=f"{label} ({len(pts)})",
+                name=f"{text} ({len(pts)})",
                 marker=dict(size=9, color=color, symbol=symbol, line=dict(color=SURFACE, width=1)),
                 customdata=[
-                    [p[2].name, str(p[2].profession), world.ledger.balance(p[2].id, Asset.COIN)]
+                    [
+                        p[2].name,
+                        label(p[2].profession).lower(),
+                        world.ledger.balance(p[2].id, Asset.COIN),
+                    ]
                     for p in pts
                 ],
                 hovertemplate="%{customdata[0]}<br>%{customdata[1]}, "
-                + label.lower()
+                + text.lower()
                 + "<br>%{customdata[2]} coin<extra></extra>",
             )
         )
@@ -209,15 +239,16 @@ def goods_lines(
     days = series["day"]
     suffix = "%" if percent or index else ""
     fig = go.Figure()
+    colors = good_colors(series[key])
     for good, values in series[key].items():
         fig.add_trace(
             go.Scatter(
                 x=days,
                 y=values,
                 mode="lines",
-                name=GOOD_LABELS[good],
-                line=dict(color=GOOD_COLORS[good], width=2),
-                hovertemplate=GOOD_LABELS[good] + ": %{y}" + suffix + "<extra></extra>",
+                name=label(good),
+                line=dict(color=colors[good], width=2),
+                hovertemplate=label(good) + ": %{y}" + suffix + "<extra></extra>",
             )
         )
     _shade_shocks(fig, shocks, days[-1] if days else 0)
@@ -255,7 +286,7 @@ def evidence_chart(sim, contract, step: int) -> go.Figure:
     ev = contract.provenance.chain[step]
     points = sim.evidence_series(contract.id, step)
     days, values = list(points), list(points.values())
-    color = GOOD_COLORS.get(str(contract.good), ACCENT)
+    color = good_colors(sim.world.goods)[str(contract.good)]
     fig = go.Figure(
         go.Scatter(
             x=days,
@@ -292,7 +323,8 @@ def evidence_chart(sim, contract, step: int) -> go.Figure:
         annotation_font=dict(size=10, color=ACCENT),
     )
     _shade_shocks(fig, sim.world.modifiers.shocks, days[-1] if days else 0)
-    title = f"{subject_label(ev.subject)}: {ev.metric.replace('_', ' ')}"
+    subject = sim.world.display_names().get(ev.subject) or subject_label(ev.subject)
+    title = f"{subject}: {ev.metric.replace('_', ' ')}"
     return _layout(fig, 210, title, legend=False)
 
 

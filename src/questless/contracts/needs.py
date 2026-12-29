@@ -19,7 +19,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -55,7 +55,7 @@ class NeedTracker:
         today: dict[tuple[str, Asset], tuple[int, int]] = {}
         for npc in world.npcs_in_order():
             rec = npc.history[-1]
-            for good in GOODS:
+            for good in world.goods:
                 unmet, unfilled = rec.unmet.get(good, 0), rec.unfilled.get(good, 0)
                 if unmet and unfilled:
                     today[(npc.id, good)] = (unmet, unfilled)
@@ -110,7 +110,7 @@ def _transport_signals(world: World) -> dict[Asset, tuple[int, int]]:
     stats = world.stats[-1]
     threshold = world.config.contracts.transport_backlog_days
     out: dict[Asset, tuple[int, int]] = {}
-    for good in GOODS:
+    for good in world.goods:
         unfilled = stats.market[good].unfilled if good in stats.market else 0
         if not unfilled:
             continue

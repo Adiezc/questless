@@ -9,14 +9,15 @@ fails loudly instead of silently falling back to a default.
 from __future__ import annotations
 
 import math
+import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from questless.sim.entities import GuildPolicy, Profession, Site
+from questless.sim.entities import GuildPolicy, Profession, Role, Site
 from questless.sim.ledger import GOODS, Asset
 
 
@@ -48,11 +49,12 @@ class ProfessionConfig:
     output: Mapping[Asset, float]  # gatherers: base units per day
     crafts_per_day: int  # crafters: base crafts per day
     recipes: Mapping[Asset, Mapping[Asset, int]]  # crafted good -> inputs for one unit
+    role: Role = Role.WORKER
 
 
 @dataclass(frozen=True)
 class NeedsConfig:
-    food_per_day: int
+    food_per_day: int  # units of ``staple`` eaten (or breathed, or drunk) per NPC per day
     equipment_threshold: float  # replace equipment when condition drops below this
     hungry_after: int  # days without food before productivity drops
     hungry_productivity: float
@@ -60,6 +62,7 @@ class NeedsConfig:
     # Spread max_unsold_days by up to this many days either way, fixed per NPC and seed, so
     # producers of a good don't all pause on the same day. 0 (the default) keeps them in step.
     unsold_jitter_days: int = 0
+    staple: Asset = Asset.FOOD  # the good everyone needs daily; going without is "hunger"
 
 
 class ShockEffect(StrEnum):
@@ -126,7 +129,7 @@ class MobilityConfig:
     """Job switching (src/questless/sim/mobility.py). Off unless ``enabled``."""
 
     enabled: bool = False
-    professions: tuple[str, ...] = ("farmer", "miner", "blacksmith")  # who may switch, and to what
+    professions: tuple[str, ...] = ()  # who may switch, and to what; default: every worker trade
     window: int = 30  # days of realised income compared
     idle_days: int = 20  # only an NPC that has produced nothing for this long may switch
     margin: float = 1.5  # the alternative must pay this many times realised income...
@@ -220,6 +223,17 @@ class TownConfig:
 
 
 @dataclass(frozen=True)
+class LabelsConfig:
+    """What this world calls the things the engine itself names in quest text. Words only: they
+    never change what happens."""
+
+    town: str = "town"  # "The town will pay..."
+    watch: str = "Town Watch"  # who asks for supplies on the guards' behalf
+    guards: str = "guards"  # "12 of 28 guards cannot get weapons"
+    road: str = "the road"  # what a transport shock hits
+
+
+@dataclass(frozen=True)
 class ScenarioConfig:
     name: str
     description: str
@@ -246,6 +260,15 @@ class ScenarioConfig:
     founding_bounds: tuple[tuple[str, float, float], ...] = ()
     # Most of a good's sellable stock the player may buy in one day (#93). 1 means no cap.
     max_buy_share: float = 1.0
+    labels: LabelsConfig = LabelsConfig()
+    # The market first, then the other places people work, in file order.
+    sites: tuple[Site, ...] = (Site.MARKET, Site.MINE, Site.FARMS)
+
+    @property
+    def raw_goods(self) -> tuple[Asset, ...]:
+        """Goods gathered at a site rather than crafted from others."""
+        made = {g for p in self.professions.values() for g in p.output}
+        return tuple(g for g in self.goods if g in made)
 
     @property
     def population(self) -> int:
@@ -312,24 +335,37 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "town",
             "player",
         },
-        optional={"outside", "shocks", "founding", "legitimacy", "claims", "mobility"},
+        optional={
+            "outside",
+            "shocks",
+            "founding",
+            "legitimacy",
+            "claims",
+            "mobility",
+            "labels",
+            "sites",
+        },
     )
 
     sc = data["scenario"]
     _keys(sc, "scenario", required={"name", "seed", "days"}, optional={"description", "guilds"})
 
     goods = {}
-    _keys(data["goods"], "goods", required={str(g) for g in GOODS})
-    for name, g in data["goods"].items():
+    for name in _declared(data["goods"], "goods", GOODS):
+        if name == Asset.COIN:
+            raise ConfigError("goods.coin: coin is the currency, not a good")
+        g = data["goods"][name]
         _keys(g, f"goods.{name}", required={"base_price", "price_floor", "price_ceiling"})
         floor, ceiling = float(g["price_floor"]), float(g["price_ceiling"])
         if not 0 < floor <= 1 <= ceiling:
             raise ConfigError(f"goods.{name}: need 0 < price_floor <= 1 <= price_ceiling")
         goods[Asset(name)] = GoodConfig(_pos_int(g["base_price"], f"goods.{name}"), floor, ceiling)
 
+    sites = _sites(data)
+
     professions = {}
-    _keys(data["professions"], "professions", required={str(p) for p in Profession})
-    for name, p in data["professions"].items():
+    for name in _declared(data["professions"], "professions", _FANTASY_PROFESSIONS):
+        p = data["professions"][name]
         where = f"professions.{name}"
         _keys(
             p,
@@ -343,6 +379,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
                 "output",
                 "crafts_per_day",
                 "recipes",
+                "role",
             },
         )
         equipment = p.get("equipment")
@@ -352,25 +389,33 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             raise ConfigError(f"{where}: output and recipes must be tables")
         professions[Profession(name)] = ProfessionConfig(
             count=_nonneg_int(p["count"], f"{where}.count"),
-            site=_enum(Site, p["site"], f"{where}.site"),
+            site=Site(_one_of(p["site"], sites, f"{where}.site")),
             wallet=_int_range(p["wallet"], f"{where}.wallet"),
-            inventory=_holdings(p.get("inventory", {}), f"{where}.inventory"),
+            inventory=_holdings(p.get("inventory", {}), f"{where}.inventory", goods),
             tool_condition=_float_range(p["tool_condition"], f"{where}.tool_condition", 0, 1),
-            equipment=None if equipment is None else _good(equipment, f"{where}.equipment"),
+            equipment=None if equipment is None else _good(equipment, f"{where}.equipment", goods),
             wear=_fraction(p.get("wear", 0.0), f"{where}.wear"),
             no_tool_factor=_fraction(p.get("no_tool_factor", 1.0), f"{where}.no_tool_factor"),
             output={
-                _good(g, f"{where}.output"): _at_least(q, 0.0, f"{where}.output.{g}")
+                _good(g, f"{where}.output", goods): _at_least(q, 0.0, f"{where}.output.{g}")
                 for g, q in output.items()
             },
             crafts_per_day=_nonneg_int(p.get("crafts_per_day", 0), f"{where}.crafts_per_day"),
             recipes={
-                _good(g, f"{where}.recipes"): _holdings(inputs, f"{where}.recipes.{g}")
+                _good(g, f"{where}.recipes", goods): _holdings(
+                    inputs, f"{where}.recipes.{g}", goods
+                )
                 for g, inputs in recipes.items()
             },
+            role=_enum(Role, p.get("role", _ROLES.get(name, Role.WORKER)), f"{where}.role"),
         )
         if professions[Profession(name)].crafts_per_day and not recipes:
             raise ConfigError(f"{where}: crafts_per_day set but no recipes")
+    away = any(pc.site is not Site.MARKET for pc in professions.values())
+    if away and not any(pc.role is Role.HAULER for pc in professions.values()):
+        raise ConfigError(
+            'professions: someone works away from the market, so a profession needs role = "hauler"'
+        )
 
     t = data["traits"]
     _keys(t, "traits", required={"skill", "thrift", "stock_days", "patience"})
@@ -392,7 +437,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "hungry_productivity",
             "max_unsold_days",
         },
-        optional={"unsold_jitter_days"},
+        optional={"unsold_jitter_days", "staple"},
     )
     needs = NeedsConfig(
         food_per_day=_nonneg_int(n["food_per_day"], "needs.food_per_day"),
@@ -401,6 +446,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         hungry_productivity=_fraction(n["hungry_productivity"], "needs.hungry_productivity"),
         max_unsold_days=_pos_int(n["max_unsold_days"], "needs.max_unsold_days"),
         unsold_jitter_days=_nonneg_int(n.get("unsold_jitter_days", 0), "needs.unsold_jitter_days"),
+        staple=_good(n.get("staple", str(Asset.FOOD)), "needs.staple", goods),
     )
     if needs.unsold_jitter_days >= needs.max_unsold_days:
         raise ConfigError("needs.unsold_jitter_days: must be below needs.max_unsold_days")
@@ -468,7 +514,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             start=_nonneg_int(sh["start"], f"{where}.start"),
             duration=_pos_int(sh["duration"], f"{where}.duration"),
             factor=_at_least(sh["factor"], 0.0, f"{where}.factor"),
-            site=None if "site" not in sh else _enum(Site, sh["site"], f"{where}.site"),
+            site=None if "site" not in sh else Site(_one_of(sh["site"], sites, f"{where}.site")),
         )
         if shock.effect is ShockEffect.SITE_OUTPUT and shock.site is None:
             raise ConfigError(f"{where}: site_output shocks need a site")
@@ -479,7 +525,9 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     for gid, g in data["guilds"].items():
         where = f"guilds.{gid}"
         _keys(g, where, required={"name", "professions", "treasury", "dues_rate", "policy"})
-        profs = tuple(_enum(Profession, p, f"{where}.professions") for p in g["professions"])
+        profs = tuple(
+            Profession(_one_of(p, professions, f"{where}.professions")) for p in g["professions"]
+        )
         for prof in profs:
             if prof in claimed:
                 raise ConfigError(f"{where}: {prof} already belongs to guild {claimed[prof]!r}")
@@ -562,12 +610,14 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         player_wallet=_nonneg_int(player["wallet"], "player.wallet"),
         caravan_markup=_at_least(player["caravan_markup"], 1.0, "player.caravan_markup"),
         max_buy_share=_buy_share(player.get("max_buy_share", 1.0)),
-        outside=_holdings(data.get("outside", {}), "outside"),
+        outside=_holdings(data.get("outside", {}), "outside", goods),
         shocks=tuple(shocks),
         founding_bounds=_founding_bounds(data.get("founding", {}), set(guilds)),
         legitimacy=_legitimacy(data.get("legitimacy", {})),
         claims=_claims(data.get("claims", {})),
-        mobility=_mobility(data.get("mobility", {})),
+        mobility=_mobility(data.get("mobility", {}), professions),
+        labels=_labels(data.get("labels", {})),
+        sites=sites,
     )
     if cfg.mobility.enabled and cfg.claims.enabled:
         raise ConfigError(
@@ -604,11 +654,61 @@ def _enum(enum: type[StrEnum], value: Any, where: str) -> Any:
         raise ConfigError(f"{where}: {value!r} is not one of: {options}") from None
 
 
-def _good(value: Any, where: str) -> Asset:
-    asset = _enum(Asset, value, where)
-    if asset is Asset.COIN:
+# Before scenarios could define their own professions, these two names carried a role. Files and
+# saves from then don't say so, so the names still imply it unless ``role`` is set.
+_ROLES = {"merchant": Role.HAULER, "guard": Role.GUARD}
+_FANTASY_PROFESSIONS = ("farmer", "miner", "blacksmith", "merchant", "guard")
+_NAME = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def _name(value: Any, where: str) -> str:
+    """An id a scenario makes up. Ledger accounts and evidence keys are built from these, so
+    separators such as ``:`` and ``@`` are out."""
+    if not isinstance(value, str) or not _NAME.fullmatch(value):
+        raise ConfigError(
+            f"{where}: {value!r} must be lowercase letters, digits and underscores, "
+            "starting with a letter"
+        )
+    return value
+
+
+def _declared(table: Any, where: str, first: Iterable[str]) -> list[str]:
+    """The ids a table declares, in the order the engine will use everywhere: the fantasy
+    scenarios' names in their original order (so their worlds stay exactly as they were, however
+    the file is laid out), then the rest as written."""
+    if not isinstance(table, Mapping) or not table:
+        raise ConfigError(f"{where}: expected a table with at least one entry")
+    names = [_name(k, where) for k in table]
+    known = [str(k) for k in first if k in table]
+    return known + [k for k in names if k not in known]
+
+
+def _sites(data: Mapping[str, Any]) -> tuple[Site, ...]:
+    """``[sites]`` lists the places away from the market. Each is an empty table for now, so it can
+    gain settings (a position, a travel time) without changing the format."""
+    if "sites" not in data:  # files and saves from before scenarios named their own
+        return ScenarioConfig.sites
+    table = data["sites"]
+    if not isinstance(table, Mapping):
+        raise ConfigError("sites: expected a table")
+    for name, settings in table.items():
+        _name(name, "sites")
+        _keys(settings, f"sites.{name}", required=set())
+    if Site.MARKET in table:
+        raise ConfigError("sites.market: every world has a market already; leave it out")
+    return (Site.MARKET, *(Site(name) for name in table))
+
+
+def _one_of(value: Any, options: Iterable[str], where: str) -> str:
+    if not isinstance(value, str) or value not in options:
+        raise ConfigError(f"{where}: {value!r} is not one of: {', '.join(options)}")
+    return value
+
+
+def _good(value: Any, where: str, goods: Mapping[Asset, Any]) -> Asset:
+    if value == Asset.COIN:
         raise ConfigError(f"{where}: coin is not a good")
-    return asset
+    return Asset(_one_of(value, goods, where))
 
 
 def _int(value: Any, where: str) -> int:
@@ -660,7 +760,7 @@ def _founding_bounds(founding: Any, guild_ids: set[str]) -> tuple[tuple[str, flo
     return tuple(out)
 
 
-def _mobility(table: Any) -> MobilityConfig:
+def _mobility(table: Any, professions: Mapping[Profession, ProfessionConfig]) -> MobilityConfig:
     fields = {
         "enabled",
         "professions",
@@ -676,13 +776,15 @@ def _mobility(table: Any) -> MobilityConfig:
     enabled = table.get("enabled", default.enabled)
     if not isinstance(enabled, bool):
         raise ConfigError(f"mobility.enabled: expected true or false, got {enabled!r}")
-    profs = table.get("professions", list(default.professions))
-    known = {str(p) for p in Profession}
+    producing = [str(p) for p, pc in professions.items() if pc.role is Role.WORKER]
+    profs = table.get("professions", producing)
+    known = {str(p) for p in professions}
     if not isinstance(profs, list) or any(p not in known for p in profs):
         raise ConfigError(f"mobility.professions: expected a list of {sorted(known)}")
-    if "guard" in profs or "merchant" in profs:
+    if set(profs) - set(producing):
+        barred = sorted(known - set(producing))
         raise ConfigError(
-            "mobility.professions: only producing trades can switch (not guard or merchant)"
+            f"mobility.professions: only producing trades can switch (not {' or '.join(barred)})"
         )
     return MobilityConfig(
         enabled=enabled,
@@ -694,6 +796,15 @@ def _mobility(table: Any) -> MobilityConfig:
         max_per_day=_pos_int(table.get("max_per_day", default.max_per_day), "mobility.max_per_day"),
         cooldown=_nonneg_int(table.get("cooldown", default.cooldown), "mobility.cooldown"),
     )
+
+
+def _labels(table: Any) -> LabelsConfig:
+    fields = set(asdict(LabelsConfig()))
+    _keys(table, "labels", required=set(), optional=fields)
+    for key, text in table.items():
+        if not isinstance(text, str) or not text.strip():
+            raise ConfigError(f"labels.{key}: expected some text, got {text!r}")
+    return LabelsConfig(**table)
 
 
 def _claims(table: Any) -> ClaimsConfig:
@@ -860,15 +971,14 @@ def _float_range(value: Any, where: str, minimum: float, maximum: float) -> Floa
     return lo, hi
 
 
-def _holdings(table: Any, where: str) -> dict[Asset, int]:
+def _holdings(table: Any, where: str, goods: Mapping[Asset, Any]) -> dict[Asset, int]:
     if not isinstance(table, Mapping):
         raise ConfigError(f"{where}: expected a table")
     out: dict[Asset, int] = {}
     for name, qty in table.items():
-        asset = _enum(Asset, name, where)
-        if asset is Asset.COIN:
+        if name == Asset.COIN:
             raise ConfigError(f"{where}: coin is set via wallet/treasury, not inventory")
-        out[asset] = _nonneg_int(qty, f"{where}.{name}")
+        out[_good(name, where, goods)] = _nonneg_int(qty, f"{where}.{name}")
     return out
 
 
@@ -895,6 +1005,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
             "output": holdings(pc.output),
             "crafts_per_day": pc.crafts_per_day,
             "recipes": {str(g): holdings(ins) for g, ins in pc.recipes.items()},
+            "role": str(pc.role),
         }
         if pc.equipment is not None:
             d["equipment"] = str(pc.equipment)
@@ -927,9 +1038,10 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
             }
             for g, gc in cfg.goods.items()
         },
+        "sites": {str(s): {} for s in cfg.sites if s is not Site.MARKET},
         "professions": professions,
         "traits": {k: list(v) for k, v in asdict(cfg.traits).items()},
-        "needs": asdict(cfg.needs),
+        "needs": {**asdict(cfg.needs), "staple": str(cfg.needs.staple)},
         "market": {**asdict(cfg.market), "effort": list(cfg.market.effort)},
         "transport": asdict(cfg.transport),
         "contracts": asdict(cfg.contracts),
@@ -954,6 +1066,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
             **({"max_buy_share": cfg.max_buy_share} if cfg.max_buy_share < 1 else {}),
         },
         "outside": holdings(cfg.outside),
+        **({"labels": asdict(cfg.labels)} if cfg.labels != LabelsConfig() else {}),
         "shocks": shocks,
         **(
             {"founding": {"bounds": {k: [lo, hi] for k, lo, hi in cfg.founding_bounds}}}

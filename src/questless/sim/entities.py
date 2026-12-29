@@ -7,7 +7,9 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import ClassVar
 
+from questless.sim.ids import Id
 from questless.sim.ledger import Asset
 
 HISTORY_DAYS = 30
@@ -21,18 +23,45 @@ MARKET = "market"  # clearing account; always empty between trades
 IN_TRANSIT = "in_transit"  # caravan goods paid for but not yet arrived
 
 
-class Profession(StrEnum):
-    FARMER = "farmer"
-    MINER = "miner"
-    BLACKSMITH = "blacksmith"
-    MERCHANT = "merchant"
-    GUARD = "guard"
+class Profession(Id):
+    """A trade the scenario declares in ``[professions]``. What it does comes from its config
+    (output, recipes, ``role``), never from its name. The constants are shorthand for the fantasy
+    scenarios, used by tests and scripts."""
+
+    FARMER: ClassVar[Profession]
+    MINER: ClassVar[Profession]
+    BLACKSMITH: ClassVar[Profession]
+    MERCHANT: ClassVar[Profession]
+    GUARD: ClassVar[Profession]
 
 
-class Site(StrEnum):
-    MARKET = "market"
-    MINE = "mine"
-    FARMS = "farms"
+Profession.FARMER = Profession("farmer")
+Profession.MINER = Profession("miner")
+Profession.BLACKSMITH = Profession("blacksmith")
+Profession.MERCHANT = Profession("merchant")
+Profession.GUARD = Profession("guard")
+
+
+class Role(StrEnum):
+    """What a profession does for the settlement, beyond any goods it makes."""
+
+    WORKER = "worker"  # lives by what it produces
+    HAULER = "hauler"  # moves goods from the sites to the market, for a fee
+    GUARD = "guard"  # paid a daily wage by the town
+
+
+class Site(Id):
+    """Where a profession works. ``MARKET`` is in every world: goods are traded there. The rest
+    are named by the scenario; the other constants are shorthand for the fantasy scenarios."""
+
+    MARKET: ClassVar[Site]
+    MINE: ClassVar[Site]
+    FARMS: ClassVar[Site]
+
+
+Site.MARKET = Site("market")
+Site.MINE = Site("mine")
+Site.FARMS = Site("farms")
 
 
 class NPCState(StrEnum):

@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from questless.api import Simulation  # noqa: E402
-from questless.bots import RAW, ScriptedPlayer  # noqa: E402, F401
+from questless.bots import ScriptedPlayer  # noqa: E402
 from questless.config import load_scenario  # noqa: E402
 from questless.contracts.model import Status  # noqa: E402
 from questless.sim.ledger import Asset  # noqa: E402

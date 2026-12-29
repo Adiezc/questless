@@ -83,7 +83,7 @@ Workflow: `uv sync --extra demo`, `uv run pytest`, `uv run ruff check .`,
 src/questless/
   config.py            strict TOML loader: dataclasses, _parse(), to_dict() round trip, `extends`
   sim/
-    ledger.py          Asset enum, Ledger (transfer / produce / consume, journal, conservation)
+    ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)
     entities.py        NPC, Guild, Site, Profession, account naming helpers
     world.py           World, TickStats, the daily tick loop, state_hash(), build_world()
     behaviour.py       one NPC's day: eat, repair, produce, decide what to buy and sell
@@ -197,7 +197,8 @@ one is the usual cause of a failing test.
 
 ### R7. Add a scenario
 
-1. Create `scenarios/<name>.toml` with `extends = "baseline.toml"` and only the overrides.
+1. Create `scenarios/<name>.toml` with `extends = "baseline.toml"` and only the overrides. For a
+   different setting, write a whole world instead: see [WORLDS.md](WORLDS.md).
 2. Add it to the scenario list in `tests/integration/test_scenarios.py` and to
    `experiments/calibrate.py` with target ranges.
 3. Document it in `docs/SIMULATION_SPEC.md`.
@@ -798,6 +799,10 @@ everything and giving it back; check it against M52's claim-and-wait attacker be
 
 ### M33: theme packs and world topology
 
+**Already done:** goods, professions, sites and recipes are data ([WORLDS.md](WORLDS.md)), so
+M33.5 is covered by `scenarios/station.toml` and `reactor_failure.toml`, and M33.3 starts from
+sites that are already named by the scenario.
+
 **Where:** new `themes/` folder, `config.py` (`[world]` graph, `theme`), `sim/entities.py`
 (`Site` enum becomes data), `contracts/provenance.py` (templates per theme), `app/`.
 
@@ -805,7 +810,7 @@ everything and giving it back; check it against M52's claim-and-wait attacker be
 |---|---|---|
 | M33.1 Theme files | M | `themes/<name>.toml` with display names and flavour for every good, profession, place type, route type, shock and evidence kind. Loaded separately from the scenario so the same save can be shown in either skin. |
 | M33.2 Rendering through the theme | M | Every user-facing string (chains, cards, charts, wiki) goes through `theme.name(kind, id)`. Evidence `TEMPLATES` move into the theme file with the current wording as the fantasy default. |
-| M33.3 Places as a graph | L | Replace the fixed `Site` enum with `[[world.places]]` (id, type, position) and `[[world.routes]]` (from, to, travel days, capacity). Transport reads route capacity; the three current sites become a three-node graph in `baseline.toml`, so results don't change. |
+| M33.3 Places as a graph | L | Grow the `[sites]` table into `[[world.places]]` (id, type, position) and `[[world.routes]]` (from, to, travel days, capacity). Transport reads route capacity; the three current sites become a three-node graph in `baseline.toml`, so results don't change. |
 | M33.4 Hardcoded-name test **(good first issue)** | S | A test that scans `src/questless/` for theme words ("caravan", "smith", "freighter") outside comments and fails if any appear in strings. |
 | M33.5 Sci-fi scenario | S | `scenarios/scifi_reactor_failure.toml` extending the iron shortage with the sci-fi theme. |
 

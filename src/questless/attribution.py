@@ -10,8 +10,8 @@ good within ``WINDOW`` days of that day?
 
 One replay can't answer that. The economy is chaotic: a change too small to matter still moves
 quests by days, so a harmless shock sometimes looks necessary by luck. Each test is therefore
-repeated with ``NUDGES``, 0.1% changes to a site's output, and a verdict is given only when all the
-repeats agree. Everything else is "can't tell".
+repeated with ``nudges``, changes of about 0.1% to a site's output, and a verdict is given only
+when all the repeats agree. Everything else is "can't tell".
 
 ``audit.but_for`` asks a narrower question (did the *same NPC's* need post within 7 days, for cited
 shocks only, in a single replay), so the two can disagree.
@@ -28,7 +28,7 @@ from enum import StrEnum
 from itertools import combinations
 
 from questless.audit import cited_shock_indexes, rebuild
-from questless.config import ShockEffect
+from questless.config import ScenarioConfig, ShockEffect
 from questless.contracts.model import Contract
 from questless.sim.entities import Site
 from questless.sim.ledger import Asset
@@ -38,12 +38,24 @@ from questless.sim.world import World, build_world
 WINDOW = 14  # days either side of the quest's own within which a quest for its good counts
 MAX_JOINT = 3  # shocks tested in combination: every subset is replayed, so the cost doubles each
 _FOREVER = 10**9
-NUDGES: tuple[Shock | None, ...] = (
-    None,  # the run as it was
-    Shock("nudge", ShockEffect.SITE_OUTPUT, 1, _FOREVER, 0.999, Site.MINE),
-    Shock("nudge", ShockEffect.SITE_OUTPUT, 1, _FOREVER, 0.999, Site.FARMS),
-    Shock("nudge", ShockEffect.SITE_OUTPUT, 1, _FOREVER, 1.001, Site.MINE),
-)
+
+
+def nudges(config: ScenarioConfig) -> tuple[Shock | None, ...]:
+    """The repeats each test runs: the world as it was, then three tiny changes to the output of
+    one or two of its sites."""
+    sites = [s for s in config.sites if s is not Site.MARKET] or [Site.MARKET]
+    changes = (
+        (sites[0], 0.999),
+        (sites[1], 0.999) if len(sites) > 1 else (sites[0], 0.998),
+        (sites[0], 1.001),
+    )
+    return (
+        None,
+        *(
+            Shock("nudge", ShockEffect.SITE_OUTPUT, 1, _FOREVER, factor, site)
+            for site, factor in changes
+        ),
+    )
 
 
 class Verdict(StrEnum):
@@ -115,6 +127,7 @@ class CauseTester:
         if not replayed:
             rebuild(world)
         self._world = world
+        self._nudges = nudges(world.config)
         self._until = world.tick + WINDOW  # the newest quest is from world.tick - 1
         self._runs: dict[tuple[frozenset[int], int], list[_Posting]] = {}
         self._player_from = min(
@@ -189,7 +202,7 @@ class CauseTester:
         """Whether a quest for ``c``'s good is posted near its day in a world with only the
         ``kept`` shocks. ``None`` when the nudged replays disagree."""
         first = any(_near(p, c) for p in self._postings(kept, 0))
-        for nudge in range(1, len(NUDGES)):
+        for nudge in range(1, len(self._nudges)):
             if any(_near(p, c) for p in self._postings(kept, nudge)) != first:
                 return None
         return first
@@ -197,7 +210,7 @@ class CauseTester:
     def _postings(self, kept: frozenset[int], nudge: int) -> list[_Posting]:
         key = (kept, nudge)
         if key not in self._runs:
-            world = _replay(self._world, kept, NUDGES[nudge], self._until)
+            world = _replay(self._world, kept, self._nudges[nudge], self._until)
             self._runs[key] = [
                 (c.good, c.created_tick, c.qty) for c in world.contracts.contracts.values()
             ]

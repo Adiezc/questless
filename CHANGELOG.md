@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Worlds defined in data. A scenario now declares its own goods, professions, sites and recipes;
+  they used to be fixed in code. New keys: `role` on a profession (`hauler` moves goods to market,
+  `guard` is paid by the town), `needs.staple` (the good everyone uses daily) and `[labels]` (what
+  quest text calls the town, its guards and its roads). Two sci-fi scenarios show it:
+  `station.toml`, where the staple is oxygen crafted from ice, and `reactor_failure.toml`. Guide:
+  [docs/WORLDS.md](docs/WORLDS.md). Existing scenarios, state hashes, quest text and saves from
+  v0.2.0 on are unchanged. In Python, `Asset`, `Profession` and `Site` are now interned strings
+  rather than enums, so they can't be iterated and have no `.value`: use `world.goods`,
+  `config.professions`, `config.sites` and `str(x)`.
+- A shock at a site where goods are crafted is now cited as a cause. Only gathering sites were
+  traced, which no shipped scenario could reach.
 - Tested causes (`questless.attribution`, `Simulation.tested_causes()`, `questless run --causes`
   and a button in the dashboard). For every shock that had started by a quest's day, cited or
   not, the run is replayed without it to see whether anyone still posts a quest for the same good

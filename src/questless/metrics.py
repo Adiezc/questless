@@ -12,7 +12,7 @@ from math import ceil
 from statistics import fmean
 from typing import TYPE_CHECKING, Any
 
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.sim.market import MarketReport
@@ -24,7 +24,7 @@ REFERENCE_DAYS = slice(10, 15)
 
 def timeseries(world: World) -> dict[str, Any]:
     stats = world.stats
-    goods = [str(g) for g in GOODS]
+    goods = [str(g) for g in world.goods]
     return {
         "day": [s.tick for s in stats],
         "price": {g: [round(s.prices[Asset(g)], 2) for s in stats] for g in goods},

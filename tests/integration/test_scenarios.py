@@ -48,6 +48,22 @@ def test_scenario_b_drought(seed):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
+def test_reactor_failure(seed):
+    sim = _run("reactor_failure", seed)
+    oxygen = [c for c in sim.contracts() if c.good == "oxygen"]
+    assert oxygen, "no oxygen contract"
+    first = min(c.created_tick for c in oxygen)
+    assert SHOCK_DAY < first <= SHOCK_DAY + 15
+    assert {c.kind for c in oxygen} & {ContractKind.TOWN_SUPPLY, ContractKind.GUILD_SUPPLY}
+    assert any(e.subject == "site:reactor_deck" for c in oxygen for e in c.provenance.roots())
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_station_stays_quiet(seed):
+    assert len(_run("station", seed, days=60).contracts()) == 0
+
+
+@pytest.mark.parametrize("seed", SEEDS)
 def test_baseline_stays_quiet(seed):
     sim = _run("baseline", seed, days=120)
     assert len(sim.contracts()) <= 4

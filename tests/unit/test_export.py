@@ -14,7 +14,7 @@ from questless.api import Simulation
 from questless.bots import ScriptedPlayer
 from questless.cli import main
 from questless.config import ConfigError
-from questless.sim.ledger import Asset
+from questless.sim.ledger import GOODS, Asset
 from tests.conftest import SCENARIOS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -109,7 +109,7 @@ def test_codebook_documents_every_column(folder, request):
         names = {n.strip() for key in columns for n in key.replace(" / ", ", ").split(",")}
         documented[table] = names
         assert (f"## {table}" in codebook) == (tables / table).exists(), table
-    goods = [str(g) for g in export.GOODS]
+    goods = [str(g) for g in GOODS]
     for table in sorted(p.name for p in tables.glob("*.csv")):
         with (tables / table).open(encoding="utf-8") as fh:
             header = next(csv.reader(fh))
