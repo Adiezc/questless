@@ -1916,6 +1916,10 @@ the green queue passes M59's check.
 
 ## M72: cross-game federation (14 h)
 
+> **Design update, 2026-12-29:** [LINKED_WORLDS.md](LINKED_WORLDS.md) develops this milestone. It
+> replaces the shared bridge with a port owned and stocked by each world, so a dishonest partner can
+> never take more than the port holds.
+
 **Goal:** different games, one connected world. A shooter, a farming game, a strategy game and an
 economy game each stay their own game, made for the players who love that style, but they share
 needs and consequences. A famine in a farming game becomes a supply contract here; a convoy that
@@ -2036,7 +2040,8 @@ AR view has a 2D equivalent; the shared map passes M71's colour and contrast che
 **Goal:** a world players spent years in never just disappears. When an online game shuts down,
 everything its players built usually vanishes with it. The shutdown of Ubisoft's *The Crew* in
 2024 started the *Stop Killing Games* campaign, a European Citizens' Initiative that passed a
-million signatures in 2025. Questless can show the alternative in code: if a server shuts down,
+million signatures in 2025. In June 2026 the European Commission declined to propose a law and
+chose talks on a voluntary code. Questless can show the alternative in code: if a server shuts down,
 its world becomes an open archive that anyone can verify and restart.
 
 **Design:**

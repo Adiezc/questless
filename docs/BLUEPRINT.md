@@ -10,6 +10,15 @@ Questless has two halves:
   2030s: one world for every player, at EVE Online's scale, with No Man's Sky's sense of a vast
   explorable universe, in either a fantasy or a science-fiction setting.
 
+Two companion pages take the vision further:
+- **[Bigger worlds](WORLDS.md):** worlds that outlive their studio, what people could do and learn
+  in them, and 28 new ideas.
+- **[Linked worlds](LINKED_WORLDS.md):** how separately owned worlds could trade and visit under
+  tight controls, without breaking each other.
+
+The megaserver below is the design for the inside of one very large world. Creators can start with a
+single town and never need it.
+
 Every section below says which parts the engine demonstrates and which stay on paper.
 
 ## 1. The target
@@ -147,6 +156,8 @@ better; **emerging** = early, plausible by the 2030s; **speculative** = not plan
 | A common language | Exact translation of structured text, learning mode (M43) | Live voice translation |
 | AI that keeps the world fun | Steward NPCs in the bot league (M44) | Trained stewards at scale |
 | Real-world skills | Skills passport (M45) | School and university programmes |
+| Worlds that outlive their studio | Archives and restart drills (M77) | Charters, successors and citizen control ([WORLDS.md](WORLDS.md)) |
+| Trade between separately owned worlds | Federation (M72); a paper prototype exists | Visitors, treaties and leagues ([LINKED_WORLDS.md](LINKED_WORLDS.md)) |
 
 The roadmap's v0.4 scope ([ROADMAP.md](ROADMAP.md#v04-scope-the-megaserver-foundations)) builds
 the "real" column.
