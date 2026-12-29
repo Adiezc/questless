@@ -198,7 +198,7 @@ one is the usual cause of a failing test.
 ### R7. Add a scenario
 
 1. Create `scenarios/<name>.toml` with `extends = "baseline.toml"` and only the overrides. For a
-   different setting, write a whole world instead: see [WORLDS.md](WORLDS.md).
+   different setting, write a whole world instead: see [MAKE_A_WORLD.md](MAKE_A_WORLD.md).
 2. Add it to the scenario list in `tests/integration/test_scenarios.py` and to
    `experiments/calibrate.py` with target ranges.
 3. Document it in `docs/SIMULATION_SPEC.md`.
@@ -799,7 +799,7 @@ everything and giving it back; check it against M52's claim-and-wait attacker be
 
 ### M33: theme packs and world topology
 
-**Already done:** goods, professions, sites and recipes are data ([WORLDS.md](WORLDS.md)), so
+**Already done:** goods, professions, sites and recipes are data ([MAKE_A_WORLD.md](MAKE_A_WORLD.md)), so
 M33.5 is covered by `scenarios/station.toml` and `reactor_failure.toml`, and M33.3 starts from
 sites that are already named by the scenario.
 

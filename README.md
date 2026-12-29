@@ -46,7 +46,7 @@ are the ones Questless works on:
 
 The setting is data: a world file names its own goods, jobs and places, so the same engine runs a
 fantasy mining town or [a space station that makes its own air](scenarios/station.toml). See
-[Make your own world](docs/WORLDS.md).
+[Make your own world](docs/MAKE_A_WORLD.md).
 
 ## In 30 seconds
 
@@ -236,7 +236,7 @@ sim.save("run.json")                     # tiny: scenario + action log + state h
 ```
 
 Scenarios are TOML and can extend each other ([`scenarios/`](scenarios/)). Goods, professions,
-sites and recipes are yours to define ([Make your own world](docs/WORLDS.md)), and every rate,
+sites and recipes are yours to define ([Make your own world](docs/MAKE_A_WORLD.md)), and every rate,
 threshold and premium is a designer knob, with no code changes. `uv run python experiments/calibrate.py`
 reports each scenario against its targets across 10 seeds.
 

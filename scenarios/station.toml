@@ -1,6 +1,6 @@
 # Meridian Station: a science-fiction settlement, and a worked example of building a world from
 # scratch. Nothing here extends baseline.toml: the goods, professions and sites are its own, and
-# the engine has no special knowledge of any of them. See docs/WORLDS.md for a guide.
+# the engine has no special knowledge of any of them. See docs/MAKE_A_WORLD.md for a guide.
 #
 # It is not the fantasy town with new words. The thing everyone needs daily (oxygen) is crafted,
 # not gathered, so a fault in either ice mining or life support reaches everyone.
