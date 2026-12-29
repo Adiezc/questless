@@ -21,17 +21,30 @@ from collections import Counter, deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import ClassVar
+
+from questless.sim.ids import Id
 
 
-class Asset(StrEnum):
-    COIN = "coin"
-    FOOD = "food"
-    IRON_ORE = "iron_ore"
-    TOOLS = "tools"
-    WEAPONS = "weapons"
+class Asset(Id):
+    """Coin, or a good the scenario declares in ``[goods]``. Only coin is known to the engine;
+    the other constants are shorthand for the fantasy scenarios, used by tests and scripts."""
+
+    COIN: ClassVar[Asset]
+    FOOD: ClassVar[Asset]
+    IRON_ORE: ClassVar[Asset]
+    TOOLS: ClassVar[Asset]
+    WEAPONS: ClassVar[Asset]
 
 
-GOODS: tuple[Asset, ...] = tuple(a for a in Asset if a is not Asset.COIN)
+Asset.COIN = Asset("coin")
+Asset.FOOD = Asset("food")
+Asset.IRON_ORE = Asset("iron_ore")
+Asset.TOOLS = Asset("tools")
+Asset.WEAPONS = Asset("weapons")
+
+# The fantasy scenarios' goods. Engine code reads ``world.goods`` instead: a world has its own.
+GOODS: tuple[Asset, ...] = (Asset.FOOD, Asset.IRON_ORE, Asset.TOOLS, Asset.WEAPONS)
 
 
 class EntryKind(StrEnum):
@@ -129,7 +142,9 @@ class Ledger:
         return sum(b[asset] for b in self._balances.values())
 
     def totals(self) -> dict[Asset, int]:
-        return {a: self.total(a) for a in Asset}
+        """Units of every asset that exists or ever has, in name order."""
+        held = self._held()
+        return {a: held[a] for a in sorted({*held, *self._genesis, *self._produced})}
 
     def flows(self) -> dict[str, dict[Asset, int]]:
         return {
@@ -187,9 +202,10 @@ class Ledger:
     def check_conservation(self) -> None:
         """Raise ConservationError if any asset was created or destroyed outside the rules."""
         problems: list[str] = []
-        for asset in Asset:
+        held = self._held()
+        for asset in sorted({*held, *self._genesis, *self._produced, *self._consumed}):
             expected = self._genesis[asset] + self._produced[asset] - self._consumed[asset]
-            actual = self.total(asset)
+            actual = held[asset]
             if actual != expected:
                 problems.append(f"{asset}: expected {expected}, found {actual}")
         if self._produced[Asset.COIN] or self._consumed[Asset.COIN]:
@@ -213,6 +229,14 @@ class Ledger:
         }
 
     # --- internals ------------------------------------------------------------------------------
+
+    def _held(self) -> Counter[Asset]:
+        """Units of each asset across all accounts, in one pass."""
+        held: Counter[Asset] = Counter()
+        for balances in self._balances.values():
+            for asset, qty in balances.items():
+                held[asset] += qty
+        return held
 
     def _account(self, account: str) -> Counter[Asset]:
         try:

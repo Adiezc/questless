@@ -310,7 +310,7 @@ def _run(args: argparse.Namespace) -> int:
     for c in contracts:
         parent = f" · follows {c.parent_id}" if c.parent_id else ""
         print(
-            f"{c.id}  day {c.created_tick:>3}  {c.kind.value:<12} {c.qty:>4} {c.good.value:<8}"
+            f"{c.id}  day {c.created_tick:>3}  {c.kind.value:<12} {c.qty:>4} {c.good:<8}"
             f" reward {c.reward:>4}  [{c.status.value}]{parent}"
         )
         print(f"        {c.reason}")
@@ -376,7 +376,7 @@ def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
                 "status": c.status.value,
                 "requester": c.requester,
                 "funder": c.funder,
-                "good": c.good.value,
+                "good": str(c.good),
                 "qty": c.qty,
                 "reward": c.reward,
                 "created": c.created_tick,

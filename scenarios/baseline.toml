@@ -35,6 +35,10 @@ base_price = 40
 price_floor = 0.25
 price_ceiling = 4.0
 
+# Places people work away from the market, which every world has.
+[sites.mine]
+[sites.farms]
+
 # Population: 34 + 16 + 8 + 14 + 28 = 100 NPCs. Rough daily balance at average skill:
 #   food:  34 farmers x 3.3 = 112 produced vs 100 eaten
 #   tools: wear uses ~6.5/day (13 ore); weapons ~1.4/day (4.2 ore); miners 16 x 1.4 = 22 ore

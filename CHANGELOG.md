@@ -36,6 +36,17 @@ All notable changes to this project are documented here. The format follows
   run): hunger falls from 3.7 to 0.1 NPCs, and with loans as well tools stay within 40% of
   base on 10 of 10 seeds and the coin Gini falls from 0.50 to 0.22. It doesn't fix D1, and it
   can't be combined with land claims yet. Design reviewed by a Claude Fable 5.2 subagent.
+- Worlds defined in data. A scenario now declares its own goods, professions, sites and recipes;
+  they used to be fixed in code. New keys: `role` on a profession (`hauler` moves goods to market,
+  `guard` is paid by the town), `needs.staple` (the good everyone uses daily) and `[labels]` (what
+  quest text calls the town, its guards and its roads). Two sci-fi scenarios show it:
+  `station.toml`, where the staple is oxygen crafted from ice, and `reactor_failure.toml`. Guide:
+  [docs/MAKE_A_WORLD.md](docs/MAKE_A_WORLD.md). Existing scenarios, state hashes, quest text and saves from
+  v0.2.0 on are unchanged. In Python, `Asset`, `Profession` and `Site` are now interned strings
+  rather than enums, so they can't be iterated and have no `.value`: use `world.goods`,
+  `config.professions`, `config.sites` and `str(x)`.
+- A shock at a site where goods are crafted is now cited as a cause. Only gathering sites were
+  traced, which no shipped scenario could reach.
 
 ### Fixed
 - A road shock that held nothing up is no longer cited as a cause. A road at 80-95% capacity

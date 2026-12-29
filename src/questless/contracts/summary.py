@@ -66,7 +66,7 @@ def _middle(e: Evidence) -> str:
 
 def _name(world: World, account: str) -> str:
     if account == "town":
-        return "The town"
+        return f"The {world.config.labels.town}"
     kind, _, gid = account.partition(":")
     if kind == "guild" and gid in world.guilds:
         return f"The {world.guilds[gid].name}"

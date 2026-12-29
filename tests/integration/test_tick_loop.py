@@ -33,7 +33,7 @@ def test_thirty_ticks_conserve_everything_every_tick(baseline):
     assert world.tick == 30
     assert len(world.stats) == 30
     flows = world.ledger.flows()
-    for asset in Asset:
+    for asset in (Asset.COIN, *world.goods):
         expected = (
             flows["genesis"].get(asset, 0)
             + flows["produced"].get(asset, 0)

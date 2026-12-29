@@ -24,7 +24,7 @@ from questless.contracts.needs import TRANSPORT, NeedState
 from questless.contracts.provenance import Evidence, Provenance
 from questless.contracts.validation import obtainable, site_backlog
 from questless.sim.alloc import allocate
-from questless.sim.entities import ESCROW, PLAYER, TOWN, Profession, guild_account
+from questless.sim.entities import ESCROW, PLAYER, TOWN, Role, guild_account
 from questless.sim.ledger import Asset
 from questless.sim.market import budget, stock_target
 
@@ -388,7 +388,7 @@ def _pooling_bodies(world: World) -> list[tuple[ContractKind, str, list[str], fl
         for gid, g in sorted(world.guilds.items())
         if g.members
     ]
-    guards = [n.id for n in world.npcs_by_profession(Profession.GUARD)]
+    guards = [n.id for n in world.npcs_by_role(Role.GUARD)]
     if guards:
         threshold = world.config.contracts.town_emergency_threshold
         bodies.append((ContractKind.TOWN_SUPPLY, TOWN, guards, threshold, None))
@@ -429,7 +429,7 @@ def _choose_funder(
         options.append((npc.account, cfg.npc_premium, budget(world, npc, cand.good)))
         if guild_option:
             options.append(guild_option)
-        elif npc.profession is Profession.GUARD:
+        elif world.config.professions[npc.profession].role is Role.GUARD:
             options.append((TOWN, cfg.npc_premium, town_cap))
     elif guild_option:
         options.append(guild_option)
@@ -548,13 +548,18 @@ def _reason(world: World, cand: Candidate, qty: int) -> str:
             f"deliver {qty} {good}."
         )
     if cand.kind is ContractKind.TOWN_SUPPLY:
-        guards = len(world.npcs_by_profession(Profession.GUARD))
-        return f"Town Watch: {len(cand.needs)} of {guards} guards cannot get {good}; deliver {qty}."
+        guards = len(world.npcs_by_role(Role.GUARD))
+        labels = world.config.labels
+        return (
+            f"{labels.watch}: {len(cand.needs)} of {guards} {labels.guards} cannot get {good}; "
+            f"deliver {qty}."
+        )
     if cand.kind is ContractKind.TRANSPORT:
         return f"{qty} {good} stuck at production sites while the market runs short; haul it."
     npc = world.npcs[cand.requester]
     days = cand.needs[0].days
-    return f"{npc.name} ({npc.profession}) has gone {days} days without {good}; deliver {qty}."
+    trade = str(npc.profession).replace("_", " ")
+    return f"{npc.name} ({trade}) has gone {days} days without {good}; deliver {qty}."
 
 
 def _need_resolved(world: World, c: Contract, resolve_days: int) -> bool:

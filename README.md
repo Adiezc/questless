@@ -44,8 +44,9 @@ are the ones Questless works on:
 | NPCs as vending machines | AI steward NPCs that keep the world fun and push players together | M44 |
 | Games as pure escapism | Worlds where players also learn economics, law, politics and data literacy | [Skill tracks](docs/SKILLS.md), M26, M47 |
 
-The settings are interchangeable: the same systems are designed to run a fantasy continent or a
-science-fiction galaxy (M33).
+The setting is data: a world file names its own goods, jobs and places, so the same engine runs a
+fantasy mining town or [a space station that makes its own air](scenarios/station.toml). See
+[Make your own world](docs/MAKE_A_WORLD.md).
 
 ## In 30 seconds
 
@@ -234,13 +235,14 @@ sim.deliver(cid)                         # goods to the smiths, escrowed reward 
 sim.save("run.json")                     # tiny: scenario + action log + state hash
 ```
 
-Scenarios are TOML and can extend each other ([`scenarios/`](scenarios/)). Every rate, threshold
-and premium is a designer knob, with no code changes. `uv run python experiments/calibrate.py`
+Scenarios are TOML and can extend each other ([`scenarios/`](scenarios/)). Goods, professions,
+sites and recipes are yours to define ([Make your own world](docs/MAKE_A_WORLD.md)), and every rate,
+threshold and premium is a designer knob, with no code changes. `uv run python experiments/calibrate.py`
 reports each scenario against its targets across 10 seeds.
 
 ## Scope and limitations
 
-**What it is:** one settlement, 100 NPCs, 4 goods, rule-based agents, a Streamlit dashboard and a
+**What it is:** one settlement, 100 NPCs, a handful of goods, rule-based agents, a Streamlit dashboard and a
 Python API.
 
 **What it is not:** a game client, multiplayer, an LLM agent system, or production-ready engine

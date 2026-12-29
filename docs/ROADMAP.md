@@ -751,6 +751,11 @@ and long supply chains emerge from the same ledger.
 
 ## M33: theme packs and world topology (6 h)
 
+> **Partly built.** Scenarios now declare their own goods, professions, sites and recipes
+> ([MAKE_A_WORLD.md](MAKE_A_WORLD.md)), with a sci-fi station as the working example, and a test fails if
+> engine code names a setting-specific good, trade or place. Still open: swapping the words on an
+> existing world (theme packs), and places as a graph with travel times.
+
 **Goal:** the same engine runs a fantasy continent or a galaxy, with nothing setting-specific in
 code.
 - **Theme packs** (`themes/fantasy.toml`, `themes/scifi.toml`): display names, descriptions and

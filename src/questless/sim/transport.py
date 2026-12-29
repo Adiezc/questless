@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 
 from questless.sim.alloc import allocate, split
 from questless.sim.behaviour import productivity
-from questless.sim.entities import MARKET, Profession
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.entities import MARKET, Role
+from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -32,7 +32,7 @@ class TransportReport:
 
 def ship(world: World) -> TransportReport:
     cfg = world.config.transport
-    merchants = world.npcs_by_profession(Profession.MERCHANT)
+    merchants = world.npcs_by_role(Role.HAULER)
     # Capacity weights in thousandths keep fee shares integer.
     weights = {
         m.id: round(cfg.capacity_per_merchant * productivity(world, m) * 1000) for m in merchants
@@ -43,7 +43,7 @@ def ship(world: World) -> TransportReport:
     for npc in world.npcs_in_order():
         if npc.site_account == npc.account:
             continue
-        for good in GOODS:
+        for good in world.goods:
             qty = world.ledger.balance(npc.site_account, good)
             if qty:
                 claims.append((f"{npc.id}|{good}", qty))

@@ -26,7 +26,7 @@ from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Site
-from questless.sim.ledger import GOODS, Asset
+from questless.sim.ledger import Asset
 from questless.sim.market import _worth_buying, budget, stock_target
 from questless.sim.shocks import Shock
 
@@ -59,7 +59,7 @@ def buy(world: World, good: str, qty: int) -> int:
     """Buy up to ``qty`` from NPCs holding more than they need. Returns units bought. A player may
     buy at most ``max_buy_share`` of the day's sellable stock (#93), so one buyer can't corner a
     good the moment a shock is announced."""
-    asset = _good(good)
+    asset = _good(world, good)
     qty = _positive(qty)
     price = world.unit_price(asset)
     affordable = world.ledger.balance(PLAYER, Asset.COIN) // price
@@ -93,7 +93,7 @@ def sell(world: World, good: str, qty: int) -> int:
     price. Each buyer bids what it would bid in the market (same budget and food reserve), and a
     short supply is shared out equally, as in the market. The player pays the market tax like any
     seller. Returns units sold."""
-    asset = _good(good)
+    asset = _good(world, good)
     qty = _positive(qty)
     held = world.ledger.balance(PLAYER, asset)
     if held <= 0:
@@ -121,7 +121,7 @@ def sell(world: World, good: str, qty: int) -> int:
 
 def caravan(world: World, good: str, qty: int) -> int:
     """Order goods from outside. Returns the arrival tick."""
-    asset = _good(good)
+    asset = _good(world, good)
     qty = _positive(qty)
     if world.ledger.balance(OUTSIDE, asset) < qty:
         raise ActionError(f"no caravan carries {good} (outside stock too low)")
@@ -170,9 +170,11 @@ def shock(
     """Introduce an economic shock starting today."""
     try:
         eff = ShockEffect(effect)
-        where = Site(site) if site else None
     except ValueError as exc:
         raise ActionError(str(exc)) from None
+    if site and site not in world.config.sites:
+        raise ActionError(f"{site!r} is not one of: {', '.join(world.config.sites)}")
+    where = Site(site) if site else None
     if eff is ShockEffect.SITE_OUTPUT and where is None:
         raise ActionError("site_output shocks need a site")
     _positive(duration)
@@ -314,14 +316,12 @@ def _caravan_cost(world: World, asset: Asset, qty: int) -> int:
     return math.ceil(qty * world.config.goods[asset].base_price * world.config.caravan_markup)
 
 
-def _good(name: str) -> Asset:
-    try:
-        asset = Asset(name)
-    except ValueError:
-        raise ActionError(f"unknown good {name!r}") from None
-    if asset not in GOODS:
+def _good(world: World, name: str) -> Asset:
+    if name == Asset.COIN:
         raise ActionError("coin is not a good")
-    return asset
+    if not isinstance(name, str) or name not in world.config.goods:
+        raise ActionError(f"unknown good {name!r}")
+    return Asset(name)
 
 
 def _positive(qty: int) -> int:
