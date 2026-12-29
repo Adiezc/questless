@@ -59,6 +59,7 @@ class Evidence:
             pct=_pct(self.value),
             base_pct=_pct(self.baseline) if self.baseline is not None else "?",
             guards=(names or {}).get("guards", "guards"),
+            hungry=(names or {}).get("hungry", "hungry"),
             thr_pct=_pct(self.threshold) if self.threshold is not None else "?",
         )
 
@@ -88,7 +89,7 @@ TEMPLATES = {
         "{pct} of {subject} worked without usable equipment (normally {base_pct})."
     ),
     "input_shortage": "{pct} of {subject} sat idle for lack of inputs (normally {base_pct}).",
-    "hunger": "{pct} of {subject} went hungry (normally {base_pct}).",
+    "hunger": "{pct} of {subject} went {hungry} (normally {base_pct}).",
     "price_spike": "{subject} price rose to {value} (was {baseline}).",
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",

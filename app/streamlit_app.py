@@ -149,6 +149,10 @@ def names() -> dict[str, str]:
     return sim().world.display_names()
 
 
+def hungry_label() -> str:
+    return f"NPCs {names()['hungry']}"
+
+
 def requester_label(c) -> str:
     world = sim().world
     if c.requester.startswith("guild:"):
@@ -234,7 +238,7 @@ with world_col:
     st.markdown('<p class="ql-h">Living world</p>', unsafe_allow_html=True)
     st.plotly_chart(charts.settlement_map(s), config={"displayModeBar": False})
     with st.container(horizontal=True):
-        st.metric("Hungry NPCs", last.hungry_npcs if last else 0)
+        st.metric(hungry_label(), last.hungry_npcs if last else 0)
         st.metric("Idle for inputs", last.idle_npcs if last else 0)
         st.metric("Live contracts", len(s.world.contracts.live()))
         st.metric("Your coin", s.player()["coin"])
@@ -545,7 +549,7 @@ with econ:
         )
         st.plotly_chart(
             charts.single_line(
-                series["day"], series["hungry"], "Hungry NPCs", charts.CRITICAL, shocks
+                series["day"], series["hungry"], hungry_label(), charts.CRITICAL, shocks
             ),
             config={"displayModeBar": False},
         )
@@ -563,7 +567,7 @@ with npcs_tab:
                 "Coin": info["coin"],
                 **{charts.label(g): info["goods"].get(str(g), 0) for g in s.world.goods},
                 "Equipment": info["equipment_condition"],
-                "Days hungry": info["hunger"],
+                f"Days {names()['hungry']}": info["hunger"],
             }
         )
     st.dataframe(pd.DataFrame(rows), hide_index=True, height=420)

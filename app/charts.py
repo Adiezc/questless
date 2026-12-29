@@ -199,6 +199,8 @@ def settlement_map(sim) -> go.Figure:
         groups[str(n.state) if str(n.state) in groups else "working"].append((x, y, n))
 
     for state, (text, color, symbol) in STATE_STYLE.items():
+        if state == "hungry":
+            text = world.display_names()["hungry"].capitalize()
         pts = groups[state]
         fig.add_trace(
             go.Scatter(

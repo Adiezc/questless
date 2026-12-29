@@ -243,7 +243,7 @@ class World:
 
     def display_names(self) -> dict[str, str]:
         """What to call each evidence subject when rendering it: NPC and guild names, plus this
-        world's words for the town, its guards and its roads."""
+        world's words for the town, its guards, its roads and going without the staple."""
         labels = self.config.labels
         return {
             **{n.id: n.name for n in self.npcs.values()},
@@ -251,6 +251,7 @@ class World:
             TOWN: _capital(labels.town),
             "road:transport": _capital(labels.road),
             "guards": labels.guards,
+            "hungry": labels.hungry,
         }
 
     def check_invariants(self) -> None:

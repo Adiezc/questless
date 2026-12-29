@@ -22,6 +22,7 @@ town = "station"
 watch = "Station Security"
 guards = "officers"
 road = "the shuttle lane"
+hungry = "without oxygen"
 
 # Prices are integers in credits ("coin" to the engine).
 [goods.oxygen]

@@ -14,6 +14,7 @@ import questless
 from questless.api import Simulation
 from questless.attribution import nudges
 from questless.config import ConfigError, load_scenario, parse_scenario, to_dict
+from questless.contracts.provenance import Evidence
 from questless.export import export
 from questless.player import ActionError
 from questless.sim.entities import Role, Site
@@ -106,7 +107,14 @@ def test_quest_text_uses_the_worlds_own_words(failed):
     assert "The station will pay" in text
     assert "of officers are short" in text
     assert "Belt Miners Union escrowed" in text
-    assert not re.search(r"[Tt]own|guards|food|_", text)
+    assert not re.search(r"[Tt]own|guards|food|hungry|_", text)
+
+
+def test_going_without_the_staple_is_described_in_the_worlds_own_words(failed):
+    lack = Evidence(20, "hunger", "profession:ice_miner", "share_hungry", 0.4, baseline=0.0)
+    said = lack.render(failed.world.display_names())
+    assert said == "Day 20: 40% of ice miners went without oxygen (normally 0%)."
+    assert "went hungry" in lack.render()
 
 
 def test_the_player_trades_the_worlds_own_goods():
@@ -126,6 +134,22 @@ def test_cause_nudges_stay_inside_the_world():
     assert len(kept) == 3
     assert {n.site for n in kept} <= set(station.sites) - {Site.MARKET}
     assert len({(n.site, n.factor) for n in kept}) == 3
+
+
+def test_cause_nudges_skip_places_where_nobody_makes_anything(raw):
+    """A nudge there changes nothing, so the repeats would agree and hide a doubtful verdict."""
+    raw["sites"] = {"empty_dome": {}, **raw["sites"]}
+    raw["professions"]["prospector"]["count"] = 0
+    used = {n.site for n in nudges(parse_scenario(raw)) if n is not None}
+    assert used == {"ice_field", "reactor_deck"}
+
+
+def test_only_goods_gathered_away_from_the_market_need_haulers(raw):
+    for p in raw["professions"].values():
+        if p.get("output"):
+            p["site"] = "market"
+    raw["professions"]["pilot"].pop("role")  # technicians still craft on the reactor deck
+    parse_scenario(raw)
 
 
 def test_export_has_a_column_for_each_of_the_worlds_goods(tmp_path):
@@ -161,6 +185,7 @@ def test_layout_of_the_file_does_not_change_the_fantasy_town(baseline):
         (lambda d: d.update(labels={"town": " "}), "expected some text"),
         (lambda d: d.update(goods={}), "at least one entry"),
         (lambda d: d.update(mobility={"professions": ["pilot"]}), "only producing trades"),
+        (lambda d: d.update(mobility={"professions": [["pilot"]]}), "expected a list of"),
     ],
 )
 def test_mistakes_in_a_new_world_fail_loudly(raw, mutate, message):

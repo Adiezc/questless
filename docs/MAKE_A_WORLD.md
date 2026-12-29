@@ -35,7 +35,7 @@ Other characters, such as `:`, are not allowed on purpose. Two worlds can both h
 - **Craft:** `crafts_per_day = 12` with `recipes = { oxygen = { ice = 1 } }` turns inputs into goods.
   Each craft makes one unit.
 - **Haul:** `role = "hauler"` moves goods from the sites to the market for a fee. You need at least
-  one hauling job if anyone works away from the market.
+  one hauling job if anything is gathered away from the market.
 - **Guard:** `role = "guard"` is paid `town.guard_wage` a day from public money.
 
 Any job can have `equipment`, a good that wears out and has to be replaced. Crafters always trade at
@@ -44,8 +44,8 @@ the market, so their site only decides which shocks reach them.
 ## What everyone needs
 
 `needs.staple` is the good everyone uses daily: food, oxygen, water or power. People who go without
-it work more slowly, and the statistics call that hunger whatever the good is. If you leave it out,
-the staple is `food`. There is one staple per world for now.
+it work more slowly. Quests call that going "hungry" unless `[labels]` gives your own
+word, and the exported statistics always call it hunger. If you leave it out, the staple is `food`. There is one staple per world for now.
 
 ## What things are called
 
@@ -57,6 +57,7 @@ town = "station"               # "The station will pay 233 coin..."
 watch = "Station Security"     # who orders supplies for the guards
 guards = "officers"            # "11 of 24 officers cannot get oxygen"
 road = "the shuttle lane"      # what a transport shock hits
+hungry = "without oxygen"      # "40% of ice miners went without oxygen"
 ```
 
 A few words are still fixed: money is "coin", imports are "caravans" and the market is "market".

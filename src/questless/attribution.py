@@ -42,8 +42,10 @@ _FOREVER = 10**9
 
 def nudges(config: ScenarioConfig) -> tuple[Shock | None, ...]:
     """The repeats each test runs: the world as it was, then three tiny changes to the output of
-    one or two of its sites."""
-    sites = [s for s in config.sites if s is not Site.MARKET] or [Site.MARKET]
+    one or two of its sites. Only sites where someone makes something count: a nudge anywhere else
+    would change nothing, and the repeats would agree without testing anything."""
+    busy = {pc.site for pc in config.professions.values() if pc.count and (pc.output or pc.recipes)}
+    sites = [s for s in config.sites if s in busy and s is not Site.MARKET] or [Site.MARKET]
     changes = (
         (sites[0], 0.999),
         (sites[1], 0.999) if len(sites) > 1 else (sites[0], 0.998),

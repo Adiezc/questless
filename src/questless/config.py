@@ -231,6 +231,7 @@ class LabelsConfig:
     watch: str = "Town Watch"  # who asks for supplies on the guards' behalf
     guards: str = "guards"  # "12 of 28 guards cannot get weapons"
     road: str = "the road"  # what a transport shock hits
+    hungry: str = "hungry"  # "40% of miners went hungry": what going without the staple is
 
 
 @dataclass(frozen=True)
@@ -411,10 +412,11 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         )
         if professions[Profession(name)].crafts_per_day and not recipes:
             raise ConfigError(f"{where}: crafts_per_day set but no recipes")
-    away = any(pc.site is not Site.MARKET for pc in professions.values())
+    away = any(pc.output and pc.site is not Site.MARKET for pc in professions.values())
     if away and not any(pc.role is Role.HAULER for pc in professions.values()):
         raise ConfigError(
-            'professions: someone works away from the market, so a profession needs role = "hauler"'
+            "professions: goods are gathered away from the market, so a profession needs "
+            'role = "hauler"'
         )
 
     t = data["traits"]
@@ -779,7 +781,7 @@ def _mobility(table: Any, professions: Mapping[Profession, ProfessionConfig]) ->
     producing = [str(p) for p, pc in professions.items() if pc.role is Role.WORKER]
     profs = table.get("professions", producing)
     known = {str(p) for p in professions}
-    if not isinstance(profs, list) or any(p not in known for p in profs):
+    if not isinstance(profs, list) or any(str(p) not in known for p in profs):
         raise ConfigError(f"mobility.professions: expected a list of {sorted(known)}")
     if set(profs) - set(producing):
         barred = sorted(known - set(producing))
