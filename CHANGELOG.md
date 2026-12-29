@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Two vision pages, with nothing in them built in the engine. `docs/WORLDS.md` covers worlds that
+  outlive their studio, what people could do and learn, and 28 new ideas.
+  `docs/LINKED_WORLDS.md` designs controlled trade and travel between separately owned worlds.
+  `experiments/linked_worlds.py` tries the trade rule on two unmodified worlds: over 5 seeds, a
+  lying partner got the 200 food set aside for it and no more, and both worlds conserved
+  everything and replayed alone. Honest shipments didn't reduce hunger.
 - Tested causes (`questless.attribution`, `Simulation.tested_causes()`, `questless run --causes`
   and a button in the dashboard). For every shock that had started by a quest's day, cited or
   not, the run is replayed without it to see whether anyone still posts a quest for the same good

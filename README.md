@@ -266,6 +266,7 @@ integration.
   volunteer computing on clean power, and a policy lab for real towns.
 
 Background reading: [blueprint](docs/BLUEPRINT.md) ·
+[bigger worlds](docs/WORLDS.md) · [linked worlds](docs/LINKED_WORLDS.md) ·
 [crypto and blockchain assessment](docs/BLOCKCHAIN.md) (why there are no tokens or NFTs) ·
 [privacy and identity](docs/PRIVACY_AND_IDENTITY.md) · [real-world skills](docs/SKILLS.md) ·
 [research evidence](docs/RESEARCH.md) (peer-reviewed findings behind the levers).
