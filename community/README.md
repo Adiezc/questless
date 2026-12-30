@@ -63,6 +63,9 @@ name = "Raiders"                                  # pieces only; a world already
 fits = "../../scenarios/baseline.toml"            # pieces only: a world to try it in
 ```
 
+A piece that gives a [storyteller](../docs/STORY_DESK.md) a new pressure needs a world with a
+`[story]` table: use `fits = "../../scenarios/storytellers_town.toml"`.
+
 Guides: [make your own world](../docs/MAKE_A_WORLD.md) ·
 [build a bank, a court or a university](../docs/INSTITUTIONS.md)
 
@@ -84,7 +87,8 @@ List it under `uses`. Paths start from your own file.
 
   Rename also lets one world have two credit unions.
 - **A piece can't change what your world already has**, such as a good or a bank of the same name,
-  and two pieces can't set the same value. Each piece can be used once. You get an error that names both files.
+  and two pieces can't set the same value. Using a piece twice is an
+  error unless you rename something in it. You get an error that names both files.
 
 ## Credit travels with the work
 

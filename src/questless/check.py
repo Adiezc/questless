@@ -18,7 +18,14 @@ import statistics as st
 from collections import Counter
 from pathlib import Path
 
-from questless.config import ConfigError, ScenarioConfig, load_scenario, merge_raw, parse_scenario
+from questless.config import (
+    ConfigError,
+    ScenarioConfig,
+    load_scenario,
+    merge_raw,
+    one_line,
+    parse_scenario,
+)
 from questless.config import read_toml as _read
 from questless.pieces import take_credit
 from questless.sim.world import World, build_world
@@ -55,7 +62,7 @@ class Report:
         ):
             if items:
                 lines += ["", f"{title}:", *(f"  - {item}" for item in items)]
-        return "\n".join(lines)
+        return "\n".join(one_line(line) for line in lines)
 
 
 def is_piece(path: str | Path) -> bool:
@@ -105,6 +112,7 @@ def check(path: str | Path, seeds: int = 5, days: int | None = None) -> Report:
     _prices(cfg, worlds, report)
     _unused(cfg, worlds, report)
     _shocks(cfg, length, report)
+    _pressures(cfg, host, report)
     _quests(cfg, worlds, report)
     _institutions(cfg, worlds, report)
     return report
@@ -175,6 +183,17 @@ def _shocks(cfg: ScenarioConfig, days: int, report: Report) -> None:
                 f"{s.name} starts on day {s.start}, but the run ends on day {days}, so it never "
                 "happens"
             )
+
+
+def _pressures(cfg: ScenarioConfig, host: ScenarioConfig | None, report: Report) -> None:
+    """The check has no storyteller, so it must not vouch for what only one can start."""
+    if cfg.story is None:
+        return
+    known = host.story.pressures if host is not None and host.story is not None else {}
+    names = [p.name for key, p in cfg.story.pressures.items() if key not in known]
+    if names:
+        line = f"not tried, because only a storyteller starts them: {', '.join(names)}"
+        (report.facts if host is None else report.look).append(line)
 
 
 def _quests(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:

@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import re
 import tomllib
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -421,9 +422,6 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
 
     sc = data["scenario"]
     _keys(sc, "scenario", required={"name", "seed", "days"}, optional={"description", "guilds"})
-
-    if not str(sc["name"]).isprintable():
-        raise ConfigError(f"scenario.name: expected one line of text, got {sc['name']!r}")
 
     goods = {}
     for name in _declared(data["goods"], "goods", GOODS):
@@ -895,6 +893,14 @@ def _labels(table: Any) -> LabelsConfig:
     return LabelsConfig(**table)
 
 
+def one_line(text: str) -> str:
+    """``text`` without line breaks, control characters and the marks that reverse the writing
+    direction, so it can't pass itself off as other output. Every script and emoji is kept."""
+    hidden = {"Cc", "Zl", "Zp"}
+    reversing = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+    return "".join(c for c in text if unicodedata.category(c) not in hidden and c not in reversing)
+
+
 def _credits(entries: Any) -> tuple[Credit, ...]:
     if not isinstance(entries, list | tuple):
         raise ConfigError("credits: expected a list")
@@ -902,8 +908,7 @@ def _credits(entries: Any) -> tuple[Credit, ...]:
     for entry in entries:
         _keys(entry, "credit", required={"name", "by", "licence"}, optional={"url"})
         for key, value in entry.items():
-            # One line each, so a credit can't pass itself off as several.
-            if not isinstance(value, str) or not value.strip() or not value.isprintable():
+            if not isinstance(value, str) or not value.strip() or one_line(value) != value:
                 raise ConfigError(f"credit.{key}: expected one line of text, got {value!r}")
         if not entry.get("url", "https://").startswith("https://"):
             raise ConfigError(f"credit.url: must start with https://, got {entry['url']!r}")

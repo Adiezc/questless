@@ -72,6 +72,16 @@ def test_pieces_add_to_the_shocks_a_world_has_or_sets(make):
     assert [s.name for s in cfg.shocks] == ["Own", "Flood"]
 
 
+def test_only_shocks_that_will_really_be_there_count_as_repeats(make):
+    make("flood", SHOCK.format("Flood", "mine"))
+    make.world('["flood.toml"]').rename(make("first", ""))
+    own = '[scenario]\nextends = "first.toml"\nuses = ["flood.toml"]\n'
+    cfg = load_scenario(make("second", own + SHOCK.format("Own", "farms")))
+    assert [s.name for s in cfg.shocks] == ["Own", "Flood"]
+    with pytest.raises(ConfigError, match="use each piece once"):
+        load_scenario(make.world('["flood.toml"]', SHOCK.format("Flood", "mine")))
+
+
 def test_the_world_has_the_last_word(make):
     make("bank", BANK.format("bank"))
     cfg = load_scenario(make.world('["bank.toml"]', "[institutions.bank]\ntreasury = 555\n"))
@@ -213,6 +223,24 @@ def test_check_notices_a_crisis_that_starts_after_the_run_ends(make):
     fits = CREDIT.format("Flood") + f'fits = "{(SCENARIOS / "baseline.toml").as_posix()}"\n'
     report = check(make("flood", fits + SHOCK.format("Flood", "mine")), seeds=1, days=4)
     assert "Flood starts on day 5, but the run ends on day 4, so it never happens" in report.look
+
+
+def test_check_does_not_vouch_for_a_pressure_nobody_started(make):
+    host = (SCENARIOS / "storytellers_town.toml").as_posix()
+    fog = 'name = "Fog"\neffect = "transport_capacity"\nfactor = 0.5\ndays = [2, 9]\n'
+    text = CREDIT.format("Fog") + f'fits = "{host}"\n[story.pressures.fog]\n{fog}'
+    report = check(make("fog", text), seeds=1, days=3)
+    assert "not tried, because only a storyteller starts them: Fog" in report.look
+
+
+def test_names_in_any_script_load_but_cannot_fake_lines(make):
+    name = "冬の\u3000町 👩\u200d🌾"
+    credit = f'[credit]\nby = "{name}"\nlicence = "MIT"\n'
+    path = make.world("[]", credit)
+    path.write_text(path.read_text("utf-8").replace('"Mine"', f'"{name}"'), encoding="utf-8")
+    assert load_scenario(path).credits[0].by == load_scenario(path).name == name
+    path.write_text(path.read_text("utf-8").replace(credit, "").replace(name, "a\\n::error::b"))
+    assert "\n::error::" not in check(path, seeds=1, days=2).render()
 
 
 def test_check_refuses_a_piece_that_adds_nothing(make, capsys):

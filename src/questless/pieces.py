@@ -90,7 +90,9 @@ def add_pieces(
             set_by[key] = path
         brought = {k: v for k, v in piece.items() if isinstance(v, list)}
         for table, entries in brought.items():
-            here = [*_list(out, table, where), *added.get(table, [])]
+            # The file's own list replaces its parent's, so only one of them will be there.
+            there = own if table in own else out
+            here = [*_list(there, table, where), *added.get(table, [])]
             for entry in entries:
                 if entry in here:
                     label = entry.get("name", table) if isinstance(entry, Mapping) else table
