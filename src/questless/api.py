@@ -109,6 +109,7 @@ class Simulation:
                 "site": str(s.site) if s.site else None,
                 "started": s.start,
                 "ended": s.end if s.end <= self.day else None,
+                **({"good": str(s.good)} if s.good else {}),
             }
             for s in self.world.modifiers.shocks
             if s.start <= self.day
@@ -208,7 +209,13 @@ class Simulation:
         return self.act("abandon", contract_id=contract_id)
 
     def shock(
-        self, effect: str, factor: float, duration: int, name: str, site: str | None = None
+        self,
+        effect: str,
+        factor: float,
+        duration: int,
+        name: str,
+        site: str | None = None,
+        good: str | None = None,
     ) -> str:
         return self.act(
             "shock",
@@ -217,6 +224,7 @@ class Simulation:
             duration=duration,
             name=name,
             site=site,
+            **({"good": good} if good is not None else {}),
         )
 
     def found(self, institution_id: str, charter: dict[str, Any]) -> str:
@@ -303,6 +311,7 @@ class Simulation:
                     "name": p.name,
                     "days": list(p.days),
                     "points_a_day": desk.cost(self.world, p, 1),
+                    "most_points": desk.cost(self.world, p, p.days[1]),
                 }
                 for pid, p in rules.pressures.items()
             },

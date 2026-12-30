@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from questless.sim.world import World
 
 # The middle step that best explains the shortage, in order of preference.
-MIDDLE = ("production_drop", "transport_backlog", "price_spike", "unfilled_demand")
+MIDDLE = ("production_drop", "transport_backlog", "demand_rise", "price_spike", "unfilled_demand")
 
 
 def summarise(world: World, contract: Contract) -> str:
@@ -31,7 +31,8 @@ def summarise(world: World, contract: Contract) -> str:
     root = next((e for e in chain if e.kind in ("shock", "pressure")), None)
     if root is not None:
         name = root.metric.removesuffix("_factor").replace("_", " ")
-        parts.append(f"{name.capitalize()} struck on day {root.tick}.")
+        verb = "spread" if root.is_hoarding else "struck"
+        parts.append(f"{name.capitalize()} {verb} on day {root.tick}.")
     middles = [e for kind in MIDDLE for e in chain if e.kind == kind]
     middle = next(
         (e for e in middles if e.subject.partition(":")[2] == str(contract.good)),
@@ -59,6 +60,8 @@ def _middle(e: Evidence) -> str:
         )
     if e.kind == "transport_backlog":
         return f"{_num(e.value)} {good} sat waiting at the sites."
+    if e.kind == "demand_rise":
+        return f"Buyers asked for {_num(e.value)} {good} a day, up from {_num(e.baseline or 0)}."
     if e.kind == "price_spike":
         return f"The {good} price rose to {_num(e.value)} from {_num(e.baseline or 0)}."
     return f"{_num(e.value)} {good} went unsold to buyers who could pay."

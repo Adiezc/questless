@@ -63,7 +63,7 @@ day 0, so give a surprise crisis a neutral credit name.
 | `accept`, `deliver`, `abandon` | `contract_id` | The job's id |
 | `buy`, `sell` | `good`, `qty` | How many changed hands, which can be fewer than you asked |
 | `caravan` | `good`, `qty` | The day it arrives |
-| `shock` | `effect`, `factor`, `duration`, `name`, and `site` for `site_output`. `factor` is from 0 to 1,000,000 | Its name |
+| `shock` | `effect`, `factor`, `duration`, `name`, `site` for `site_output`, and `good` for `hoarding`. `factor` is from 0 to 1,000,000, or above 1 and at most 10 for `hoarding` | Its name |
 | `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused |
 | `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
 | `support` | `institution_id`, `coin` | Its id |
@@ -124,11 +124,13 @@ and ask for what came after it:
 | `day.ended` | none | `prices`, `hungry` (how many people go without) |
 | `contract.posted`, `contract.accepted`, `contract.abandoned`, `contract.expired`, `contract.withdrawn` | the job | `kind`, `good`, `qty`, `reward`, `deadline` |
 | `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job |
-| `shock.started`, `shock.ended` | the place, or none for the roads | `name`, `effect`, `factor` |
+| `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
 | `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling`, `failed` and others |
+
+When people are `hoarding`, the shock's `data` also has a `good`.
 
 In Python, `Simulation.events()` gives the same list without a server.
 

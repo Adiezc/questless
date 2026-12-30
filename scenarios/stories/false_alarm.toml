@@ -1,0 +1,9 @@
+# A story for scenarios/storytellers_station.toml. There is no leak.
+# SPDX-License-Identifier: MIT
+name = "False Alarm"
+
+[[press]]
+day = 20
+pressure = "leak_rumour"
+days = 20
+why = "One faulty gauge, and a corridor full of people who saw it."

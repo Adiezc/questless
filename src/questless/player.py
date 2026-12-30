@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from questless import story
 from questless.charter import parse_charter
-from questless.config import ConfigError, ShockEffect, _name
+from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
 from questless.sim import appeals, institutions
@@ -173,7 +173,13 @@ def abandon(world: World, contract_id: str) -> str:
 
 
 def shock(
-    world: World, effect: str, factor: float, duration: int, name: str, site: str | None = None
+    world: World,
+    effect: str,
+    factor: float,
+    duration: int,
+    name: str,
+    site: str | None = None,
+    good: str | None = None,
 ) -> str:
     """Introduce an economic shock starting today. Not in a world with a story desk: there, every
     pressure from outside comes out of the published budget (``press``)."""
@@ -199,7 +205,14 @@ def shock(
         raise ActionError(f"factor must be at most {MAX_FACTOR:,}")
     if factor < 0:
         raise ActionError("factor must be >= 0")
-    world.modifiers.add(Shock(name, eff, world.tick, world.tick + duration, factor, where, "user"))
+    start = world.tick
+    try:
+        asset = None if good is None else _good(world, good)
+        new = Shock(name, eff, start, start + duration, factor, where, "user", asset)
+        _check_hoarding(new, "shock", world.config.professions, world.config.needs)
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from None
+    world.modifiers.add(new)
     return name
 
 

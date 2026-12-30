@@ -49,7 +49,20 @@ class MarketReport:
 
 def stock_target(world: World, npc: NPC, good: Asset) -> int:
     """How many units of ``good`` this NPC wants on hand: food and inputs for ``stock_days``,
-    plus one spare of its equipment."""
+    plus one spare of its equipment. More while word of a shortage has people hoarding it."""
+    target = usual_target(world, npc, good)
+    if target and world.modifiers.shocks:
+        target = hoarded(target, world.modifiers.hoarding(good, world.tick))
+    return target
+
+
+def hoarded(target: int, factor: float) -> int:
+    """Rounded down, so nobody hoards more than ``factor`` says (1e-9 absorbs float error)."""
+    return int(target * factor + 1e-9)
+
+
+def usual_target(world: World, npc: NPC, good: Asset) -> int:
+    """``stock_target`` when nobody is hoarding."""
     pc = world.config.professions[npc.profession]
     days = npc.traits.stock_days
     target = 0

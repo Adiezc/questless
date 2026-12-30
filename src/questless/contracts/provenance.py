@@ -35,7 +35,8 @@ class Evidence:
     # kind: "shock" | "pressure" (a shock a storyteller started)
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
-    #       | "price_spike" | "unfilled_demand" | "need_persisted" | "guild_emergency"
+    #       | "price_spike" | "demand_rise" | "unfilled_demand" | "need_persisted"
+    #       | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
     #       | "insolvent" | "institution_failed" | "appeal" (institutions)
     #       | "town_emergency" | "transport_backlog" | "partial_funding" | "funding_decision"
@@ -49,10 +50,16 @@ class Evidence:
     measure: Measure | None = None  # how to recompute ``value``
     baseline_measure: Measure | None = None  # how to recompute ``baseline``
 
+    @property
+    def is_hoarding(self) -> bool:
+        """Whether this is a shock that made people hoard a good, not one at a place or a road."""
+        return self.kind in ("shock", "pressure") and self.subject.startswith("market:")
+
     def render(self, names: dict[str, str] | None = None) -> str:
         """One sentence. ``names`` maps subjects to what this world calls them
         (``world.display_names()``)."""
-        text = TEMPLATES.get(self.kind, "{subject} {metric} = {value}")
+        kind = f"{self.kind}:hoarding" if self.is_hoarding else self.kind
+        text = TEMPLATES.get(kind, "{subject} {metric} = {value}")
         if self.threshold == 1:
             text = text.replace("{threshold} days", "{threshold} day")
         return f"Day {self.tick}: " + text.format(
@@ -86,6 +93,11 @@ class Provenance:
 TEMPLATES = {
     "shock": "{subject}: {metric} set to {value} by an external shock.",
     "pressure": "{subject}: {metric} set to {value} by the storyteller.",
+    "shock:hoarding": "{subject}: people wanted {value} times their usual stock ({metric}).",
+    "pressure:hoarding": (
+        "{subject}: people wanted {value} times their usual stock ({metric}, spread by the "
+        "storyteller)."
+    ),
     "production_drop": "{subject} output fell to {value}/day (normal {baseline}/day).",
     "shock_aftermath": (
         "{subject} has not recovered: at best {value}/day since the shock ended "
@@ -97,6 +109,7 @@ TEMPLATES = {
     "input_shortage": "{pct} of {subject} sat idle for lack of inputs (normally {base_pct}).",
     "hunger": "{pct} of {subject} went {hungry} (normally {base_pct}).",
     "price_spike": "{subject} price rose to {value} (was {baseline}).",
+    "demand_rise": "{subject}: buyers asked for {value}/day (normal {baseline}/day).",
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
@@ -128,6 +141,11 @@ def _produced(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(s.produced.get(Asset(good), 0) for s in _window(world, tick, days)), 2)
 
 
+def _demand(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that buyers asked for and could pay for."""
+    return round(fmean(s.market[Asset(good)].demand for s in _window(world, tick, days)), 2)
+
+
 def _share(world: World, tick: int, profession: str, what: str, days: int) -> float:
     values = []
     for s in _window(world, tick, days):
@@ -147,6 +165,7 @@ METRICS: dict[str, Callable[..., float]] = {
     "unfilled": lambda w, t, good: w.stats[t].market[Asset(good)].unfilled,
     "price": lambda w, t, good: round(w.stats[t].prices[Asset(good)], 2),
     "produced": _produced,
+    "demand": _demand,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0
