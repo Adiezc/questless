@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
+  stories, ranked by the days people spent waiting for help and told from the quests' own records.
+  Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
 - The story desk, first version (W17 in [docs/WORLDS.md](docs/WORLDS.md)). A `[story]` table gives a
   world a published budget and a list of pressures, such as a hard winter. A storyteller starts
   them with the `press` action, or with a plan file (`questless run --story`), and gives a reason.

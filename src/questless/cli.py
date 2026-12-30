@@ -4,6 +4,7 @@
 
 questless run scenarios/iron_shortage.toml            # contracts and why they exist
 questless run scenarios/drought.toml --days 60 --json
+questless run scenarios/drought.toml --tales          # its most dramatic true stories
 questless run scenarios/drought.toml --causes         # and which shocks each one needed
 questless run scenarios/storytellers_town.toml --story scenarios/stories/first_frost.toml
 questless run scenarios/baseline.toml --save saves/base.json
@@ -70,6 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--story",
         metavar="TOML",
         help="play a storyteller's plan of pressures on the world (docs/STORY_DESK.md)",
+    )
+    run.add_argument(
+        "--tales",
+        action="store_true",
+        help="tell the run's ten most dramatic true stories instead of listing every quest",
     )
     run.add_argument("--brief", action="store_true", help="omit provenance chains")
     run.add_argument(
@@ -318,11 +324,10 @@ def _run(args: argparse.Namespace) -> int:
     if args.save:
         sim.save(args.save)
     if args.json:
-        print(
-            json.dumps(
-                _as_json(sim, elapsed, causes=args.causes, plan=plan, unreached=unreached), indent=2
-            )
+        data = _as_json(
+            sim, elapsed, causes=args.causes, plan=plan, unreached=unreached, tales=args.tales
         )
+        print(json.dumps(data, indent=2))
         return 0
 
     cfg = sim.config
@@ -335,6 +340,8 @@ def _run(args: argparse.Namespace) -> int:
         print(f"  not reached: {p.pressure} on day {p.day}")
     for shock in sim.world.modifiers.shocks:
         print(f"  shock: {shock.name}, day {shock.start}-{shock.end - 1}, x{shock.factor}")
+    if args.tales:
+        return _print_tales(sim)
     contracts = sim.contracts()
     print(f"\n{len(contracts)} contracts\n")
     for c in contracts:
@@ -369,6 +376,22 @@ def _run(args: argparse.Namespace) -> int:
     print("state hash:", summary["state_hash"][:16])
     if args.save:
         print("saved:", args.save)
+    return 0
+
+
+def _print_tales(sim: Simulation) -> int:
+    told = sim.tales()
+    if not told:
+        print("\nNo tales: nobody needed help.")
+    for i, t in enumerate(told, 1):
+        good = t.good.replace("_", " ")
+        until = f"to {t.last_day}" if t.last_day is not None else "and still going"
+        print(f"\n{i}. The {good} shortage, day {t.first_day} {until}")
+        print(f"   {t.drama} days spent waiting for help, by {len(t.people)} people")
+        for line in t.lines:
+            print(f"   · {line}")
+        shown = ", ".join(t.quests[:5]) + (" ..." if len(t.quests) > 5 else "")
+        print(f"   quests: {shown}")
     return 0
 
 
@@ -431,6 +454,7 @@ def _as_json(
     causes: bool = False,
     plan: StoryPlan | None = None,
     unreached: Sequence[PlannedPress] = (),
+    tales: bool = False,
 ) -> dict:
     return {
         "scenario": sim.config.name,
@@ -463,6 +487,7 @@ def _as_json(
             if plan is not None
             else {}
         ),
+        **({"tales": [dataclasses.asdict(t) for t in sim.tales()]} if tales else {}),
         "contracts": [
             {
                 "id": c.id,
