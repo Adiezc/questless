@@ -31,7 +31,11 @@ ends. The engine never imports the UI.
                   │ attribution.py  which shocks a quest needed, by replay    │
                   │ metrics.py      time series for UIs and experiments       │
                   │ api.py          Simulation facade (the public API)        │
-                  │ cli.py          questless run | replay | demo             │
+                  │ events.py       what happened, as a numbered list         │
+                  │ server.py       the world over HTTP (questless serve)     │
+                  │ starter/        what `questless new` copies               │
+                  │ bundled.py      finds the built-in worlds and dashboard   │
+                  │ cli.py          questless new | serve | run | replay ...  │
                   └──────────────▲─────────────────────────────▲──────────────┘
                                  │                             │
                 app/ (Streamlit + Plotly, "demo" extra)   experiments/ (matplotlib, "experiments" extra)
@@ -88,5 +92,8 @@ log. Replay re-applies the log at the same ticks, which is what makes save files
 - **New contract kind:** add a candidate source in `engine._candidates`, a funding rule in
   `_choose_funder`, delivery semantics in `fulfil`, and evidence. The board invariants apply
   unchanged.
-- **HTTP API:** wrap `questless.api.Simulation`. Every method already takes and returns plain
-  data or dataclasses.
+- **HTTP API:** `server.py` wraps `questless.api.Simulation` ([GAME_API.md](GAME_API.md)). A new
+  player action in `player.ACTIONS` is available over HTTP without further work. The simulation
+  never imports the server.
+- **New event:** add it in `events.py`, which reads the world after each day and action and never
+  changes it. List it in GAME_API.md; its test compares the two.

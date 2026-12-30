@@ -1,0 +1,26 @@
+# What goes wrong, and when. Quests come from these: nothing here says "post a quest", the
+# shortages do. Players are told about a trouble only once it starts.
+#   effect    "site_output" (needs a site) or "transport_capacity"
+#   factor    0.2 leaves a fifth of normal; above 1 is good news
+[[shocks]]
+name = "Mine collapse"
+effect = "site_output"
+site = "mine"
+start = 4                         # after a few normal days, so quests can say what changed
+duration = 20
+factor = 0.2
+
+[[shocks]]
+name = "Drought"
+effect = "site_output"
+site = "farms"
+start = 28
+duration = 18
+factor = 0.4
+
+[[shocks]]
+name = "Bandits on the road"
+effect = "transport_capacity"
+start = 50
+duration = 10
+factor = 0.3

@@ -45,8 +45,23 @@ experiments = [
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [build-system]
-requires = ["uv_build>=0.8,<0.14"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+# The scenarios and the dashboard live outside src/, so copy them into the wheel: an installed
+# Questless can then run every built-in world without a source checkout. questless/bundled.py
+# finds them in either place.
+[tool.hatch.build.targets.wheel]
+packages = ["src/questless"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"scenarios" = "questless/_bundled/scenarios"
+"community" = "questless/_bundled/community"  # beside scenarios/, which its files point to
+"app" = "questless/_bundled/app"
+".streamlit" = "questless/_bundled/.streamlit"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/scenarios", "/community", "/app", "/.streamlit", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
