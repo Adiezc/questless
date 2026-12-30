@@ -31,10 +31,10 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from questless.charter import FOUNDER_GETS, SAVERS, Charter
+from questless.charter import FOUNDER_GETS, SAVERS, Charter, Loans
 from questless.contracts.provenance import Evidence, measure
 from questless.sim.alloc import allocate, split
-from questless.sim.entities import TOWN, institution_account
+from questless.sim.entities import NPC, TOWN, institution_account
 from questless.sim.guilds import loan_target, working_capital
 from questless.sim.ledger import Asset
 from questless.sim.mobility import realised_income
@@ -100,6 +100,23 @@ class Rescue:
 
 
 @dataclass(frozen=True)
+class Decision:
+    """What a player holding a post chose (``questless.sim.posts``)."""
+
+    choice: str
+    pay_now: int = 0  # rulings only
+    days: int = 0  # rulings only: to pay the rest
+
+
+@dataclass
+class Desk:
+    """A player's seat. Its decisions last one day."""
+
+    holder: str  # ledger account
+    decisions: dict[str, Decision] = field(default_factory=dict)  # by question id
+
+
+@dataclass(frozen=True)
 class Event:
     """Something worth telling. The sentence is rendered from ``facts``, never stored."""
 
@@ -128,6 +145,14 @@ EVENTS = {
         "{name} ruled that {borrower}, who owed {lender} {owed} coin and held {held}, "
         "must pay {paid} now; {left} was left to pay from earnings."
     ),
+    "ruling_by": (
+        "{judge}, judging at {name}, ruled that {borrower}, who owed {lender} {owed} coin and held "
+        "{held}, must pay {paid} now; {left} was left to pay within {days} days."
+    ),
+    "post_taken": "{holder} took a seat as {title} at {name}.",
+    "post_left": "{holder} gave up the seat as {title} at {name}.",
+    "loan_refused": "{holder} refused {borrower} a loan of {coin} coin at {name}.",
+    "turned_away": "{holder} turned {student} away from {name}.",
     "written_off": "{name} gave up on {coin} coin owed by {borrower}.",
     "graduated": "{student} finished a course at {name}: skill {before} to {after}.",
     "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
@@ -184,6 +209,9 @@ class Institution:
     rescues: list[Rescue] = field(default_factory=list)  # oldest first
     careful: bool = False  # it asked for help, so no new loans until its books are sound
     appeals: int = 0  # posted so far; numbers their ids
+    desk: Desk | None = None  # a player holds one of its seats
+    player_days: int = 0  # days a player has worked here
+    player_pay: int = 0
     why: tuple[Evidence, ...] = ()  # why it failed
     today: Counter[str] = field(default_factory=Counter)
 
@@ -311,7 +339,7 @@ def wind_up(world: World, inst: Institution, kind: str) -> None:
         facts["founder"] = inst.founder
     inst.standing = Standing.WINDING_UP
     inst.claims = {who: owed[who] for who in inst.charter.if_it_fails.pay_first if owed[who]}
-    inst.savings, inst.students, inst.staff = {}, {}, []
+    inst.savings, inst.students, inst.staff, inst.desk = {}, {}, [], None
     inst.working = 0
     tell(world, inst, kind, **facts)
     _pay_claims(world, inst)
@@ -376,6 +404,44 @@ def withdraw(world: World) -> Counter[str]:
     return got
 
 
+def coin_of(world: World, npc_id: str) -> int:
+    return world.ledger.balance(npc_id, Asset.COIN)
+
+
+def recent_income(world: World, npc: NPC) -> float:
+    return max(realised_income(world, npc, INCOME_WINDOW), 0.0)
+
+
+def debtors(world: World) -> set[str]:
+    return {loan.borrower for i in world.institutions.values() for loan in i.loans.values()}
+
+
+def short_of(world: World, npc_id: str) -> int:
+    """Coin ``npc_id`` would need to borrow to afford to work today; 0 if none."""
+    if not working_capital(world, npc_id, 0):
+        return 0
+    return max(loan_target(world, npc_id) - coin_of(world, npc_id), 0)
+
+
+def may_lend(world: World, inst: Institution) -> bool:
+    return bool(inst.working and trusted(world, inst) and not inst.careful)
+
+
+def can_lend(world: World, inst: Institution, terms: Loans, npc_id: str, coin: int) -> bool:
+    """Whether the charter lets it make this loan, and it has the cash."""
+    if coin > terms.limit or npc_id in inst.refused_credit:
+        return False
+    keep = terms.keep_share
+    if inst.rescues:  # careful with savings until its rescuers are paid
+        keep = max(keep, world.config.law.rescued_keep)
+    kept = math.ceil(keep * sum(inst.savings.values())) + inst.untaught
+    return cash(world, inst) - kept >= coin
+
+
+def _decision(inst: Institution, question: str) -> Decision | None:
+    return inst.desk.decisions.get(question) if inst.desk else None
+
+
 def lend(world: World) -> Counter[str]:
     """Lend to anyone who can't afford to work (the guilds' test, ``working_capital``), from the
     cheapest lender that will. Returns coin received per NPC."""
@@ -383,29 +449,28 @@ def lend(world: World) -> Counter[str]:
     lenders = [
         (loans.fee, inst.id, inst, loans)
         for inst in _open(world)
-        if (loans := inst.charter.loans)
-        and inst.working
-        and trusted(world, inst)
-        and not inst.careful
+        if (loans := inst.charter.loans) and may_lend(world, inst)
     ]
     if not lenders:
         return got
     lenders.sort(key=lambda entry: entry[:2])
-    in_debt = {loan.borrower for i in world.institutions.values() for loan in i.loans.values()}
+    in_debt = debtors(world)
     for npc in world.npcs_in_order():
-        if npc.id in in_debt or not working_capital(world, npc.id, 0):
-            continue
-        short = loan_target(world, npc.id) - world.ledger.balance(npc.id, Asset.COIN)
-        if short <= 0:
+        if npc.id in in_debt or not (short := short_of(world, npc.id)):
             continue
         for _, _, inst, terms in lenders:
-            if short > terms.limit or npc.id in inst.refused_credit:
+            if not can_lend(world, inst, terms, npc.id, short):
                 continue
-            keep = terms.keep_share
-            if inst.rescues:  # careful with savings until its rescuers are paid
-                keep = max(keep, world.config.law.rescued_keep)
-            kept = math.ceil(keep * sum(inst.savings.values())) + inst.untaught
-            if cash(world, inst) - kept < short:
+            decision = _decision(inst, f"loan:{npc.id}")
+            if inst.desk and decision and decision.choice == "refuse":
+                tell(
+                    world,
+                    inst,
+                    "loan_refused",
+                    holder=inst.desk.holder,
+                    borrower=npc.id,
+                    coin=short,
+                )
                 continue
             pay(world, inst.account, npc.id, short, "loan")
             inst.lent += 1
@@ -455,6 +520,8 @@ def evening(
             _pay_claims(world, inst)
         reports[inst.id] = _report(world, inst)
         inst.today.clear()
+        if inst.desk:
+            inst.desk.decisions.clear()
     return reports
 
 
@@ -560,13 +627,21 @@ def _pay_staff(world: World, inst: Institution) -> None:
     _appoint(world, inst)
     wage = inst.charter.staff.wage
     inst.working = 0
-    for npc_id in inst.staff:
+    # A player who decided something today takes the last seat's wage. Otherwise the deputy does.
+    desk = inst.desk if inst.desk and inst.desk.decisions else None
+    for seat, npc_id in enumerate(inst.staff, start=1):
+        player = desk if seat == len(inst.staff) else None
         if min(cash(world, inst) - inst.untaught, own_money(world, inst)) >= wage:
-            pay(world, inst.account, npc_id, wage, "institution wage")
+            pay(world, inst.account, player.holder if player else npc_id, wage, "institution wage")
+            if player:
+                inst.player_days += 1
+                inst.player_pay += wage
             inst.today["wages_paid"] += wage
             inst.working += 1
         else:
             inst.today["wages_unpaid"] += wage
+            if player:  # unpaid staff don't work
+                player.decisions.clear()
 
 
 def _file_cases(world: World) -> None:
@@ -587,33 +662,46 @@ def _file_cases(world: World) -> None:
                 waiting[court_id] += 1
 
 
-def _hear(world: World, court: Institution) -> None:
-    """Rule on the oldest cases. The ruling uses only what the ledger shows: the debt, and what
-    the borrower holds. Coin above ``protects`` pays the debt, then the court's costs; any debt
-    left is paid from earnings until ``order_days`` are up, and then forgiven."""
-    terms = court.charter.hearings
-    if terms is None:
-        return
-    docket = [
+def docket(world: World, court: Institution) -> list[tuple[int, str, Institution, Loan]]:
+    """Cases waiting at ``court``, oldest first."""
+    cases = [
         (loan.due, loan.id, lender, loan)
         for lender in _lenders(world)
         for loan in lender.loans.values()
         if loan.court == court.id and loan.status is LoanStatus.IN_COURT
     ]
-    docket.sort(key=lambda case: case[:2])
-    for _, _, lender, loan in docket[: terms.per_day * court.working]:
+    return sorted(cases, key=lambda case: case[:2])
+
+
+def _hear(world: World, court: Institution) -> None:
+    """Rule on the oldest cases, after any a player holding the post has decided. The usual ruling
+    uses only what the ledger shows: the debt, and what the borrower holds. Coin above
+    ``protects`` pays the debt, then the court's costs; any debt left is paid from earnings until
+    ``order_days`` are up, and then forgiven. A player may order less now, and set an earlier last
+    day."""
+    terms = court.charter.hearings
+    if terms is None:
+        return
+    cases = docket(world, court)
+    cases.sort(key=lambda case: _decision(court, f"case:{case[1]}") is None)
+    for _, _, lender, loan in cases[: terms.per_day * court.working]:
+        decision = _decision(court, f"case:{loan.id}")
         owed = loan.owed
         held = world.ledger.balance(loan.borrower, Asset.COIN)
-        paid = _repay(world, lender, loan, max(held - terms.protects, 0))
+        most = max(held - terms.protects, 0)
+        paid = _repay(world, lender, loan, min(most, decision.pay_now) if decision else most)
         costs = min(terms.fee, max(held - paid - terms.protects, 0))
         pay(world, loan.borrower, court.account, costs, "court costs")
         court.today["income"] += costs
         loan.status, loan.court = LoanStatus.ORDERED, None
-        loan.due = world.tick + terms.order_days
+        days = decision.days if decision else terms.order_days
+        loan.due = world.tick + days
+        by = {"judge": court.desk.holder, "days": days} if court.desk and decision else {}
         tell(
             world,
             court,
-            "ruling",
+            "ruling_by" if by else "ruling",
+            **by,
             borrower=loan.borrower,
             lender=lender.account,
             owed=owed,
@@ -645,12 +733,30 @@ def _enrol(world: World, inst: Institution) -> None:
     """Offer free places to whoever gains most. People pay only if the course should earn back
     its tuition and the lost working time within ``payback_days``, judged on what they really
     earned lately, and only if they can still live afterwards."""
-    terms, law = inst.charter.courses, world.config.law
+    terms = inst.charter.courses
     if terms is None or not trusted(world, inst):
         return
     free = terms.places * inst.working - len(inst.students)
     if free <= 0:
         return
+    wanting = applicants(world, inst)
+    if inst.desk:
+        chosen = {n: d.choice for _, n in wanting if (d := _decision(inst, f"place:{n}"))}
+        for n in (n for _, n in wanting if chosen.get(n) == "turn_away"):
+            tell(world, inst, "turned_away", holder=inst.desk.holder, student=n)
+        wanting = [a for a in wanting if chosen.get(a[1]) != "turn_away"]
+        wanting.sort(key=lambda a: a[1] not in chosen)  # admitted first, the rest as they were
+    for _, npc_id in wanting[:free]:
+        pay(world, npc_id, inst.account, terms.tuition, "tuition")
+        inst.students[npc_id] = Student(terms.tuition, terms.days, terms.days)
+
+
+def applicants(world: World, inst: Institution) -> list[tuple[float, str]]:
+    """Everyone who would pay for a place now, with the coin they'd expect to be better off by,
+    most first."""
+    terms, law = inst.charter.courses, world.config.law
+    if terms is None or not trusted(world, inst):
+        return []
     studying = {n for i in world.institutions.values() for n in i.students}
     offers = []
     for npc in world.npcs_in_order():
@@ -660,14 +766,12 @@ def _enrol(world: World, inst: Institution) -> None:
             continue
         if world.ledger.balance(npc.id, Asset.COIN) < terms.tuition + law.withdraw_below:
             continue
-        income = max(realised_income(world, npc, INCOME_WINDOW), 0.0)
+        income = recent_income(world, npc)
         cost = terms.tuition + income * terms.study_share * terms.days
         worth = income * gain / npc.traits.skill * law.payback_days - cost
         if worth > 0:
             offers.append((-round(worth, 6), npc.id))
-    for _, npc_id in sorted(offers)[:free]:
-        pay(world, npc_id, inst.account, terms.tuition, "tuition")
-        inst.students[npc_id] = Student(terms.tuition, terms.days, terms.days)
+    return [(-worth, npc_id) for worth, npc_id in sorted(offers)]
 
 
 def _save(world: World) -> None:
@@ -819,12 +923,20 @@ def state(world: World) -> dict[str, Any]:
                 i.claims,
                 [i.repaid, i.trouble_days, i.distrusted, i.careful, i.lent, i.lost, i.fee_carry],
                 [[r.giver, r.given, r.principal, r.bonus, r.ready] for r in i.rescues],
+                # Only once a player has worked here, so other worlds keep their hashes.
+                *([_post_state(i)] if i.desk or i.player_days else []),
             ]
             for i in world.institutions.values()
         },
         "events": [[e.tick, e.institution, e.kind, e.facts] for e in world.institution_events],
         "skill": {n.id: n.traits.skill for n in world.npcs_in_order()},
     }
+
+
+def _post_state(inst: Institution) -> list[Any]:
+    desk = inst.desk
+    made = {q: [d.choice, d.pay_now, d.days] for q, d in desk.decisions.items()} if desk else {}
+    return [desk.holder if desk else None, made, inst.player_days, inst.player_pay]
 
 
 # --- internals -----------------------------------------------------------------------------------

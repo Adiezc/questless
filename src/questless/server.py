@@ -122,6 +122,29 @@ class Game:
                 "caravan_days": cfg.contracts.caravan_days,
             }
 
+    def appeals(self) -> list[dict[str, Any]]:
+        with self.lock:
+            sim = self.sim
+            return [
+                {
+                    "id": a.id,
+                    "institution": a.institution,
+                    "posted": a.posted,
+                    "asked": a.asked,
+                    "left": a.left,
+                    "given": a.given,
+                    "expected_failure": a.expected_failure,
+                    "status": str(a.status),
+                    "closed": a.closed,
+                    "why": sim.explain_appeal(a.id),
+                }
+                for a in sim.appeals()
+            ]
+
+    def agenda(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return self.sim.agenda()
+
     def player(self) -> dict[str, Any]:
         with self.lock:
             return {**self.sim.player(), "started_with": self.sim.config.player_wallet}
@@ -337,6 +360,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"people": game.people()})
             case ["people", npc_id]:
                 self._json(game.person(npc_id))
+            case ["appeals"]:
+                self._json({"appeals": game.appeals()})
+            case ["agenda"]:
+                self._json({"agenda": game.agenda()})
             case ["story"]:
                 self._json({"story": game.story()})
             case ["quote"]:

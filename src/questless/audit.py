@@ -33,6 +33,7 @@ from questless.contracts.model import Contract, ContractKind
 from questless.contracts.provenance import Evidence, verify
 from questless.persistence import replay
 from questless.player import ActionError, apply_action
+from questless.sim import institutions
 from questless.sim.world import World, build_world
 
 # Actions that add one shock each, at the end of the world's list.
@@ -396,6 +397,61 @@ def without_help(world: World, inst_id: str) -> WithoutHelp:
         failed_without,
         lost,
         lost_without,
+        conclusive=not dropped and not rejected,
+    )
+
+
+@dataclass(frozen=True)
+class PostRecord:
+    """What a player did in a post, beside a replay where the usual rule decided instead.
+
+    It covers only the institution's own work. Town-wide figures such as hunger are left out on
+    purpose: a small change early on can tip the whole town either way, so one pair of runs would
+    blame or thank the player for luck."""
+
+    institution: str
+    decisions: int
+    days_worked: int
+    earned: int
+    now: dict[str, Any]
+    by_the_book: dict[str, Any]
+    # False if some other thing the player did couldn't be repeated.
+    conclusive: bool
+
+
+def without_decisions(world: World, inst_id: str) -> PostRecord:
+    """Replay the run with every decision the player made at ``inst_id`` left to its deputy."""
+    kept, made, at = [], 0, None
+    for e in world.actions:
+        if e["action"] == "take_post":
+            at = e["args"]["institution_id"]
+        # Closing an institution ends the post too, and then nothing can be decided there.
+        if e["action"] == "decide" and at == inst_id:
+            made += 1
+        else:
+            kept.append(e)
+    twin, dropped, rejected = _replay_lenient(world, world.config, kept, world.tick)
+
+    def outcome(w: World) -> dict[str, Any]:
+        inst = w.institutions.get(inst_id)
+        news = [e.kind for e in w.institution_events if e.institution == inst_id]
+        return {
+            "standing": str(inst.standing) if inst else "never founded",
+            "own_money": institutions.own_money(w, inst) if inst and inst.is_open else 0,
+            "loans_made": inst.lent if inst else 0,
+            "coin_never_repaid": inst.lost if inst else 0,
+            "graduates": news.count("graduated"),
+            "rulings": news.count("ruling") + news.count("ruling_by"),
+        }
+
+    inst = world.institutions[inst_id]
+    return PostRecord(
+        inst_id,
+        made,
+        inst.player_days,
+        inst.player_pay,
+        outcome(world),
+        outcome(twin),
         conclusive=not dropped and not rejected,
     )
 

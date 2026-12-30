@@ -134,6 +134,37 @@ player was paid back in full, with the 20%, on only 1 of the 16.
 The dashboard shows appeals at the top of the quest board, and each institution's books under
 **Institutions**.
 
+## Take a job in one
+
+A player can hold a seat at an institution and make its decisions, inside its charter.
+
+```python
+sim.take_post("court")             # returns the job's title, "judge"
+for q in sim.agenda():             # what is waiting today, with the facts and the usual rule
+    print(q["id"], q["name"], q["facts"], q["usual"])
+sim.decide("case:bank-0004", "rule", pay_now=20, days=14)
+sim.step()
+sim.post_record("court")           # beside a replay where the usual rule decided
+```
+
+| Duty | What you decide | Limits |
+|---|---|---|
+| `hearings` | What the borrower pays now, and how many days they get for the rest | Never more than the usual rule would take, or longer than the charter gives |
+| `loans` | Who is turned down | You can refuse a loan, but not make one the charter wouldn't |
+| `courses` | Who gets the free places | Only people who want one and can pay |
+
+- **You're paid for days you decide something.** The person whose seat you took stays on as your
+  deputy. On any other day the deputy does the work by the usual rule and gets the wage, so a seat
+  you never use changes nothing.
+- **You can't judge a case you have a stake in**, from a bank you founded or one that owes you coin
+  for a rescue. The deputy hears it.
+- **One post at a time.** You lose it if the institution closes.
+- **Decisions last one day.** A judge still hears only `per_day` cases, the ones you decided first.
+
+`post_record` compares only the institution's own work, such as coin never repaid. It leaves out
+hunger and other town-wide figures, because in our tests they swung both ways by more than any
+decision could explain: a small change early on can tip the whole town.
+
 ## The world's law
 
 `[chartering]` limits what any charter may say, whoever writes it, and sets how careful people are
@@ -141,6 +172,7 @@ with their money. Everything has a default, so you can leave it out.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `players_may_work` | true | Whether players may hold posts |
 | `players_may_found`, `max_per_player`, `min_treasury` | true, 3, 100 | Who may start one, how many at once, and with how much |
 | `min_wage`, `max_loan_fee` | 1, 0.25 | Least wage and dearest loan |
 | `max_court_fee`, `min_protected` | 20, 20 | Most a court may charge, and least coin it must leave someone |
@@ -174,8 +206,9 @@ more hunger.
 
 ## What this version doesn't do
 
-- Staff are characters who do it on top of their usual job. Players can't be the judge or teller.
-- Rulings follow a fixed rule. There are no arguments, appeals or juries (M29).
+- Characters on the staff follow the usual rule. Only a player can decide otherwise.
+- There are no arguments, appeals against a ruling, or juries (M29).
+- A player can't be hired, judged or dismissed for how well they do the job.
 - Courts hear only overdue loans, not abandoned quests or disputes between players.
 - Guilds aren't charters yet, and there are no insurers, newspapers or pirate crews.
 - Appeals ask only for coin. A bank can't ask you to get its borrowers working again.

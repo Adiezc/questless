@@ -261,6 +261,87 @@ def appeal_card(appeal) -> None:
         )
 
 
+def rule(question_id: str, pay_box: str, days_box: str) -> None:
+    now, days = int(st.session_state[pay_box]), int(st.session_state[days_box])
+    act(
+        lambda: sim().decide(question_id, "rule", pay_now=now, days=days),
+        success="Ruling recorded for today",
+    )
+
+
+def post_panel(inst_id: str, inst: dict) -> None:
+    """The player's seat here: take it, decide what is waiting today, or give it up."""
+    s = sim()
+    if not inst["player_has_post"]:
+        elsewhere = any(i["player_has_post"] for i in s.institutions().values())
+        if not elsewhere and s.config.law.players_may_work:
+            st.button(
+                f"Work here as {inst['title']}",
+                key=f"take-{inst_id}",
+                icon=":material/badge:",
+                on_click=act,
+                args=(s.take_post, inst_id),
+                kwargs={"success": "You have the seat. Your deputy covers any day you're away"},
+            )
+        return
+    waiting = s.agenda()
+    decided = s.world.institutions[inst_id].desk.decisions
+    st.markdown(f"**You work here as {inst['title']}.** {len(waiting)} waiting today.")
+    st.caption(
+        "You're paid for days you decide something. Your deputy does the rest by the usual rule."
+    )
+    for q in waiting[:12]:
+        f, qid = q["facts"], q["id"]
+        with st.container(border=True):
+            if q["kind"] == "case":
+                st.text(
+                    f"{q['name']} owes {f['owed']} coin, {f['days_late']} days late, and holds "
+                    f"{f['held']}. You must leave them {f['protects']}."
+                )
+            elif q["kind"] == "loan":
+                st.text(
+                    f"{q['name']} ({f['job']}) asks to borrow {f['asks_for']} coin. They hold "
+                    f"{f['holds']} and earn about {f['earns_a_day']:g} a day."
+                )
+            else:
+                st.text(
+                    f"{q['name']} ({f['job']}, skill {f['skill']:g}) wants a place. They expect to "
+                    f"end up {f['expected_gain']} coin better off."
+                )
+            if q["barred"]:
+                st.caption(f"Not yours to decide: {q['barred']}.")
+                continue
+            if qid in decided:
+                st.caption(f"Decided for today: {charts.label(decided[qid].choice)}.")
+            with st.container(horizontal=True, vertical_alignment="bottom"):
+                if q["kind"] == "case":
+                    usual = q["usual"]
+                    pay_box, days_box = f"pay-{qid}-{s.day}", f"days-{qid}-{s.day}"
+                    st.number_input(
+                        "Pay now", 0, usual["pay_now"], usual["pay_now"], key=pay_box, width=130
+                    )
+                    st.number_input(
+                        "Days for the rest",
+                        1,
+                        usual["days"],
+                        usual["days"],
+                        key=days_box,
+                        width=150,
+                    )
+                    st.button(
+                        "Rule", key=f"rule-{qid}", on_click=rule, args=(qid, pay_box, days_box)
+                    )
+                    continue
+                for choice in q["choices"]:
+                    st.button(
+                        charts.label(choice),
+                        key=f"{choice}-{qid}",
+                        on_click=act,
+                        args=(s.decide, qid, choice),
+                    )
+    st.button("Leave the job", key=f"leave-{inst_id}", on_click=act, args=(s.leave_post,))
+
+
 with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
     st.markdown(
         '<div class="ql-brand"><h1>Questless</h1><span>Emergent quests</span></div>',
@@ -684,6 +765,8 @@ with inst_tab:
             )
         for line in s.why_failed(inst_id):
             st.text(line)
+        if inst["standing"] == "open":
+            post_panel(inst_id, inst)
         if s.helped(inst_id) and st.button(
             "What would have happened without you?",
             key=f"without-{inst_id}",

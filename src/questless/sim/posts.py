@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adrian Diez Cuadrado
+"""Posts: a player holds a job at an institution and makes its decisions.
+
+A judge rules on cases, a lender turns loans down and a teacher picks students. ``agenda`` lists
+what is waiting today, with the facts and what the usual rule would do. The player's decisions stay
+inside the charter, so holding a post gives no power the institution didn't already have.
+
+The member of staff whose seat the player took stays on as a deputy. On a day the player decides
+nothing, the deputy does the work by the usual rule and gets the day's wage. So a player who takes
+a seat and never turns up changes nothing, and can't be paid for being away.
+
+Nobody rules on a case they have a stake in: one brought by an institution they founded, or one
+that owes them coin for a rescue. The deputy hears those.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from questless.sim import institutions as kit
+from questless.sim.institutions import Decision, Desk, Institution
+
+if TYPE_CHECKING:
+    from questless.sim.world import World
+
+LEND, REFUSE = "lend", "refuse"
+ADMIT, TURN_AWAY = "admit", "turn_away"
+RULE = "rule"
+
+
+@dataclass(frozen=True)
+class Question:
+    """Something waiting for whoever holds the post."""
+
+    id: str  # "case:bank-0004", "loan:npc-0012" or "place:npc-0007"
+    kind: str  # "case", "loan" or "place"
+    person: str  # NPC id
+    choices: tuple[str, ...]
+    usual: dict[str, Any]  # what happens if the player leaves it to the deputy
+    facts: dict[str, Any]
+    barred: str | None = None  # why this player may not decide it
+
+
+def held_by(world: World, holder: str) -> Institution | None:
+    """The institution where ``holder`` has a post, if any."""
+    insts = world.institutions.values()
+    return next((i for i in insts if i.desk is not None and i.desk.holder == holder), None)
+
+
+def take(world: World, inst: Institution, holder: str) -> None:
+    inst.desk = Desk(holder)
+    kit.tell(world, inst, "post_taken", holder=holder, title=inst.charter.staff.title)
+
+
+def leave(world: World, inst: Institution) -> None:
+    if inst.desk is not None:
+        holder = inst.desk.holder
+        inst.desk = None
+        kit.tell(world, inst, "post_left", holder=holder, title=inst.charter.staff.title)
+
+
+def agenda(world: World, inst: Institution) -> list[Question]:
+    """What is waiting at ``inst`` today: cases first, then loans, then places. It's read from the
+    state of the world now, so someone may still change their mind before the day is over."""
+    return [*_cases(world, inst), *_loans(world, inst), *_places(world, inst)]
+
+
+def _cases(world: World, court: Institution) -> list[Question]:
+    terms = court.charter.hearings
+    if terms is None:
+        return []
+    out = []
+    for _, _, lender, loan in kit.docket(world, court):
+        held = kit.coin_of(world, loan.borrower)
+        most = min(max(held - terms.protects, 0), loan.owed)
+        out.append(
+            Question(
+                id=f"case:{loan.id}",
+                kind="case",
+                person=loan.borrower,
+                choices=(RULE,),
+                usual={"choice": RULE, "pay_now": most, "days": terms.order_days},
+                facts={
+                    "lender": lender.id,
+                    "owed": loan.owed,
+                    "held": held,
+                    "protects": terms.protects,
+                    "days_late": world.tick - loan.due,
+                },
+                barred=_stake(court, lender),
+            )
+        )
+    return out
+
+
+def _stake(court: Institution, lender: Institution) -> str | None:
+    if court.desk is None:
+        return None
+    if lender.founder == court.desk.holder:
+        return "you founded the lender"
+    if any(r.giver == court.desk.holder for r in lender.rescues):
+        return "the lender owes you coin"
+    return None
+
+
+def _loans(world: World, inst: Institution) -> list[Question]:
+    terms = inst.charter.loans
+    if terms is None or not kit.may_lend(world, inst):
+        return []
+    in_debt = kit.debtors(world)
+    out = []
+    for npc in world.npcs_in_order():
+        if npc.id in in_debt or not (short := kit.short_of(world, npc.id)):
+            continue
+        if not kit.can_lend(world, inst, terms, npc.id, short):
+            continue
+        out.append(
+            Question(
+                id=f"loan:{npc.id}",
+                kind="loan",
+                person=npc.id,
+                choices=(LEND, REFUSE),
+                usual={"choice": LEND},
+                facts={
+                    "asks_for": short,
+                    "holds": kit.coin_of(world, npc.id),
+                    "earns_a_day": round(kit.recent_income(world, npc), 2),
+                    "job": str(npc.profession),
+                },
+            )
+        )
+    return out
+
+
+def _places(world: World, inst: Institution) -> list[Question]:
+    terms = inst.charter.courses
+    if terms is None:
+        return []
+    staying = sum(s.days_left > 1 for s in inst.students.values())
+    free = terms.places * len(inst.staff) - staying
+    if free <= 0:
+        return []
+    wanting = kit.applicants(world, inst)
+    return [
+        Question(
+            id=f"place:{npc_id}",
+            kind="place",
+            person=npc_id,
+            choices=(ADMIT, TURN_AWAY),
+            usual={"choice": ADMIT if rank < free else TURN_AWAY},
+            facts={
+                "skill": world.npcs[npc_id].traits.skill,
+                "job": str(world.npcs[npc_id].profession),
+                "expected_gain": int(worth),
+                "holds": kit.coin_of(world, npc_id),
+            },
+        )
+        for rank, (worth, npc_id) in enumerate(wanting[: 3 * free])
+    ]
+
+
+def decide(inst: Institution, question: Question, decision: Decision) -> None:
+    """Record it. Callers check it's allowed; the day's work carries it out."""
+    assert inst.desk is not None
+    inst.desk.decisions[question.id] = decision
