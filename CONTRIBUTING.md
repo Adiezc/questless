@@ -75,8 +75,11 @@ guarantees below.
 Questless has one maintainer, so review time is the scarce resource. These limits apply to
 everyone and keep the queue short enough for every pull request to get a proper review.
 
-- **One claimed issue and one open pull request per person at a time.** Finish or release your
-  current claim (say so in the issue) before claiming another. Pull requests over the limit may
+- **Worlds and pieces: up to three open pull requests per person at a time.** They're checked
+  automatically, so they need less review. Put each one in its own pull request. They don't count
+  towards the limit below.
+- **Everything else: one claimed issue and one open pull request per person at a time.** Finish or release your
+  current claim (say so in the issue) before claiming another. Pull requests over either limit may
   be closed, and you're welcome to reopen them once your earlier one is merged or closed.
 - **`good first issue` tasks are for first-time contributors.** Once you've had a pull request
   merged, please leave them for newcomers and pick a `help wanted` issue or a larger build-guide

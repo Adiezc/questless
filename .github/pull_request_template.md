@@ -8,9 +8,11 @@
 
 ## Checklist
 
+<!-- Only adding a file to community/? Skip the lines about issues, tests and commands: they run on their own. -->
+
 - [ ] Linked to an issue or a build-guide task
 - [ ] Tests added or updated, and they fail without the change (I ran them against `main` and saw them fail)
-- [ ] This is my only open pull request, and the issue is my only claim
+- [ ] This is my only open pull request, and the issue is my only claim (worlds and pieces in `community/`: at most three open)
 - [ ] `uv run ruff check .` and `uv run ruff format --check .` pass
 - [ ] `uv run pytest` passes (including the guarantee tests)
 - [ ] `uvx bandit -r src app experiments -ll` reports no medium or high findings
