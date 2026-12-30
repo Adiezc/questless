@@ -12,13 +12,16 @@ import math
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from questless.sim.entities import GuildPolicy, Profession, Role, Site
 from questless.sim.ledger import GOODS, Asset
+
+if TYPE_CHECKING:
+    from questless.charter import Charter, CharteringConfig
 
 
 class ConfigError(ValueError):
@@ -264,6 +267,16 @@ class ScenarioConfig:
     labels: LabelsConfig = LabelsConfig()
     # The market first, then the other places people work, in file order.
     sites: tuple[Site, ...] = (Site.MARKET, Site.MINE, Site.FARMS)
+    # Institutions the town founds on day 0, by id, and the world's law on them. ``None`` means
+    # the defaults (questless.charter.CharteringConfig).
+    institutions: Mapping[str, Charter] = field(default_factory=dict)
+    chartering: CharteringConfig | None = None
+
+    @property
+    def law(self) -> CharteringConfig:
+        from questless.charter import CharteringConfig
+
+        return self.chartering or CharteringConfig()
 
     @property
     def raw_goods(self) -> tuple[Asset, ...]:
@@ -320,6 +333,8 @@ def parse_scenario(data: Mapping[str, Any], source: str = "<scenario>") -> Scena
 
 
 def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
+    from questless.charter import parse_chartering, parse_charters  # it uses our validators
+
     _keys(
         data,
         "scenario",
@@ -345,6 +360,8 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "mobility",
             "labels",
             "sites",
+            "institutions",
+            "chartering",
         },
     )
 
@@ -584,6 +601,8 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     player = data["player"]
     _keys(player, "player", required={"wallet", "caravan_markup"}, optional={"max_buy_share"})
 
+    chartering = parse_chartering(data["chartering"]) if "chartering" in data else None
+
     cfg = ScenarioConfig(
         name=str(sc["name"]),
         description=str(sc.get("description", "")),
@@ -620,6 +639,12 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         mobility=_mobility(data.get("mobility", {}), professions),
         labels=_labels(data.get("labels", {})),
         sites=sites,
+        institutions=parse_charters(
+            data.get("institutions", {}),
+            chartering or parse_chartering({}),
+            _nonneg_int(town["treasury"], "town.treasury"),
+        ),
+        chartering=chartering,
     )
     if cfg.mobility.enabled and cfg.claims.enabled:
         raise ConfigError(
@@ -990,6 +1015,7 @@ def _holdings(table: Any, where: str, goods: Mapping[Asset, Any]) -> dict[Asset,
 def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     """The TOML-shaped dict for ``cfg``: ``parse_scenario(to_dict(cfg)) == cfg``. Used by saves,
     so a save file carries the exact scenario it was played on."""
+    from questless.charter import charter_dict
 
     def holdings(m: Mapping[Asset, Any]) -> dict[str, Any]:
         return {str(k): v for k, v in m.items()}
@@ -1070,6 +1096,12 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         "outside": holdings(cfg.outside),
         **({"labels": asdict(cfg.labels)} if cfg.labels != LabelsConfig() else {}),
         "shocks": shocks,
+        **(
+            {"institutions": {cid: charter_dict(c) for cid, c in cfg.institutions.items()}}
+            if cfg.institutions
+            else {}
+        ),
+        **({"chartering": asdict(cfg.chartering)} if cfg.chartering else {}),
         **(
             {"founding": {"bounds": {k: [lo, hi] for k, lo, hi in cfg.founding_bounds}}}
             if cfg.founding_bounds

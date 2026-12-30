@@ -160,7 +160,9 @@ the same shape: a charter, a treasury, offices, duties, members and a way to fai
 shape well and creators can assemble any institution from data. The world enforces the charter, so
 a treasurer can't spend what the charter forbids. Every charter must say what happens to people's
 money when the institution collapses. It extends the backlog's executable guild charters.
-*First version:* rebuild today's three guilds from charters and get identical results.
+*First version, built:* banks, courts and universities from one charter format
+([INSTITUTIONS.md](INSTITUTIONS.md)). *Next:* rebuild today's three guilds from charters and get
+identical results.
 
 **W2. The shadow seat.** A newcomer who wants to be a judge, mayor or central banker first makes
 the same decisions on a copy of the world, with the same information as the real official. Later

@@ -321,6 +321,17 @@ def _run(args: argparse.Namespace) -> int:
             for cause in sim.tested_causes(c.id):
                 print(f"          tested: {cause.render()}")
         print()
+    for inst_id, inst in sim.institutions().items():
+        print(
+            f"{inst['name']}: {inst['standing'].replace('_', ' ')}, {inst['cash']} coin in cash, "
+            f"owes customers {inst['owed_to_customers']}, {inst['lent_out']} lent out"
+        )
+        for line in sim.why_failed(inst_id):
+            print(f"          · {line}")
+        if not args.brief:
+            for line in sim.institution_news(inst_id):
+                print(f"        {line}")
+        print()
     summary = sim.summary()
     print("suppressed:", ", ".join(f"{k} {v}" for k, v in sorted(summary["suppressed"].items())))
     print("state hash:", summary["state_hash"][:16])
@@ -369,6 +380,16 @@ def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
         "days": sim.day,
         "runtime_s": round(elapsed, 3),
         "summary": sim.summary(),
+        **(
+            {
+                "institutions": {
+                    i: {**books, "why_failed": sim.why_failed(i), "news": sim.institution_news(i)}
+                    for i, books in sim.institutions().items()
+                }
+            }
+            if sim.world.institutions
+            else {}
+        ),
         "contracts": [
             {
                 "id": c.id,

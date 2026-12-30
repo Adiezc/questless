@@ -32,6 +32,8 @@ RULES = (
     "contracts.",
     "legitimacy.",
     "claims.",
+    "institutions.",  # founded from the town's own treasury, so total coin is unchanged
+    "chartering.",
     "mobility.",  # who may change trade, an institution like claims
     "transport.fee_rate",
     "player.caravan_markup",  # an import tariff

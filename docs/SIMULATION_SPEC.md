@@ -61,6 +61,9 @@ the original design; the differences are listed at the end.
   replacement for broken equipment, and one craft's inputs. Poorest first, at most 5% of the
   treasury per day, never below a 500-coin reserve.
 
+- **Institutions** (off unless a scenario or player founds one): banks, courts and universities run
+  from charters. Rules in [INSTITUTIONS.md](INSTITUTIONS.md).
+
 ## Needs
 
 - **Scarcity day:** the NPC could not do something it needed (`unmet > 0`) *and* bid at market,
@@ -137,6 +140,7 @@ The reward is escrowed before the contract is posted.
 - **caravan:** from outside stock at 1.25 × base price; arrives after 3 days.
 - **accept / deliver / abandon:** abandoning reopens the contract and costs reputation.
 - **shock:** starts today.
+- **found / support / close:** institutions ([INSTITUTIONS.md](INSTITUTIONS.md)).
 - Every action is validated and logged. Invalid actions change nothing.
 
 ## Changes from the original plan (PLAN.md section C)

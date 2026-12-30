@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
+  a scenario builds banks, courts, universities or mixtures from one charter format: staff,
+  duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it
+  fails. Institutions that miss what they owe for `grace_days` in a row fail, and
+  `Simulation.why_failed()` gives reasons that re-verify against their books. Players can `found`,
+  `support` and `close` them, and `[chartering]` holds the world's limits. New scenarios:
+  `chartered_town.toml` and `bank_run.toml`. Guide: [docs/INSTITUTIONS.md](docs/INSTITUTIONS.md).
+  Off unless used: existing scenarios keep their state hashes.
 - Two vision pages, with nothing in them built in the engine. `docs/WORLDS.md` covers worlds that
   outlive their studio, what people could do and learn, and 28 new ideas.
   `docs/LINKED_WORLDS.md` designs controlled trade and travel between separately owned worlds.

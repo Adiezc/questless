@@ -1,0 +1,33 @@
+# The baseline town with a bank, a court and a university, all built from the same parts.
+# Expect: a year in which savings, loans, rulings and courses go on and nothing fails. See
+# docs/INSTITUTIONS.md for what each line does, and bank_run.toml for how one can collapse.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "baseline.toml"
+name = "Chartered Town"
+description = "The baseline town with a bank, a court and a university, each run by its charter."
+
+# The town founds these on day 0 with its own coin, so the world holds no more coin than before.
+[institutions.bank]
+name = "Riverside Savings Bank"
+treasury = 800
+staff = { title = "teller", seats = 1, wage = 1 }
+deposits = { fee_share = 0.25 }
+loans = { limit = 200, fee = 0.1, days = 30, repay_share = 0.5, keep_share = 0.4 }
+if_it_fails = { grace_days = 5, pay_first = ["savers"], remainder = "town" }
+
+[institutions.court]
+name = "Market Court"
+treasury = 400
+town_grant = 1
+staff = { title = "judge", seats = 1, wage = 1 }
+hearings = { per_day = 1, fee = 5, protects = 30, order_days = 30 }
+if_it_fails = { grace_days = 10, remainder = "town" }
+
+[institutions.university]
+name = "Hill University"
+treasury = 300
+staff = { title = "lecturer", seats = 1, wage = 5 }
+courses = { tuition = 40, days = 20, skill_gain = 0.1, places = 4, study_share = 0.25 }
+if_it_fails = { grace_days = 10, pay_first = ["students"], remainder = "town" }

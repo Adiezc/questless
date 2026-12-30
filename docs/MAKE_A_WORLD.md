@@ -20,6 +20,7 @@ uv run questless run scenarios/reactor_failure.toml --days 40     # the same sta
 | `[sites.<name>]` | A place people work away from the market. Every world already has a market. |
 | `[professions.<name>]` | A job: how many people do it, where, what they start with and what they make. |
 | `[guilds.<name>]` | A group of professions that pools money and posts quests for its members. |
+| `[institutions.<name>]` | A bank, court, university or mixture, built from a charter: see [INSTITUTIONS.md](INSTITUTIONS.md). |
 | `[[shocks]]` | Something going wrong (or right) at a site, or on the roads between them. |
 
 Names use lowercase letters, digits and underscores, and start with a letter. A name used but never

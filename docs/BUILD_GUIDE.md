@@ -82,6 +82,7 @@ Workflow: `uv sync --extra demo`, `uv run pytest`, `uv run ruff check .`,
 ```
 src/questless/
   config.py            strict TOML loader: dataclasses, _parse(), to_dict() round trip, `extends`
+  charter.py           what an institution is, as data, and the world's limits on it
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)
     entities.py        NPC, Guild, Site, Profession, account naming helpers
@@ -90,6 +91,7 @@ src/questless/
     market.py          daily clearing, prices, rationing
     transport.py       hauling from sites to market
     guilds.py          dues, relief, treasury reports
+    institutions.py    banks, courts, universities: run from charters, and how they fail
     shocks.py          time-windowed modifiers on sites and transport
     alloc.py           seeded fair splitting and rationing
     rng.py             named, seeded RNG streams
@@ -116,10 +118,11 @@ tests/                 unit/, integration/, and the guarantee tests at the top l
 1. Each NPC's day (`behaviour.run_npc_day`): eat, wear tools, produce.
 2. Transport (`transport.ship`).
 3. Town upkeep levy, then guard wages.
-4. Guild relief (before the market, so relief buys food today).
+4. Savings withdrawn, guild relief, then loans (before the market, so they buy food today).
 5. Market clearing and prices.
-6. Guild dues and treasury reports.
-7. `TickStats` appended (everything charts and `verify()` read).
+6. Guild dues and treasury reports, then the institutions' evening: grants, repayments, wages,
+   rulings, teaching, saving.
+7. `TickStats` appended (everything charts and `verify()` read), then failing institutions close.
 8. Needs tracker, then the contract board (expire, measure outcomes, generate).
 9. `tick += 1`, caravans unload, invariants checked.
 
