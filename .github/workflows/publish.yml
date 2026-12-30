@@ -1,0 +1,31 @@
+name: Publish to PyPI
+
+# Puts the current version on PyPI, so that `pip install questless` works. It runs only when
+# someone starts it by hand from the Actions tab, and it can't upload anything until PyPI has been
+# told to trust it, once: on https://pypi.org/manage/account/publishing/ add a pending publisher
+# with project "questless", owner "Adiezc", repository "questless", workflow "publish.yml" and
+# environment "pypi". No password or key is stored here. A version can be uploaded only once, and
+# never replaced, so raise it in pyproject.toml first.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv build
+      - run: bash .github/try-install.sh dist/*.whl
+      - run: uv publish --trusted-publishing always

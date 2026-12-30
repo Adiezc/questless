@@ -75,7 +75,26 @@ Nothing in that chain is written by hand. In a longer disaster the walk goes fur
 
 That food contract is linked to the earlier ore contract as its parent.
 
-## Quickstart
+## Make your own world and game
+
+With [uv](https://docs.astral.sh/uv/) installed, this makes a folder with a world of your own and a
+small game that runs on it, in any browser:
+
+```bash
+uv tool install git+https://github.com/Adiezc/questless
+questless new my-world                       # or: --template station
+cd my-world
+questless serve                              # then open http://localhost:8777
+```
+
+![The starter game: a guild's job with the reasons it exists, and the town's market](docs/images/starter_game.png)
+
+Change `world.toml` and the town changes; change `game/` and the game does. A game in any other
+engine can use the same world through a small web interface: see
+[Connect a game](docs/GAME_API.md). Questless isn't on PyPI yet, so `pip install questless` doesn't
+work.
+
+## Quickstart from the source
 
 Requires [uv](https://docs.astral.sh/uv/), which installs the pinned Python (3.12) for you.
 
@@ -228,7 +247,7 @@ and where it doesn't.
 ```python
 from questless import Simulation
 
-sim = Simulation.from_scenario("scenarios/iron_shortage.toml")
+sim = Simulation.from_scenario("iron_shortage")  # a built-in world, or a path to your own
 cid = sim.run_until_contract()           # day 30: the Blacksmiths Guild posts C-0001
 print("\n".join(sim.explain(cid)))       # the causal chain above
 assert sim.verify(cid) == []             # numbers re-check, and a replay posts the same quest
@@ -252,8 +271,8 @@ reports each scenario against its targets across 10 seeds.
 **What it is:** one settlement, 100 NPCs, a handful of goods, rule-based agents, a Streamlit dashboard and a
 Python API.
 
-**What it is not:** a game client, multiplayer, an LLM agent system, or production-ready engine
-integration.
+**What it is not:** a finished game, multiplayer, an LLM agent system, or a production-ready game
+server. The starter game and the web interface are for one player.
 
 **What's next:** the [roadmap](docs/ROADMAP.md) runs from v0.2 to v0.6:
 - **v0.2:** relief and loan quests, futures, smuggling, a central bank, run reports, a clearer

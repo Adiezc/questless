@@ -38,6 +38,9 @@ if TYPE_CHECKING:
     from questless.sim.world import World
 
 
+MAX_FACTOR = 1_000_000  # a shock's; output beyond what numbers can hold would stop the world
+
+
 class ActionError(ValueError):
     """The action is not allowed in the current state. Nothing was changed."""
 
@@ -190,8 +193,10 @@ def shock(
         raise ActionError("a shock needs a name")
     if isinstance(factor, bool) or not isinstance(factor, int | float):
         raise ActionError("factor must be a number")
-    if not math.isfinite(factor):
+    if isinstance(factor, float) and not math.isfinite(factor):
         raise ActionError("factor must be a finite number")
+    if factor > MAX_FACTOR:
+        raise ActionError(f"factor must be at most {MAX_FACTOR:,}")
     if factor < 0:
         raise ActionError("factor must be >= 0")
     world.modifiers.add(Shock(name, eff, world.tick, world.tick + duration, factor, where, "user"))

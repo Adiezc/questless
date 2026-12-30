@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: MIT. Copyright (c) 2026 Adrian Diez Cuadrado */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#e6ebe8, #14201f);
+  --card: light-dark(#f8faf8, #1d2d2b);
+  --ink: light-dark(#17302d, #dfe9e5);
+  --soft: light-dark(#4d6460, #9db3ad);
+  --line: light-dark(#c2cdc8, #35504b);
+  --act: light-dark(#0d6657, #5fd0b4);
+  --on-act: light-dark(#ffffff, #0d1f1b);
+  --alarm: light-dark(#a83a1c, #ff9a75);
+  --narrow: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 0 1rem 3rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: 1rem/1.45 system-ui, sans-serif;
+}
+h1, h2, h3, p, dl, dd, ol { margin: 0; }
+h1, h2, h3 { font-family: var(--narrow); line-height: 1.15; text-wrap: balance; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.3rem; margin-bottom: .6rem; }
+h3 { font-size: 1.2rem; }
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem 1.5rem;
+  padding: .9rem 0;
+  background: var(--ground);
+  border-bottom: 2px solid var(--ink);
+}
+header > div { flex: 1 1 14rem; }
+#situation, .soft { color: var(--soft); }
+#purse { display: flex; gap: 1.25rem; }
+#purse dt { font-size: .85rem; color: var(--soft); }
+#purse dd { font: 600 1.35rem/1.1 var(--narrow); font-variant-numeric: tabular-nums; }
+#message { min-height: 1.45rem; margin: .7rem 0; font-weight: 600; }
+#message.problem { color: var(--alarm); }
+
+main { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+main > div { display: grid; gap: 2rem; align-content: start; }
+
+button {
+  min-height: 2.75rem;
+  padding: .4rem .9rem;
+  border: 1.5px solid var(--act);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--act);
+  font: 600 .95rem system-ui, sans-serif;
+  cursor: pointer;
+}
+button.main { background: var(--act); color: var(--on-act); }
+[aria-busy] button { opacity: .6; cursor: progress; }
+button.link { border: 0; padding: 0; text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+
+.job { padding: 1rem; margin-bottom: .8rem; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.job.mine { border: 2px solid var(--act); }
+.job p { margin-top: .35rem; }
+.terms { display: flex; flex-wrap: wrap; gap: .2rem 1.2rem; font-variant-numeric: tabular-nums; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin-top: .8rem; }
+.why { margin: .8rem 0 0; padding-left: 1.3rem; }
+.why li { margin-top: .3rem; }
+.alarm { color: var(--alarm); }
+
+.good { padding: .7rem 0; border-top: 1px solid var(--line); }
+.good .row { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.good .row b { font-size: 1.05rem; }
+input { width: 5rem; min-height: 2.75rem; padding: .3rem .5rem; border: 1px solid var(--soft); border-radius: 4px; background: var(--card); color: inherit; font: inherit; }
+
+#news { padding: 0; list-style: none; max-height: 24rem; overflow-y: auto; }
+#news li { padding: .5rem 0; border-top: 1px solid var(--line); }
+#news time { font-weight: 600; margin-right: .4rem; }
+
+footer { margin-top: 2.5rem; font-size: .9rem; }
+footer a { color: inherit; }
+
+#ending { margin: 0 0 1.5rem; padding: 1.2rem; background: var(--card); border: 2px solid var(--ink); border-radius: 6px; }
+
+@media (max-width: 46rem) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 1.5rem; }
+  header { gap: .4rem 1rem; padding: .6rem 0; }
+  header > div { flex-basis: 100%; }
+  #purse { flex: 1; }
+}
