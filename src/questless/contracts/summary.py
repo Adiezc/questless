@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from questless.contracts.model import ContractKind
 from questless.contracts.provenance import Evidence, _num
+from questless.sim.shocks import ROOT_KINDS
 
 if TYPE_CHECKING:
     from questless.contracts.model import Contract
@@ -28,7 +29,7 @@ def summarise(world: World, contract: Contract) -> str:
     chain = contract.provenance.chain
     good = str(contract.good).replace("_", " ")
     parts = []
-    root = next((e for e in chain if e.kind in ("shock", "pressure")), None)
+    root = next((e for e in chain if e.kind in ROOT_KINDS), None)
     if root is not None:
         name = root.metric.removesuffix("_factor").replace("_", " ")
         parts.append(f"{name.capitalize()} struck on day {root.tick}.")

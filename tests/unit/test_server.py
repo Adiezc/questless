@@ -100,6 +100,22 @@ def test_a_storyteller_over_http():
         assert "12" not in json.dumps(c.get("/v1/story")[1])  # how long it lasts isn't told
 
 
+def test_a_vote_over_http():
+    with serving("council_station") as c:
+        assert c.post("/v1/step", {"days": 40})[0] == 200
+        status, data = c.act(
+            "propose", by="dockers", pressure="solar_storm", days=5, why="A drill."
+        )
+        assert status == 200
+        for member in ("ice_miners", "reactor_crew", "dockers"):
+            assert c.act("vote", by=member, proposal=data["result"], yes=True)[0] == 200
+        assert c.act("vote", by="mallory", proposal=data["result"], yes=True)[0] == 409
+        steering = c.get("/v1/steering")[1]
+        assert steering["proposals"][0]["yes"] == 3 and len(steering["who"]) == 2
+        c.post("/v1/step", {"days": 4})
+        assert c.get("/v1/story")[1]["story"][0]["how"] == "vote"
+
+
 def test_events_after_a_number(client):
     client.post("/v1/step", {"days": 20})
     everything = client.get("/v1/events")[1]["events"]

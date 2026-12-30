@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from itertools import combinations
 
-from questless.audit import STARTS_A_SHOCK, cited_shock_indexes, rebuild
+from questless.audit import STEERS, cited_shock_indexes, rebuild
 from questless.config import ScenarioConfig, ShockEffect
 from questless.contracts.model import Contract
 from questless.sim.entities import Site
@@ -133,7 +133,7 @@ class CauseTester:
         self._until = world.tick + WINDOW  # the newest quest is from world.tick - 1
         self._runs: dict[tuple[frozenset[int], int], list[_Posting]] = {}
         self._player_from = min(
-            (a["tick"] for a in world.actions if a["action"] not in STARTS_A_SHOCK), default=None
+            (a["tick"] for a in world.actions if a["action"] not in STEERS), default=None
         )
 
     def test(self, contract: Contract | str) -> list[TestedCause]:
@@ -228,6 +228,7 @@ def _replay(real: World, kept: frozenset[int], nudge: Shock | None, until: int) 
     """The same scenario and seed, no player, with only the ``kept`` shocks. A shock the player
     added is kept like any other: it applies from its first day either way."""
     world = build_world(dataclasses.replace(real.config, shocks=()))
+    world.steers_itself = False  # what votes and dice started is among the shocks
     for i in sorted(kept):
         world.modifiers.add(real.modifiers.shocks[i])
     if nudge is not None:

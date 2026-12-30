@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Worlds say who steers them. A `[steering]` table opens the story desk to a studio, a campaign's game
+  master with d20 checks, a vote of the players (simple, or a qualified majority of members and
+  people), anyone in turn, chance, or a mixture. Each can have a first and last day, so a studio can
+  hand its world over on a published date. New actions `propose` and `vote`, `Simulation.steering()`
+  and `GET /v1/steering`. New scenarios: `campaign_town.toml`, `council_station.toml` and
+  `wild_town.toml`. Guide: [docs/STEERING.md](docs/STEERING.md). Off unless used: existing scenarios
+  and saves keep their state hashes.
 - A way in for game makers. `questless new my-world` makes a folder with a world of your own (from
   the town or the space station) and a small browser game that runs on it. `questless serve` runs
   a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on

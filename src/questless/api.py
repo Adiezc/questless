@@ -21,6 +21,7 @@ don't mutate them.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 from collections import Counter
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, persistence, pieces
+from questless import bugreport, persistence, pieces, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
@@ -123,6 +124,9 @@ class Simulation:
             raise ValueError("Days must be non-negative")
 
         for _ in range(days):
+            for args in steering.due(self.world):  # here, so events() sees each as an action
+                with contextlib.suppress(ActionError):  # the budget or the limits say no
+                    self.act("press", **args)
             log = self._following()
             self.world.step()
             if log is not None:
@@ -229,9 +233,40 @@ class Simulation:
 
     # --- the story desk -------------------------------------------------------------------------
 
-    def press(self, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
-        """As the storyteller, start a pressure today (docs/STORY_DESK.md)."""
-        return self.act("press", pressure=pressure, days=days, why=why, strength=strength)
+    def press(
+        self,
+        pressure: str,
+        days: int,
+        why: str,
+        strength: float = 1.0,
+        *,
+        by: str | None = None,
+        check: dict[str, Any] | None = None,
+    ) -> str:
+        """As the storyteller, start a pressure today (docs/STORY_DESK.md). In a world with
+        ``[steering]``, ``by`` says who is asking. ``check`` is a game master's d20 check:
+        ``{"attempt": "...", "difficulty": 15, "modifier": 4}`` (docs/STEERING.md)."""
+        extra = {k: v for k, v in (("by", by), ("check", check)) if v is not None}
+        return self.act("press", pressure=pressure, days=days, why=why, strength=strength, **extra)
+
+    def propose(self, by: str, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
+        """Put a pressure to the vote; returns the proposal's id. If it carries, it starts by
+        itself on the day voting closes, as far as the budget allows (docs/STEERING.md)."""
+        return self.act("propose", by=by, pressure=pressure, days=days, why=why, strength=strength)
+
+    def vote(self, by: str, proposal: str, yes: bool) -> str:
+        return self.act("vote", by=by, proposal=proposal, yes=yes)
+
+    def steering(self) -> dict[str, Any]:
+        """Who decides what happens to this world: in words, as rules, and every vote so far.
+        Safe to show players. A proposal says how long its pressure would last, so in a world
+        that votes everyone knows that beforehand."""
+        rules = self.world.config.steering
+        return {
+            "who": steering.describe(self.world),
+            "rules": steering.steering_dict(rules) if rules else {},
+            "proposals": steering.proposals(self.world),
+        }
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:
         """Run ``days`` days, starting each of ``plan``'s pressures on its day (counted from the
@@ -245,7 +280,14 @@ class Simulation:
                 break
             self.step(p.day - self.day)
             try:
-                self.press(p.pressure, p.days, p.why, p.strength)
+                self.press(
+                    p.pressure,
+                    p.days,
+                    p.why,
+                    p.strength,
+                    by=plan.by,
+                    check=dict(p.check) if p.check is not None else None,
+                )
             except ActionError as exc:
                 raise ActionError(f"{plan.name}, day {p.day}: {exc}") from exc
         self.step(end - self.day)

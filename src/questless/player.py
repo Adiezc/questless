@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from questless import story
+from questless import steering, story
 from questless.charter import parse_charter
 from questless.config import ConfigError, ShockEffect, _name
 from questless.contracts.engine import adjust_reputation
@@ -203,14 +203,42 @@ def shock(
     return name
 
 
-def press(world: World, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
+def press(
+    world: World,
+    pressure: str,
+    days: int,
+    why: str,
+    strength: float = 1.0,
+    by: str | None = None,
+    proposal: str | None = None,
+    check: dict[str, Any] | None = None,
+) -> str:
     """As the storyteller, start one of the world's published pressures today (docs/STORY_DESK.md).
-    It costs points from the world's budget and can't be changed or withdrawn afterwards."""
+    It costs points from the world's budget and can't be changed or withdrawn afterwards. In a
+    world with ``[steering]``, ``by`` says who is asking (docs/STEERING.md)."""
     try:
-        story.press(world, pressure, days, why, strength)
+        story.press(world, pressure, days, why, strength, by=by, proposal=proposal, check=check)
     except ConfigError as exc:
         raise ActionError(str(exc)) from exc
     return pressure
+
+
+def propose(
+    world: World, by: str, pressure: str, days: int, why: str, strength: float = 1.0
+) -> str:
+    """In a world steered by votes, put a pressure to the vote. Returns the proposal's id."""
+    try:
+        return steering.propose(world, by, pressure, days, why, strength).id
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+
+
+def vote(world: World, by: str, proposal: str, yes: bool) -> str:
+    """Vote on an open proposal, or change a vote already cast."""
+    try:
+        return steering.vote(world, by, proposal, yes).id
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
 
 
 def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
@@ -278,6 +306,8 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "abandon": abandon,
     "shock": shock,
     "press": press,
+    "propose": propose,
+    "vote": vote,
     "found": found,
     "support": support,
     "close": close,

@@ -27,7 +27,7 @@ from questless.contracts.model import ContractKind
 from questless.contracts.provenance import Evidence, measure
 from questless.sim.entities import Profession, Site
 from questless.sim.ledger import Asset
-from questless.sim.shocks import STORYTELLER
+from questless.sim.shocks import PRESSURE_KINDS
 
 if TYPE_CHECKING:
     from questless.contracts.engine import Candidate
@@ -296,7 +296,7 @@ def _shock_evidence(walk: _Walk, shock) -> Evidence:
     own = ("shock_factor", str(index))
     return Evidence(
         shock.start,
-        "pressure" if shock.source == STORYTELLER else "shock",
+        PRESSURE_KINDS.get(shock.source, "shock"),
         subject,
         f"{shock.name.lower().replace(' ', '_')}_factor",
         measure(walk.world, own, shock.start),

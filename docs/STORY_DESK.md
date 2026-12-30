@@ -83,8 +83,9 @@ sim.story_effect()                  # the same run with and without the story
 - **No spoilers.** Players see a pressure when it starts. Its length and price stay hidden until it
   ends, because either would tell a trader when to sell.
 
-The engine doesn't know who is calling. A game server has to decide who may use `press` and who may
-see `story_desk()`. Keep the messages from a refused `press` away from players too, because they say how
+A world can say who decides: a studio, a game master with dice, its players by vote, anyone or
+chance. See [Who steers the world](STEERING.md). The engine doesn't know who is calling, though. A
+game server has to decide who may use `press` and who may see `story_desk()`. Keep the messages from a refused `press` away from players too, because they say how
 many points are left.
 
 ## What was the story's doing?
@@ -110,5 +111,5 @@ without the story, and `player_actions_lost` counts it.
 
 - Pressures change output and transport only. A stranger with a claim, or a rumour, needs new rules.
 - Storytellers can't yet search a world's history for its best true stories.
-- There's one budget per world, not one per storyteller, and no vote on who holds it.
+- There's one budget per world, not one per storyteller.
 - The dashboard has no story controls yet.

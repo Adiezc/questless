@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -40,10 +40,11 @@ from questless.config import (
     _pos_int,
 )
 from questless.sim.entities import Profession, Role, Site
-from questless.sim.shocks import STORYTELLER, Shock
+from questless.sim.shocks import Shock
 
 if TYPE_CHECKING:
     from questless.sim.world import World
+    from questless.steering import Roll
 
 LONGEST_REASON = 200  # characters
 
@@ -79,6 +80,11 @@ class Pressed:
     points: float
     why: str
     shock: int  # index in world.modifiers.shocks
+    # Who decided on it, in a world that says who steers it (questless.steering).
+    how: str | None = None
+    by: str | None = None
+    proposal: str | None = None
+    roll: Roll | None = None
 
 
 @dataclass(frozen=True)
@@ -88,12 +94,14 @@ class PlannedPress:
     days: int
     strength: float
     why: str
+    check: Mapping[str, Any] | None = None  # a campaign's d20 check, as ``press`` takes it
 
 
 @dataclass(frozen=True)
 class StoryPlan:
     name: str
     presses: tuple[PlannedPress, ...]  # in day order
+    by: str | None = None  # whose plan it is, for a world with [steering]
 
 
 # --- reading ------------------------------------------------------------------------------------
@@ -201,13 +209,13 @@ def load_plan(path: str | Path) -> StoryPlan:
 
 
 def _plan(data: Mapping[str, Any]) -> StoryPlan:
-    _keys(data, "story plan", required={"name", "press"})
+    _keys(data, "story plan", required={"name", "press"}, optional={"by"})
     if not isinstance(data["press"], list):
         raise ConfigError("press: expected an array of tables ([[press]])")
     presses = []
     for i, p in enumerate(data["press"]):
         where = f"press[{i}]"
-        _keys(p, where, required={"day", "pressure", "days", "why"}, optional={"strength"})
+        _keys(p, where, required={"day", "pressure", "days", "why"}, optional={"strength", "check"})
         presses.append(
             PlannedPress(
                 day=_nonneg_int(p["day"], f"{where}.day"),
@@ -215,17 +223,23 @@ def _plan(data: Mapping[str, Any]) -> StoryPlan:
                 days=_pos_int(p["days"], f"{where}.days"),
                 strength=_strength(p.get("strength", 1.0), f"{where}.strength"),
                 why=_text(p["why"], f"{where}.why", LONGEST_REASON),
+                check=p.get("check"),
             )
         )
-    return StoryPlan(_text(data["name"], "name", 60), tuple(sorted(presses, key=lambda p: p.day)))
+    return StoryPlan(
+        _text(data["name"], "name", 60),
+        tuple(sorted(presses, key=lambda p: p.day)),
+        by=_text(data["by"], "by", 60) if "by" in data else None,
+    )
 
 
 # --- the desk -----------------------------------------------------------------------------------
 
 
-def press(world: World, pressure: str, days: int, why: str, strength: float = 1.0) -> Pressed:
-    """Start a pressure today. Raises ``ConfigError`` before changing anything when the world's
-    ``[story]`` rules don't allow it."""
+def check_request(
+    world: World, pressure: Any, days: Any, strength: Any, why: Any
+) -> tuple[Pressure, int, float, str]:
+    """Hold a request against the published list. Raises ``ConfigError`` if it isn't on it."""
     story = world.config.story
     if story is None:
         raise ConfigError("this world has no story desk (its scenario needs a [story] table)")
@@ -238,21 +252,50 @@ def press(world: World, pressure: str, days: int, why: str, strength: float = 1.
         raise ConfigError(f"{p.name} may last {shortest} to {longest} days")
     strength = _strength(strength, "strength")
     why = _text(why, "why", LONGEST_REASON)
+    if cost(world, p, days, strength) <= 0:
+        raise ConfigError("that is too weak to change anything")
+    return p, days, strength, why
+
+
+def press(
+    world: World,
+    pressure: str,
+    days: int,
+    why: str,
+    strength: float = 1.0,
+    *,
+    by: str | None = None,
+    proposal: str | None = None,
+    check: Mapping[str, Any] | None = None,
+) -> Pressed:
+    """Start a pressure today. Raises ``ConfigError`` before changing anything when the world's
+    ``[story]`` or ``[steering]`` rules don't allow it. ``check`` can only lower the strength, so
+    the full price has to be in hand before the dice are rolled."""
+    from questless.steering import authorise
+
+    p, days, strength, why = check_request(world, pressure, days, strength, why)
+    grant = authorise(world, pressure, days, strength, why, by=by, proposal=proposal, check=check)
+    story = world.config.story
+    assert story is not None  # check_request made sure
     running = [q for q in world.pressures if world.tick < q.tick + q.days]
     if any(q.pressure == pressure for q in running):  # together they'd pass its full strength
         raise ConfigError(f"{p.name} is already running")
     if len(running) >= story.at_once:
         raise ConfigError(f"{len(running)} already running, the most this world allows at once")
     points = cost(world, p, days, strength)
-    if points <= 0:
-        raise ConfigError("that is too weak to change anything")
     if points > (left := balance(world)) + 1e-9:
         raise ConfigError(f"that costs {points:g} points and {left:g} are left")
+    strength = grant.strength
+    points = cost(world, p, days, strength)
     factor = round(1 - strength * (1 - p.factor), 6)
     index = len(world.modifiers.shocks)
     end = world.tick + days
-    world.modifiers.add(Shock(p.name, p.effect, world.tick, end, factor, p.site, STORYTELLER))
+    world.modifiers.add(Shock(p.name, p.effect, world.tick, end, factor, p.site, grant.source))
     pressed = Pressed(world.tick, pressure, days, strength, points, why, index)
+    if world.config.steering is not None:
+        pressed = replace(
+            pressed, how=grant.how, by=grant.by, proposal=grant.proposal, roll=grant.roll
+        )
     world.pressures.append(pressed)
     return pressed
 
@@ -280,9 +323,9 @@ def balance(world: World) -> float:
 
 
 def public_record(world: World) -> list[dict[str, Any]]:
-    """What everyone in the world may know: each pressure so far, that a storyteller chose it, and
-    why. As with any shock, how long a running one will last isn't announced, and neither is its
-    price, which would give that away."""
+    """What everyone in the world may know: each pressure so far, who chose it and why. As with
+    any shock, how long a running one will last isn't announced, and neither is its price, which
+    would give that away."""
     out = []
     for used in world.pressures:
         shock = world.modifiers.shocks[used.shock]
@@ -295,6 +338,10 @@ def public_record(world: World) -> list[dict[str, Any]]:
                 "ended": shock.end if over else None,
                 "points": used.points if over else None,
                 "why": used.why,
+                "how": used.how,
+                "by": used.by,
+                "proposal": used.proposal,
+                "roll": asdict(used.roll) if used.roll else None,
                 "quests": quests_naming(world, used),
             }
         )

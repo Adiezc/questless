@@ -33,6 +33,7 @@ Measure = tuple[tuple, int]  # (metric key, tick)
 class Evidence:
     tick: int
     # kind: "shock" | "pressure" (a shock a storyteller started)
+    #       | "pressure_vote" | "pressure_anyone" | "pressure_chance"
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
     #       | "price_spike" | "unfilled_demand" | "need_persisted" | "guild_emergency"
@@ -84,6 +85,9 @@ class Provenance:
 TEMPLATES = {
     "shock": "{subject}: {metric} set to {value} by an external shock.",
     "pressure": "{subject}: {metric} set to {value} by the storyteller.",
+    "pressure_vote": "{subject}: {metric} set to {value} by a vote.",
+    "pressure_anyone": "{subject}: {metric} set to {value} by someone with the right to.",
+    "pressure_chance": "{subject}: {metric} set to {value} by chance.",
     "production_drop": "{subject} output fell to {value}/day (normal {baseline}/day).",
     "shock_aftermath": (
         "{subject} has not recovered: at best {value}/day since the shock ended "
