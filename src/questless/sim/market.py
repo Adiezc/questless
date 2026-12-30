@@ -46,6 +46,7 @@ class MarketReport:
     unaffordable: int  # wanted but not affordable: poverty
     tax: int
     exported: int = 0  # bought by outside traders after the market cleared
+    put_by: int = 0  # units of ``demand`` nobody would have asked for if they weren't hoarding
 
 
 def stock_target(world: World, npc: NPC, good: Asset) -> int:
@@ -151,7 +152,8 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
     ledger = world.ledger
     asks: list[tuple[str, int]] = []
     bids: list[tuple[str, int]] = []
-    unaffordable = 0
+    unaffordable = put_by = 0
+    hoarding = world.modifiers.hoarding(good, world.tick) > 1
     for npc in world.npcs_in_order():
         held = ledger.balance(npc.account, good)
         target = stock_target(world, npc, good)
@@ -165,6 +167,8 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
                 _add(_rec(npc).unaffordable, good, want - bid)
             if bid:
                 bids.append((npc.id, bid))
+                if hoarding:  # the same purse, but wanting only the usual stock
+                    put_by += bid - min(bid, max(usual_target(world, npc, good) - held, 0))
 
     supply = sum(q for _, q in asks)
     demand = sum(q for _, q in bids)
@@ -205,6 +209,7 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
         unfilled=demand - traded,
         unaffordable=unaffordable,
         tax=tax_total,
+        put_by=put_by,
     )
 
 

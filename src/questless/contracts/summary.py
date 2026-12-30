@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from questless.sim.world import World
 
 # The middle step that best explains the shortage, in order of preference.
-MIDDLE = ("production_drop", "transport_backlog", "demand_rise", "price_spike", "unfilled_demand")
+MIDDLE = ("production_drop", "transport_backlog", "stocking_up", "price_spike", "unfilled_demand")
 
 
 def summarise(world: World, contract: Contract) -> str:
@@ -60,8 +60,11 @@ def _middle(e: Evidence) -> str:
         )
     if e.kind == "transport_backlog":
         return f"{_num(e.value)} {good} sat waiting at the sites."
-    if e.kind == "demand_rise":
-        return f"Buyers asked for {_num(e.value)} {good} a day, up from {_num(e.baseline or 0)}."
+    if e.kind == "stocking_up":
+        return (
+            f"Buyers asked for {_num(e.baseline or 0)} {good} a day, {_num(e.value)} of them only "
+            "to put by."
+        )
     if e.kind == "price_spike":
         return f"The {good} price rose to {_num(e.value)} from {_num(e.baseline or 0)}."
     return f"{_num(e.value)} {good} went unsold to buyers who could pay."

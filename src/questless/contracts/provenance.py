@@ -35,7 +35,7 @@ class Evidence:
     # kind: "shock" | "pressure" (a shock a storyteller started)
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
-    #       | "price_spike" | "demand_rise" | "unfilled_demand" | "need_persisted"
+    #       | "price_spike" | "stocking_up" | "unfilled_demand" | "need_persisted"
     #       | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
     #       | "insolvent" | "institution_failed" | "appeal" (institutions)
@@ -109,7 +109,7 @@ TEMPLATES = {
     "input_shortage": "{pct} of {subject} sat idle for lack of inputs (normally {base_pct}).",
     "hunger": "{pct} of {subject} went {hungry} (normally {base_pct}).",
     "price_spike": "{subject} price rose to {value} (was {baseline}).",
-    "demand_rise": "{subject}: buyers asked for {value}/day (normal {baseline}/day).",
+    "stocking_up": "{subject}: buyers asked for {baseline}/day, {value} of them only to put by.",
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
@@ -146,6 +146,11 @@ def _demand(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(s.market[Asset(good)].demand for s in _window(world, tick, days)), 2)
 
 
+def _put_by(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day of ``_demand`` that people asked for only because they were hoarding."""
+    return round(fmean(s.market[Asset(good)].put_by for s in _window(world, tick, days)), 2)
+
+
 def _share(world: World, tick: int, profession: str, what: str, days: int) -> float:
     values = []
     for s in _window(world, tick, days):
@@ -166,6 +171,7 @@ METRICS: dict[str, Callable[..., float]] = {
     "price": lambda w, t, good: round(w.stats[t].prices[Asset(good)], 2),
     "produced": _produced,
     "demand": _demand,
+    "put_by": _put_by,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0

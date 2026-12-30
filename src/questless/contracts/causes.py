@@ -10,7 +10,7 @@ Starting from the contract's good, each step asks the recorded statistics a conc
   - Crafted goods: was the site hit by a shock? Did more crafters than usual sit idle for lack
     of inputs? (recurse on inputs)
 - Was transport capacity cut?
-- Did word of a shortage make people hoard it, so that buyers asked for more than usual?
+- Did word of a shortage make people hoard it, so that much of what buyers asked for was to put by?
 - Did the price spike?
 
 Only facts that pass their threshold become evidence, every measured fact carries its metric key
@@ -28,7 +28,6 @@ from questless.contracts.model import ContractKind
 from questless.contracts.provenance import Evidence, measure
 from questless.sim.entities import Profession, Site
 from questless.sim.ledger import Asset
-from questless.sim.market import anyone_wants_more
 from questless.sim.shocks import STORYTELLER
 
 if TYPE_CHECKING:
@@ -42,7 +41,7 @@ RECENT_DAYS = 3  # length of the "now" window
 DROP = 0.85  # production below this share of normal counts as a drop
 SHARE_RISE = 0.15  # rise in a profession's idle/hungry/broken share that counts
 PRICE_SPIKE = 1.25
-DEMAND_RISE = 1.25  # buyers asking for this many times the normal amount counts as a rise
+PUT_BY = 0.2  # share of what buyers ask for that must be hoarding before word of it is a cause
 MAX_DEPTH = 3
 SHOCK_MARGIN = 7  # days a shock's effect can outlast it (stocks run down after it ends)
 # A site's output counts as recovered from a shock once its 7-day mean is back above
@@ -79,12 +78,13 @@ def build_chain(
     top: list[int] = []
     if cand.kind is ContractKind.TRANSPORT:
         top += _transport_shocks(walk)
-        if walk.base_tick >= RECENT_DAYS:
-            top += _hoarding(walk, cand.good)  # buyers going short is half of a haul quest
+        top += _hoarding(walk, cand.good)  # buyers going short is half of a haul quest
     elif walk.base_tick >= RECENT_DAYS:
         top += _explain_scarcity(walk, cand.good, depth=0)
         if (idx := _price_spike(walk, cand.good, top)) is not None:
             top = [idx]
+    else:  # too early to know what is normal, but hoarding is counted without comparing
+        top += _hoarding(walk, cand.good)
 
     offset = len(walk.chain)
     for i, ev in enumerate(extra):
@@ -224,19 +224,20 @@ def _share_rise(
 
 
 def _hoarding(walk: _Walk, good: Asset) -> list[int]:
-    """Buyers asking for more of the good than usual while word of a shortage has them hoarding.
-    Whether the word is true isn't judged here: if it is, output fell too, and that is evidence of
-    its own."""
+    """People asking for more of the good than they'd want if nobody had told them it would run
+    short. The market counts that as it clears, so a rumour that changed nobody's bid is never
+    blamed. Whether the word is true isn't judged here: if it is, output fell too, and that is
+    evidence of its own."""
     world = walk.world
     rumours = _rumours(walk, good)
     if not rumours:
         return []
     # Days before anyone had heard say nothing about what the word did.
     days = min(RECENT_DAYS, world.tick - min(s.start for s in rumours) + 1)
-    key, normal_key = ("demand", str(good), days), ("demand", str(good), BASELINE_DAYS)
-    now = measure(world, key, world.tick)
-    normal = measure(world, normal_key, walk.base_tick)
-    if now <= DEMAND_RISE * normal:
+    key, asked_key = ("put_by", str(good), days), ("demand", str(good), days)
+    put_by = measure(world, key, world.tick)
+    asked = measure(world, asked_key, world.tick)
+    if put_by <= PUT_BY * asked:
         return []
     for shock in rumours:
         if id(shock) not in walk.shocks_seen:
@@ -245,49 +246,35 @@ def _hoarding(walk: _Walk, good: Asset) -> list[int]:
         walk.add(
             Evidence(
                 world.tick,
-                "demand_rise",
+                "stocking_up",
                 f"market:{good}",
-                "units_asked_per_day",
-                now,
-                threshold=round(DEMAND_RISE * normal, 2),
-                baseline=normal,
+                "units_put_by_per_day",
+                put_by,
+                threshold=round(PUT_BY * asked, 2),
+                baseline=asked,
                 caused_by=tuple(walk.shocks_seen[id(s)] for s in rumours),
                 measure=(key, world.tick),
-                baseline_measure=(normal_key, walk.base_tick),
+                baseline_measure=(asked_key, world.tick),
             )
         )
     ]
 
 
 def _rumours(walk: _Walk, good: Asset) -> list:
-    """Hoarding shocks people acted on (somebody wanted more because of it, and none stronger was
-    running) on a day of the shortage that recent demand still covers. Once word dies down people
-    sell what they put by, so an ended one explains nothing later. Most recent first."""
-    modifiers, tick = walk.world.modifiers, walk.world.tick
-    first = max(walk.since, tick - RECENT_DAYS + 1)
+    """Hoarding shocks that had people asking for more (and none stronger was running) on one of
+    the last few days, during the shortage. Once word dies down people sell what they put by, so
+    an ended one explains nothing later. Most recent first."""
+    world = walk.world
+    first = max(walk.since, world.tick - RECENT_DAYS + 1)
+    days = [t for t in range(first, world.tick + 1) if world.stats[t].market[good].put_by]
     found = [
         s
-        for s in modifiers.shocks
+        for s in world.modifiers.shocks
         if s.effect is ShockEffect.HOARDING
         and s.good == good
-        and any(
-            s.active(t) and s.factor == modifiers.hoarding(good, t) for t in range(first, tick + 1)
-        )
-        and anyone_wants_more(walk.world, good, s.factor)
-        and _raised_demand(walk.world, s)
+        and any(s.active(t) and s.factor == world.modifiers.hoarding(good, t) for t in days)
     ]
     return sorted(found, key=lambda s: s.start, reverse=True)
-
-
-def _raised_demand(world: World, shock) -> bool:
-    """Whether buyers asked for more once the word was out than just before. In a shortage that was
-    already under way they ask for more every day, rumour or not."""
-    if shock.start < 1 or world.modifiers.hoarding(shock.good, shock.start - 1) > 1:
-        return True  # nothing before it to compare with
-    days = min(RECENT_DAYS, world.tick - shock.start + 1)
-    before = measure(world, ("demand", str(shock.good), RECENT_DAYS), shock.start - 1)
-    after = measure(world, ("demand", str(shock.good), days), shock.start + days - 1)
-    return after > DEMAND_RISE * before
 
 
 def _cited_shocks(walk: _Walk, effect: ShockEffect, site: Site | None = None) -> list:

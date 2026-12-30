@@ -58,7 +58,7 @@ days = [5, 20]
 
 The engine doesn't ask whether the rumour is true, and doesn't tell players. They can find out, because
 the evidence behind a quest shows what was measured. If only the talk is behind a food shortage, it
-says that buyers asked for far more than usual and says nothing of a failed harvest. If the harvest
+says how much of what buyers asked for was only to put by, and says nothing of a failed harvest. If the harvest
 failed as well, it says both.
 
 **A rumour costs one point for each day's use of the good that people try to put by.** In the example

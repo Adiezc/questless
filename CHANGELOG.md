@@ -52,7 +52,7 @@ All notable changes to this project are documented here. The format follows
   Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
 - Rumours: a new shock effect, `hoarding`, makes people try to keep up to ten times their usual stock of one
   good. A storyteller can spread one from the story desk, a world file can schedule one, and a game can start one with
-  `shock(..., good=...)`. Quests name it in their evidence beside a new kind, `demand_rise`, and
+  `shock(..., good=...)`. Quests name it in their evidence beside a new kind, `stocking_up`, and
   show a failed harvest only if there was one. Two new stories: `loose_talk.toml` and
   `false_alarm.toml`. A rumour from the desk lasts at most 20 days. `story_desk()` also gives each pressure's `most_points`. Existing scenarios keep their
   state hashes. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#spread-a-rumour).

@@ -4,6 +4,7 @@
 
 import dataclasses
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -20,10 +21,11 @@ from questless.config import (
 )
 from questless.contracts import causes
 from questless.contracts.summary import summarise
+from questless.export import _event_rows
 from questless.player import ActionError
 from questless.sim.ledger import Asset
 from questless.sim.market import anyone_wants_more, hoarded, stock_target, usual_target
-from questless.sim.shocks import Shock
+from questless.sim.shocks import Modifiers, Shock
 from tests.conftest import SCENARIOS, drought, mine_collapse
 
 TOWN = SCENARIOS / "storytellers_town.toml"
@@ -457,7 +459,7 @@ def test_a_quest_names_the_rumour_and_no_failed_harvest():
     talk = sim.story()[0]
     quest = sim.contract(talk["quests"][0])
     kinds = [e.kind for e in quest.provenance.chain]
-    assert kinds[:2] == ["pressure", "demand_rise"] and "production_drop" not in kinds
+    assert kinds[:2] == ["pressure", "stocking_up"] and "production_drop" not in kinds
     lines = sim.explain(quest.id)
     assert "people wanted up to 5 times their usual stock (talk of a bad harvest, " in lines[0]
     assert "spread by the storyteller" in lines[0]
@@ -481,7 +483,7 @@ def test_a_haul_quest_names_the_rumour_too():
     sim.step(20)
     haul = next(c for c in sim.contracts() if c.kind == "transport" and c.good == "food")
     chain = haul.provenance.chain
-    asked = next(i for i, e in enumerate(chain) if e.kind == "demand_rise")
+    asked = next(i for i, e in enumerate(chain) if e.kind == "stocking_up")
     short = next(e for e in chain if e.kind == "unfilled_demand")
     assert asked in short.caused_by and len(cited_shock_indexes(sim.world, haul)) == 2
     assert not any(sim.audit().values())
@@ -496,7 +498,7 @@ def test_a_true_rumour_is_named_beside_the_failed_harvest():
     both = [c for c in sim.contracts() if len(cited_shock_indexes(sim.world, c)) == 2]
     assert both
     kinds = {e.kind for e in both[0].provenance.chain}
-    assert {"production_drop", "demand_rise"} <= kinds
+    assert {"production_drop", "stocking_up"} <= kinds
     assert not any(sim.audit().values())
 
 
@@ -518,30 +520,82 @@ def test_a_rumour_that_is_over_or_drowned_out_is_not_a_cause():
         hoarding("food", 4, 9, 25),
     ):
         world.modifiers.add(shock)
-    world.stats[25:] = [_asking(s, 500) for s in world.stats[25:]]
+    world.stats[15:20] = [_asking(s, 500, 400) for s in world.stats[15:20]]
+    world.tick = 29
+    world.stats[25:] = [_asking(s, 500, 400) for s in world.stats[25:]]
     walk = causes._Walk(world, base_tick=14, since=20)  # the first ended ten days ago
     assert [s.factor for s in causes._rumours(walk, Asset.FOOD)] == [4]
     assert causes._rumours(walk, Asset.TOOLS) == []
 
 
-def _asking(stats, units):
-    food = dataclasses.replace(stats.market[Asset.FOOD], demand=units)
+def _asking(stats, units, put_by):
+    food = dataclasses.replace(stats.market[Asset.FOOD], demand=units, put_by=put_by)
     return dataclasses.replace(stats, market={**stats.market, Asset.FOOD: food})
 
 
-@pytest.mark.parametrize("before, asked, cited", [(100, 125, 0), (100, 126, 1), (300, 330, 0)])
-def test_buyers_must_ask_for_a_quarter_more_than_normal_and_than_just_before(before, asked, cited):
-    """The last case is a shortage already under way when the word got out."""
+@pytest.mark.parametrize("put_by, cited", [(20, 0), (21, 1)])
+def test_over_a_fifth_of_what_buyers_ask_for_must_be_hoarding(put_by, cited):
     sim = town()
     sim.step(30)
     world = sim.world
-    world.stats[:20] = [_asking(s, 100) for s in world.stats[:20]]
-    world.stats[20:29] = [_asking(s, before) for s in world.stats[20:29]]
-    world.stats[29:] = [_asking(s, asked) for s in world.stats[29:]]
+    world.stats[29] = _asking(world.stats[29], 100, put_by)
     world.tick = 29  # as when a contract is posted, at the end of the day
     world.modifiers.add(hoarding("food", 3, 9, 29))
     walk = causes._Walk(world, base_tick=19, since=27)
     assert len(causes._hoarding(walk, Asset.FOOD)) == cited
+
+
+def test_the_market_counts_only_what_is_asked_for_beyond_the_usual():
+    sim = town()
+    sim.step(20)
+    twin = town()
+    twin.step(20)
+    sim.press("bad_harvest_talk", days=5, why="x")
+    sim.step(1)
+    twin.step(1)
+    talk, calm = (s.world.stats[-1].market[Asset.FOOD] for s in (sim, twin))
+    # On the first day both towns still hold the same food, so the difference is the hoarding.
+    assert calm.put_by == 0 and talk.demand - talk.put_by == calm.demand
+    sim.step(5)
+    assert sim.world.stats[-1].market[Asset.FOOD].put_by == 0
+
+
+@pytest.mark.parametrize("seed", [2, 3])
+def test_a_rumour_nobody_could_afford_to_act_on_is_never_named(seed):
+    """Smiths short of coin can't ask for more ore, whatever they hear. Their real shortage must
+    not be blamed on the talk."""
+    cfg = dataclasses.replace(load_scenario(SCENARIOS / "mine_disaster.toml"), seed=seed)
+    sim, twin = Simulation.from_scenario(cfg), Simulation.from_scenario(cfg)
+    sim.step(25)
+    sim.shock("hoarding", 10, 20, "Ore talk", good="iron_ore")
+    sim.step(20)
+    twin.step(45)
+    ids = [c.id for c in sim.contracts()]
+    assert ids and ids == [c.id for c in twin.contracts()]
+    assert not any("ore talk" in line for i in ids for line in sim.explain(i))
+
+
+def test_a_rumour_in_the_first_days_is_named_too():
+    sim = town()
+    sim.press("bad_harvest_talk", days=20, why="x")
+    sim.step(20)
+    assert sim.contracts() and sim.story()[0]["quests"]
+    assert not any(sim.audit().values())
+
+
+def test_both_causes_of_an_upstream_shortage_are_linked(monkeypatch):
+    world = town().world
+    walk = causes._Walk(world, base_tick=0, since=0)
+    monkeypatch.setattr(causes, "measure", lambda w, key, tick: float(key[-1] == 3))
+    monkeypatch.setattr(causes, "_explain_scarcity", lambda *a: [4, 5])
+    i = causes._share_rise(walk, "miner", "hungry", "hunger", Asset.FOOD, 0)
+    assert walk.chain[i].caused_by == (4, 5)
+
+
+def test_an_export_says_what_was_hoarded():
+    arm = SimpleNamespace(changes={})
+    world = SimpleNamespace(modifiers=Modifiers([hoarding("food", 3)]))
+    assert _event_rows(world, arm)[0][-1] == "hoarding x3 for food (scenario)"
 
 
 def test_a_rumour_nobody_acted_on_is_never_named():
@@ -587,6 +641,7 @@ def test_a_rumour_needs_buyers_to_have_asked_for_more():
     sim = town()
     sim.step(30)
     sim.world.modifiers.add(hoarding("food", 3, 9, 28))  # added late, so nobody ever acted on it
+    sim.world.tick = 29  # as when a contract is posted
     walk = causes._Walk(sim.world, base_tick=25, since=28)
     assert causes._hoarding(walk, Asset.FOOD) == [] and walk.chain == []
 
