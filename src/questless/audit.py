@@ -316,6 +316,90 @@ def _replay_lenient(
     return world, dropped, rejected
 
 
+@dataclass(frozen=True)
+class WithoutHelp:
+    """An institution's fate with the player's coin and in a replay without it, up to today."""
+
+    institution: str
+    helped_with: int  # coin given in rescues and gifts
+    # "open", "failed", "closed" by its founder, or "missing" if it was never founded.
+    fate: str
+    fate_without: str
+    failed: int | None  # tick it failed, if it has
+    failed_without: int | None
+    customers_lost: int  # coin its customers are still owed, or never got
+    customers_lost_without: int
+    # False if some other thing the player did couldn't be repeated without the help.
+    conclusive: bool
+
+    def render(self, name: str) -> str:
+        without = {
+            "open": "still be open",
+            "closed": "have been closed by its founder too",
+            "missing": "never have been founded",
+            "failed": f"have failed on day {self.failed_without}, with customers still short "
+            f"{self.customers_lost_without} coin",
+        }
+        text = f"Without your {self.helped_with} coin, {name} would {without[self.fate_without]}."
+        if self.fate == "failed":
+            text += (
+                f" With it, it failed on day {self.failed}, with customers still short "
+                f"{self.customers_lost} coin."
+            )
+        elif self.fate == "closed":
+            text += " With it, its founder closed it."
+        if not self.conclusive:
+            text += " Some of your other actions couldn't be repeated, so this is a guess."
+        return text
+
+
+def _helps(world: World, entry: dict[str, Any], inst_id: str) -> bool:
+    args = entry["args"]
+    if entry["action"] == "support":
+        return args["institution_id"] == inst_id
+    appeal = world.appeals.get(args["appeal_id"]) if entry["action"] == "rescue" else None
+    return appeal is not None and appeal.institution == inst_id
+
+
+def help_given(world: World, inst_id: str) -> int:
+    """Coin the player has put into ``inst_id`` since it opened, in rescues and gifts."""
+    return sum(e["args"]["coin"] for e in world.actions if _helps(world, e, inst_id))
+
+
+def without_help(world: World, inst_id: str) -> WithoutHelp:
+    """Replay the run without any coin the player gave ``inst_id``. Everything else they did is
+    repeated, except that keeping the coin might have let them do more, which nobody can know."""
+
+    kept = [e for e in world.actions if not _helps(world, e, inst_id)]
+    coin = help_given(world, inst_id)
+    twin, dropped, rejected = _replay_lenient(world, world.config, kept, world.tick)
+
+    def fate(w: World) -> tuple[str, int | None, int]:
+        inst = w.institutions.get(inst_id)
+        if inst is None:
+            return "missing", None, 0
+        if inst.is_open:
+            return "open", None, 0
+        failed = (
+            e.tick for e in w.institution_events if e.institution == inst_id and e.kind == "failed"
+        )
+        day = next(failed, None)
+        return "closed" if day is None else "failed", day, inst.owed
+
+    (now, failed, lost), (then, failed_without, lost_without) = fate(world), fate(twin)
+    return WithoutHelp(
+        inst_id,
+        coin,
+        now,
+        then,
+        failed,
+        failed_without,
+        lost,
+        lost_without,
+        conclusive=not dropped and not rejected,
+    )
+
+
 def _counterpart(real: World, twin: World, contract_id: str) -> str | None:
     original = real.contracts.contracts[contract_id]
     for c in twin.contracts.contracts.values():

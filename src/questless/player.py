@@ -27,7 +27,7 @@ from questless.charter import parse_charter
 from questless.config import ConfigError, ShockEffect, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import institutions
+from questless.sim import appeals, institutions
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Site
 from questless.sim.ledger import Asset
@@ -220,6 +220,8 @@ def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
     law = world.config.law
     if not law.players_may_found:
         raise ActionError("this world doesn't let players found institutions")
+    if not isinstance(charter, dict):
+        raise ActionError("charter: expected a table")
     try:
         inst_id = _name(institution_id, "institution_id")
         parsed = parse_charter(charter, "charter", law)
@@ -250,6 +252,24 @@ def support(world: World, institution_id: str, coin: int) -> str:
     return institution_id
 
 
+def rescue(world: World, appeal_id: str, coin: int) -> int:
+    """Answer an institution's appeal, in full or in part. Paid back with a bonus if it recovers,
+    and only after its customers if it fails. Returns the coin it still needs."""
+    appeal = world.appeals.get(appeal_id) if isinstance(appeal_id, str) else None
+    if appeal is None:
+        raise ActionError(f"no appeal {appeal_id!r}")
+    if appeal.status is not appeals.AppealStatus.OPEN:
+        raise ActionError(f"{appeal_id} is {appeal.status}, not open")
+    _institution(world, appeal.institution)
+    coin = _positive(coin)
+    if coin > appeal.left:
+        raise ActionError(f"{appeal_id} needs only {appeal.left} more")
+    if world.ledger.balance(PLAYER, Asset.COIN) < coin:
+        raise ActionError(f"you don't have {coin} coin")
+    appeals.rescue(world, appeal, PLAYER, coin)
+    return appeal.left
+
+
 def close(world: World, institution_id: str) -> str:
     """Close an institution the player founded. Customers are paid first, then the charter's
     ``remainder``, once its loans are in."""
@@ -257,11 +277,14 @@ def close(world: World, institution_id: str) -> str:
     if inst.founder != PLAYER:
         raise ActionError(f"you didn't found {institution_id!r}")
     institutions.wind_up(world, inst, "closing")
+    if (appeal := appeals.live_for(world, institution_id)) is not None:
+        appeals.withdraw(world, appeal)
     return institution_id
 
 
 def _institution(world: World, institution_id: str) -> institutions.Institution:
-    inst = world.institutions.get(institution_id)
+    known = isinstance(institution_id, str)
+    inst = world.institutions.get(institution_id) if known else None
     if inst is None:
         raise ActionError(f"no institution {institution_id!r}")
     if not inst.is_open:
@@ -280,6 +303,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "press": press,
     "found": found,
     "support": support,
+    "rescue": rescue,
     "close": close,
 }
 

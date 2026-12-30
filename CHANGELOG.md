@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Appeals. An institution in trouble asks for help before it fails, with re-measurable reasons. A
+  player can `rescue` it, in full or in part, and is paid back with 20% on top if it recovers, or
+  after its customers if it fails. A bank that asked for help stops lending until it's sound.
+  `[chartering]` also limits court fees and how long any term in a charter may run.
+  `Simulation.without_help()` replays the run without the player's coin. The dashboard shows
+  appeals on the quest board and has an Institutions tab, and offers `bank_run` and
+  `chartered_town`. State hashes change only in worlds with institutions.
 - A way in for game makers. `questless new my-world` makes a folder with a world of your own (from
   the town or the space station) and a small browser game that runs on it. `questless serve` runs
   a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on
