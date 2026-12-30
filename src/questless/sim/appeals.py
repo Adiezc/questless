@@ -19,6 +19,7 @@ out, and it carries the same kind of re-measurable evidence as a quest.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
@@ -105,7 +106,8 @@ def _in_need(world: World, inst: Institution) -> bool:
         return True
     earlier = world.stats[-SOON - 1].institutions.get(inst.id) if len(world.stats) > SOON else None
     shrinking = earlier is not None and books.own_money < earlier.own_money
-    return shrinking and books.own_money < SOON * inst.wage_bill
+    a_day = inst.wage_bill + kit.claims_a_day(world, inst)
+    return shrinking and books.own_money < SOON * a_day
 
 
 def _post(world: World, inst: Institution) -> None:
@@ -135,7 +137,8 @@ def _expected_failure(world: World, inst: Institution) -> int:
     grace = inst.charter.if_it_fails.grace_days
     if inst.trouble_days:
         return world.tick + max(grace - inst.trouble_days, 1)
-    left = max(kit.own_money(world, inst), 0) // max(inst.wage_bill, 1)
+    a_day = max(math.ceil(inst.wage_bill + kit.claims_a_day(world, inst)), 1)
+    left = max(kit.own_money(world, inst), 0) // a_day
     return world.tick + left + grace
 
 

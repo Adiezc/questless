@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Posts: a player holds a job at an institution and makes its decisions.
 
-A judge rules on cases, a lender turns loans down and a teacher picks students. ``agenda`` lists
+A judge rules on cases, a lender turns loans down, a teacher picks students and an insurer chooses
+whom to cover. ``agenda`` lists
 what is waiting today, with the facts and what the usual rule would do. The player's decisions stay
 inside the charter, so holding a post gives no power the institution didn't already have.
 
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from questless.sim.world import World
 
 LEND, REFUSE = "lend", "refuse"
+COVER = "cover"
 ADMIT, TURN_AWAY = "admit", "turn_away"
 RULE = "rule"
 
@@ -36,7 +38,7 @@ class Question:
     """Something waiting for whoever holds the post."""
 
     id: str  # "case:bank-0004", "loan:npc-0012", "loan:others" or "place:npc-0007"
-    kind: str  # "case", "loan" or "place"
+    kind: str  # "case", "loan", "place" or "cover"
     person: str | None  # NPC id; None for "loan:others"
     choices: tuple[str, ...]
     usual: dict[str, Any]  # what happens if the player leaves it to the deputy
@@ -65,7 +67,7 @@ def leave(world: World, inst: Institution) -> None:
 def agenda(world: World, inst: Institution) -> list[Question]:
     """What is waiting at ``inst`` today: cases first, then loans, then places. It's read from the
     state of the world now, so someone may still change their mind before the day is over."""
-    return [*_cases(world, inst), *_loans(world, inst), *_places(world, inst)]
+    return [*_cases(world, inst), *_loans(world, inst), *_places(world, inst), *_cover(world, inst)]
 
 
 def _cases(world: World, court: Institution) -> list[Question]:
@@ -166,6 +168,29 @@ def _places(world: World, inst: Institution) -> list[Question]:
             },
         )
         for rank, (worth, npc_id) in enumerate(wanting[: 3 * free])
+    ]
+
+
+def _cover(world: World, inst: Institution) -> list[Question]:
+    terms = inst.charter.cover
+    if terms is None:
+        return []
+    return [
+        Question(
+            id=f"cover:{npc_id}",
+            kind="cover",
+            person=npc_id,
+            choices=(COVER, REFUSE),
+            usual={"choice": COVER},
+            facts={
+                "job": str(world.npcs[npc_id].profession),
+                "idle_share": round(kit.risk(world.npcs[npc_id]), 2),
+                "holds": kit.coin_of(world, npc_id),
+                "premium": terms.premium,
+                "pays": terms.pays,
+            },
+        )
+        for npc_id in inst.applied
     ]
 
 

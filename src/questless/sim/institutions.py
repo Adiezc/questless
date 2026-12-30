@@ -31,7 +31,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
-from questless.charter import FOUNDER_GETS, SAVERS, Charter, Loans
+from questless.charter import FOUNDER_GETS, MEMBERS, SAVERS, Charter, Cover, Loans
 from questless.contracts.provenance import Evidence, measure
 from questless.sim.alloc import allocate, split
 from questless.sim.entities import NPC, TOWN, institution_account
@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
 INCOME_WINDOW = 30  # days of income a would-be student looks back on
 WHY_WINDOW = 60  # days before a failure that its explanation covers
+WEEK = 7  # days a member's work is judged over, and between premiums
 GRANT_WINDOW = 10  # days of grants that show what the town is really paying
 MONTH = 30  # days of wages an institution on its feet should be able to cover
 
@@ -86,6 +87,14 @@ class Student:
     def untaught(self) -> int:
         """Tuition for days not yet taught: still the student's money."""
         return math.ceil(self.tuition * self.days_left / self.days)
+
+
+@dataclass
+class Member:
+    """Someone an institution insures."""
+
+    joined: int  # tick
+    claimed: int = 0  # days paid for in this bad spell
 
 
 @dataclass
@@ -156,6 +165,9 @@ EVENTS = {
     "loan_refused": "{holder} refused {borrower} a loan of {coin} coin at {name}.",
     "turned_away": "{holder} turned {student} away from {name}.",
     "written_off": "{name} gave up on {coin} coin owed by {borrower}.",
+    "joined": "{name} took on {count} new members.",
+    "claims": "{name} owed {count} members {coin} coin for lost work, the first claims in a while.",
+    "cover_refused": "{holder} refused to cover {person} at {name}.",
     "graduated": "{student} finished a course at {name}: skill {before} to {after}.",
     "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
     "closing": "{founder} closed {name}. It owed its customers {owed} coin and had {cash} in cash.",
@@ -184,6 +196,10 @@ class InstitutionReport:
     borrowers: int
     students: int
     cases: int  # waiting for a ruling here
+    members: int  # people insured
+    premiums: int
+    claims_paid: int
+    claims_unpaid: int  # claimed today and not paid
     trouble_days: int  # in a row, up to and including today
     needed: int  # coin that would put it back on its feet; 0 if it's fine
 
@@ -199,6 +215,10 @@ class Institution:
     working: int = 0  # staff paid today, or yesterday until wages are paid
     savings: dict[str, int] = field(default_factory=dict)  # NPC id -> coin
     students: dict[str, Student] = field(default_factory=dict)
+    members: dict[str, Member] = field(default_factory=dict)
+    unpaid_claims: dict[str, int] = field(default_factory=dict)  # NPC id -> coin
+    applied: list[str] = field(default_factory=list)  # asked for cover, answered tonight
+    turned_down: set[str] = field(default_factory=set)  # refused cover, so they don't ask again
     loans: dict[str, Loan] = field(default_factory=dict)
     refused_credit: set[str] = field(default_factory=set)  # people whose loan it lost coin on
     claims: dict[str, dict[str, int]] = field(default_factory=dict)  # winding up: who is owed
@@ -250,7 +270,7 @@ class Institution:
         """To customers. While winding up, what is still unpaid of it."""
         if not self.is_open:
             return sum(sum(c.values()) for c in self.claims.values())
-        return sum(self.savings.values()) + self.untaught
+        return sum(self.savings.values()) + self.untaught + sum(self.unpaid_claims.values())
 
 
 def cash(world: World, inst: Institution) -> int:
@@ -271,10 +291,20 @@ def month_of_wages(world: World, inst: Institution) -> int:
     return math.ceil(MONTH * max(inst.wage_bill - grant, 0))
 
 
+def claims_a_day(world: World, inst: Institution) -> float:
+    """What claims have been costing lately, beyond premiums."""
+    if inst.charter.cover is None:
+        return 0.0
+    days = [s.institutions.get(inst.id) for s in world.stats[-GRANT_WINDOW:]]
+    cost = [d.claims_paid + d.claims_unpaid - d.premiums for d in days if d is not None]
+    return max(sum(cost) / len(cost), 0.0) if cost else 0.0
+
+
 def spare_money(world: World, inst: Institution) -> int:
-    """Its own money beyond every doubtful loan and a month of wages. Below zero, this is the hole
-    it needs filled."""
-    return own_money(world, inst) - inst.doubtful - month_of_wages(world, inst)
+    """Its own money beyond every doubtful loan and a month of wages and claims. Below zero, this
+    is the hole it needs filled."""
+    month = month_of_wages(world, inst) + math.ceil(MONTH * claims_a_day(world, inst))
+    return own_money(world, inst) - inst.doubtful - month
 
 
 def free_cash(world: World, inst: Institution) -> int:
@@ -337,12 +367,14 @@ def wind_up(world: World, inst: Institution, kind: str) -> None:
     """Stop trading, turn what customers are owed into claims, and pay what can be paid now."""
     owed = {SAVERS: dict(sorted(inst.savings.items()))}
     owed["students"] = {n: s.untaught for n, s in sorted(inst.students.items()) if s.untaught}
+    owed[MEMBERS] = dict(sorted(inst.unpaid_claims.items()))
     facts: dict[str, Any] = {"owed": inst.owed, "cash": cash(world, inst)}
     if kind == "closing":
         facts["founder"] = inst.founder
     inst.standing = Standing.WINDING_UP
     inst.claims = {who: owed[who] for who in inst.charter.if_it_fails.pay_first if owed[who]}
     inst.savings, inst.students, inst.staff, inst.desk = {}, {}, [], None
+    inst.members, inst.unpaid_claims, inst.applied = {}, {}, []
     inst.working = 0
     tell(world, inst, kind, **facts)
     _pay_claims(world, inst)
@@ -509,12 +541,14 @@ def evening(
             _grant(world, inst)
         _collect(world, inst, start_coin, got)
         if inst.is_open:
+            _collect_premiums(world, inst)
             _pay_staff(world, inst)
     _file_cases(world)
     for inst in _open(world):
         _hear(world, inst)
         _teach(world, inst)
         _enrol(world, inst)
+        _insure(world, inst)
         _pay_player(world, inst)
     _save(world)
     reports = {}
@@ -522,7 +556,8 @@ def evening(
         if inst.is_open:
             _tax(world, inst)
             t = inst.today
-            trouble = t["wages_unpaid"] or t["refused"] or own_money(world, inst) < 0
+            unpaid = t["wages_unpaid"] or t["refused"] or inst.unpaid_claims
+            trouble = unpaid or own_money(world, inst) < 0
             inst.trouble_days = inst.trouble_days + 1 if trouble else 0
         else:
             _pay_claims(world, inst)
@@ -830,6 +865,116 @@ def applicants(world: World, inst: Institution) -> list[tuple[float, str]]:
     return [(-worth, npc_id) for worth, npc_id in sorted(offers)]
 
 
+def usual_work(npc: NPC) -> float:
+    """Units a day ``npc`` made before the last week; 0 if it's too new to say."""
+    before = list(npc.history)[:-WEEK]
+    if len(before) < 2 * WEEK:
+        return 0.0
+    return sum(sum(r.produced.values()) for r in before) / len(before)
+
+
+def out_of_work(npc: NPC) -> bool:
+    """Whether ``npc`` made less than half as much as usual over the last week. Someone who held
+    back because their goods weren't selling doesn't count: that was a choice."""
+    week = list(npc.history)[-WEEK:]
+    if sum(r.slack for r in week) > WEEK // 2:
+        return False
+    made = sum(sum(r.produced.values()) for r in week)
+    return made < 0.5 * WEEK * usual_work(npc)
+
+
+def _collect_premiums(world: World, inst: Institution) -> None:
+    """Weekly, from the day each member joined. Whoever can't pay loses their cover."""
+    terms = inst.charter.cover
+    if terms is None:
+        return
+    for npc_id, member in list(inst.members.items()):
+        if (world.tick - member.joined) % WEEK or world.tick == member.joined:
+            continue
+        if coin_of(world, npc_id) < terms.premium:
+            del inst.members[npc_id]
+            continue
+        pay(world, npc_id, inst.account, terms.premium, "premium")
+        inst.today["premiums"] += terms.premium
+        inst.today["income"] += terms.premium
+
+
+def _insure(world: World, inst: Institution) -> None:
+    """Pay claims, oldest debts first, then take on new members."""
+    terms = inst.charter.cover
+    if terms is None:
+        return
+    claims = []
+    for npc_id, member in inst.members.items():
+        if not out_of_work(world.npcs[npc_id]):
+            member.claimed = 0
+        elif member.claimed < terms.most_days and world.tick >= member.joined + terms.wait_days:
+            member.claimed += 1
+            claims.append(npc_id)
+    recent = [s.institutions.get(inst.id) for s in world.stats[-MONTH:]]
+    quiet = not any(d and d.claims_paid + d.claims_unpaid for d in recent)
+    if claims and quiet:
+        tell(world, inst, "claims", count=len(claims), coin=len(claims) * terms.pays)
+    for npc_id in claims:
+        inst.unpaid_claims[npc_id] = inst.unpaid_claims.get(npc_id, 0) + terms.pays
+    # Like wages, claims never come out of savings or untaught tuition.
+    others = sum(inst.savings.values()) + inst.untaught
+    free = min(cash(world, inst) - inst.untaught, cash(world, inst) + inst.lent_out - others)
+    paid = allocate(max(free, 0), inst.unpaid_claims.items(), world.rng.stream("institutions"))
+    for npc_id, coin in sorted(paid.items()):
+        pay(world, inst.account, npc_id, coin, "claim")
+        _reduce(inst.unpaid_claims, npc_id, coin)
+        inst.today["claims_paid"] += coin
+    inst.today["claims_unpaid"] = min(sum(inst.unpaid_claims.values()), len(claims) * terms.pays)
+    _take_on(world, inst, terms)
+
+
+def _take_on(world: World, inst: Institution, terms: Cover) -> None:
+    """Cover whoever asked yesterday, then see who is asking for tomorrow. The day in between lets a
+    player who works here see every name."""
+    joined = 0
+    for npc_id in [n for n in inst.applied if n in set(would_join(world, inst))]:
+        decision = _decision(inst, f"cover:{npc_id}")
+        if inst.desk and decision:
+            inst.desk.done += 1
+            if decision.choice == "refuse":
+                inst.turned_down.add(npc_id)
+                tell(world, inst, "cover_refused", holder=inst.desk.holder, person=npc_id)
+                continue
+        pay(world, npc_id, inst.account, terms.premium, "premium")
+        inst.today["premiums"] += terms.premium
+        inst.today["income"] += terms.premium
+        inst.members[npc_id] = Member(world.tick)
+        joined += 1
+    if joined:
+        tell(world, inst, "joined", count=joined)
+    inst.applied = [n for n in would_join(world, inst) if n not in inst.turned_down]
+
+
+def would_join(world: World, inst: Institution) -> list[str]:
+    """People who would buy this cover today. They compare the premium with what they'd expect to
+    claim, judging by how often they've been out of work, so those most at risk are keenest."""
+    terms, law = inst.charter.cover, world.config.law
+    if terms is None or not inst.working or not trusted(world, inst):
+        return []
+    covered = {n for i in world.institutions.values() for n in i.members}
+    out = []
+    for npc in world.npcs_in_order():
+        if npc.id in covered or not usual_work(npc) or out_of_work(npc):
+            continue
+        if coin_of(world, npc.id) < law.withdraw_below + terms.premium:
+            continue
+        if terms.premium <= WEEK * terms.pays * max(risk(npc), law.feared_risk):
+            out.append(npc.id)
+    return out
+
+
+def risk(npc: NPC) -> float:
+    """Share of recent days ``npc`` made nothing."""
+    days = [r for r in npc.history if not r.slack]
+    return sum(not r.produced for r in days) / len(days) if days else 0.0
+
+
 def _save(world: World) -> None:
     """People put part of their spare coin in the bank that shares most of its fees."""
     law = world.config.law
@@ -878,6 +1023,10 @@ def _report(world: World, inst: Institution) -> InstitutionReport:
         borrowers=len(inst.loans),
         students=len(inst.students),
         cases=_cases(world)[inst.id],
+        members=len(inst.members),
+        premiums=t["premiums"],
+        claims_paid=t["claims_paid"],
+        claims_unpaid=t["claims_unpaid"],
         trouble_days=inst.trouble_days,
         needed=_needed(world, inst) if inst.is_open else 0,
     )
@@ -927,12 +1076,17 @@ def reasons(world: World, inst: Institution, kind: str, metric: str) -> tuple[Ev
         roots.append(add("loans_lost", "lost", window, []))
     if total("grant_missed", window):
         roots.append(add("grant_missed", "grant_missed", window, []))
-    if total("income", window) < total("wages_paid", window):
+    if total("claims_paid", window) > total("premiums", window):
+        roots.append(add("claims_high", "claims_paid", window, [], "premiums"))
+    elif total("income", window) < total("wages_paid", window):
         roots.append(add("income_short", "income", window, [], "wages_paid"))
     effects = []
     if total("refused", 1):  # today's only: the same coin is asked for again every day
         lost = [i for i in roots if chain[i].kind == "loans_lost"]
         effects.append(add("savers_refused", "refused", 1, lost))
+    if total("claims_unpaid", 1):
+        high = [i for i in roots if chain[i].kind == "claims_high"]
+        effects.append(add("claims_unpaid", "claims_unpaid", 1, high))
     if total("wages_unpaid", grace):
         effects.append(add("staff_unpaid", "wages_unpaid", grace, roots))
     if total("own_money", 1) < 0:
@@ -948,10 +1102,16 @@ def reasons(world: World, inst: Institution, kind: str, metric: str) -> tuple[Ev
 def check(world: World) -> None:
     """The promises the charter makes, checked every day like the ledger."""
     for inst in world.institutions.values():
-        books = [*inst.savings.items(), *((b.borrower, b.owed) for b in inst.loans.values())]
+        books = [
+            *inst.savings.items(),
+            *inst.unpaid_claims.items(),
+            *((b.borrower, b.owed) for b in inst.loans.values()),
+        ]
         if bad := [n for n, coin in books if n not in world.npcs or coin <= 0]:
             raise AssertionError(f"institution {inst.id}: bad entries for {bad}")
-        if inst.is_open and own_money(world, inst) + inst.lost < 0:
+        # Loans that go bad and claims it can't pay are the only ways to end up below zero.
+        excused = inst.lost + sum(inst.unpaid_claims.values())
+        if inst.is_open and own_money(world, inst) + excused < 0:
             raise AssertionError(f"institution {inst.id} spent its customers' money")
         if inst.standing is Standing.CLOSED and (cash(world, inst) or inst.loans):
             raise AssertionError(f"institution {inst.id} is closed but still holds something")
@@ -979,6 +1139,7 @@ def state(world: World) -> dict[str, Any]:
                 i.claims,
                 [i.repaid, i.trouble_days, i.distrusted, i.careful, i.lent, i.lost, i.fee_carry],
                 [[r.giver, r.given, r.principal, r.bonus, r.ready] for r in i.rescues],
+                *([_cover_state(i)] if i.charter.cover else []),
                 # Only once a player has worked here, so other worlds keep their hashes.
                 *([_post_state(i)] if i.desk or i.player_days else []),
             ]
@@ -987,6 +1148,12 @@ def state(world: World) -> dict[str, Any]:
         "events": [[e.tick, e.institution, e.kind, e.facts] for e in world.institution_events],
         "skill": {n.id: n.traits.skill for n in world.npcs_in_order()},
     }
+
+
+def _cover_state(inst: Institution) -> list[Any]:
+    members = [[n, m.joined, m.claimed] for n, m in inst.members.items()]
+    owed = sorted(inst.unpaid_claims.items())
+    return [members, owed, inst.applied, sorted(inst.turned_down)]
 
 
 def _post_state(inst: Institution) -> list[Any]:
