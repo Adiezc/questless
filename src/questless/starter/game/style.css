@@ -60,7 +60,7 @@ button {
   cursor: pointer;
 }
 button.main { background: var(--act); color: var(--on-act); }
-button:disabled { opacity: .5; cursor: default; }
+[aria-busy] button { opacity: .6; cursor: progress; }
 button.link { border: 0; padding: 0; text-decoration: underline; }
 :focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
 

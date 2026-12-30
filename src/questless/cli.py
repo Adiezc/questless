@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import io
 import json
 import math
 import os
@@ -180,6 +181,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a name this terminal can't show isn't an error
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
     if args.command == "run":
         return _run(args)
     if args.command == "replay":
@@ -406,7 +410,8 @@ def _new(args: argparse.Namespace) -> int:
     print("  world.toml   your world: its goods, jobs, places and troubles")
     print("  game/        a small game that runs on it, in plain HTML and JavaScript")
     print("  README.md    what to change first")
-    print(f"\nPlay it:\n  cd {shlex.quote(str(folder))}\n  questless serve")
+    quoted = f'"{folder}"' if os.name == "nt" else shlex.quote(str(folder))
+    print(f"\nPlay it:\n  cd {quoted}\n  questless serve")
     return 0
 
 
@@ -432,6 +437,11 @@ def _serve(args: argparse.Namespace) -> int:
         return 2
     except BAD_INPUT as exc:
         return _bad_input(args.save, exc)
+    try:
+        game.write_save()  # find out now, not after an evening's play
+    except OSError as exc:
+        print(f"could not save to {args.save}: {exc}", file=sys.stderr)
+        return 2
     try:
         server = Server(
             game,

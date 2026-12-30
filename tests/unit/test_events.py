@@ -10,6 +10,7 @@ import pytest
 
 from questless import Simulation
 from questless.audit import NotReplayable
+from questless.player import ActionError
 
 
 def play(sim: Simulation) -> None:
@@ -145,3 +146,25 @@ def test_a_world_moved_behind_its_back_is_replayed_or_refused():
     sim.world.step()
     with pytest.raises(NotReplayable):
         sim.events()
+
+
+def test_a_hauling_job_reports_what_was_really_hauled_and_paid():
+    """Some of the stranded goods can move before the player arrives, and the pay shrinks."""
+    sim = Simulation.from_scenario("bandits")
+    sim.events()
+    partial = 0
+    for _ in range(sim.config.days):
+        for c in sim.contracts("open"):
+            if c.kind == "transport" and sim.day - c.created_tick >= 3:
+                before = sim.player()["coin"]
+                try:
+                    sim.accept(c.id)
+                    sim.deliver(c.id)
+                except ActionError:
+                    continue
+                data = sim.events()[-1]["data"]
+                assert data["paid"] == sim.player()["coin"] - before
+                assert data["delivered"] == c.outcome["hauled"]
+                partial += data["delivered"] < data["qty"]
+        sim.step()
+    assert partial

@@ -38,7 +38,18 @@ from questless.player import ACTIONS, ActionError, quote_buy, quote_caravan
 FORMAT = "questless-api/1"
 MAX_BODY = 64 * 1024
 MAX_DAYS = 365  # per request, so one call can't hold the world for minutes
-LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
+# Fixed, because on Windows other programs can change what the system calls a script, and a browser
+# won't run one that arrives as plain text.
+FILE_TYPES = {
+    ".html": "text/html",
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".wasm": "application/wasm",
+}
 
 
 class ApiError(Exception):
@@ -223,14 +234,17 @@ class Game:
             self.run = secrets.token_hex(4)
             return {"day": 0, "run": self.run}
 
-    def _changed(self) -> None:
-        """Write the save after every change. A crash part-way leaves the last good save."""
+    def write_save(self) -> None:
+        """Write the save file, if there is one. A crash part-way leaves the last good save."""
         if self.save is None:
             return
         part = self.save.with_name(self.save.name + ".part")
+        persistence.save(self.sim.world, part)
+        os.replace(part, self.save)
+
+    def _changed(self) -> None:
         try:
-            persistence.save(self.sim.world, part)
-            os.replace(part, self.save)
+            self.write_save()
         except OSError as exc:  # the change itself happened, so don't fail the request
             print(f"could not save to {self.save}: {exc}", file=sys.stderr)
 
@@ -267,8 +281,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _answer(self, route: Callable[[], None]) -> None:
         self._body_read = False
+        chunked = "Transfer-Encoding" in self.headers
+        if chunked or (self.command != "POST" and "Content-Length" in self.headers):
+            self.close_connection = True  # nobody reads this body, so don't take it for a request
         try:
             self._check_host()
+            if chunked:
+                raise ApiError(HTTPStatus.LENGTH_REQUIRED, "bad_request", "send a Content-Length")
             route()
         except ApiError as exc:
             self._error(exc)
@@ -359,8 +378,12 @@ class Handler(BaseHTTPRequestHandler):
         file = root.joinpath(*parts).resolve()
         if not file.is_relative_to(root) or not file.is_file():
             raise self._no_such()
-        kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
-        if kind.startswith("text/") or kind == "application/javascript":
+        kind = (
+            FILE_TYPES.get(file.suffix.lower())
+            or mimetypes.guess_type(file.name)[0]
+            or "application/octet-stream"
+        )
+        if kind.startswith("text/"):
             kind += "; charset=utf-8"
         self._send(HTTPStatus.OK, file.read_bytes(), kind)
 
@@ -371,7 +394,10 @@ class Handler(BaseHTTPRequestHandler):
         point its own name here and act as the game (DNS rebinding)."""
         if not self.server.local:
             return
-        name = urlsplit(f"//{self.headers.get('Host', '')}").hostname
+        try:
+            name = urlsplit(f"//{self.headers.get('Host', '')}").hostname
+        except ValueError:
+            name = None
         if name not in LOCAL_HOSTS:
             raise ApiError(HTTPStatus.FORBIDDEN, "forbidden", "use http://localhost")
 

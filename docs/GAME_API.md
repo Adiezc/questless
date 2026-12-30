@@ -48,7 +48,8 @@ no way to do it in time. A job can be delivered on any day before its `deadline`
 `days` in `/v1/world` is how long the author meant the world to last. It doesn't stop then.
 
 Troubles are listed only once they've started, and nothing says how long they'll last. The world
-file's `description` and `seed` aren't given out either, because they can give the plot away.
+file's `description` and `seed` aren't given out either, because they can give the plot away. The world's `name` is shown, so don't call it
+"Mine Disaster" if that's meant to be a surprise.
 
 ## Doing
 
@@ -60,7 +61,7 @@ file's `description` and `seed` aren't given out either, because they can give t
 | `accept`, `deliver`, `abandon` | `contract_id` | The job's id |
 | `buy`, `sell` | `good`, `qty` | How many changed hands, which can be fewer than you asked |
 | `caravan` | `good`, `qty` | The day it arrives |
-| `shock` | `effect`, `factor`, `duration`, `name`, and `site` for `site_output` | Its name |
+| `shock` | `effect`, `factor`, `duration`, `name`, and `site` for `site_output`. `factor` is from 0 to 1,000,000 | Its name |
 | `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
 | `support` | `institution_id`, `coin` | Its id |
 | `close` | `institution_id` | Its id |
@@ -92,6 +93,7 @@ The answer has a 4xx status and says why, in words you can show a player:
 | 400, 411, 413, 415 | `bad_request` | The request is malformed. A POST needs `Content-Type: application/json`. |
 | 401, 403 | `unauthorized`, `forbidden` | Wrong token, or a wrong host name |
 | 404 | `not_found` | No such address, job, person or good |
+| 501 | none | Only GET and POST are understood |
 | 500 | `internal` | A bug in Questless. The terminal running it says more; please report it. |
 
 ## Events
@@ -149,5 +151,5 @@ QUESTLESS_TOKEN=pick-something-long questless serve --host 0.0.0.0
 # on the phone: http://<this computer's address>:8777/#token=pick-something-long
 ```
 
-Other clients send it as `Authorization: Bearer pick-something-long`. The connection isn't encrypted,
+Use only letters, digits and hyphens in it. Other clients send it as `Authorization: Bearer pick-something-long`. The connection isn't encrypted,
 so do this only on a network you trust.

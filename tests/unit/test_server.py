@@ -5,6 +5,7 @@
 import contextlib
 import http.client
 import json
+import socket
 import threading
 import time
 
@@ -12,7 +13,9 @@ import pytest
 
 from questless import Simulation, bundled
 from questless.config import load_scenario
-from questless.server import MAX_BODY, Game, Server
+from questless.server import MAX_BODY, Game, Handler, Server
+
+FLOOD = {"effect": "site_output", "site": "farms", "duration": 5, "name": "Flood", "factor": 0.5}
 
 
 class Client:
@@ -119,6 +122,8 @@ def test_future_shocks_and_the_seed_are_never_shown(client):
         ({"action": "buy", "args": [1]}, 400),
         ({"action": "fly", "args": {}}, 400),
         ({"action": None}, 400),
+        ({"action": "shock", "args": {**FLOOD, "factor": 1e308}}, 409),
+        ({"action": "shock", "args": {**FLOOD, "factor": 10**400}}, 409),
         ({"action": ["buy"]}, 400),
         ({"action": "found", "args": {"institution_id": "b", "charter": 3}}, 409),
         ({"action": "support", "args": {"institution_id": "b", "coin": 3}}, 409),
@@ -167,7 +172,8 @@ def test_another_site_cannot_drive_the_world(client):
     """A web page elsewhere can send a plain form post, or point its own name at this computer."""
     assert client.raw("POST", "/v1/step", "{}", {"Content-Type": "text/plain"})[0] == 415
     assert client.raw("POST", "/v1/step", "days=1")[0] == 415
-    assert client.get("/v1/world", Host="evil.example")[0] == 403
+    for host in ("evil.example", "[", "", "localhost.evil.example"):
+        assert client.get("/v1/world", Host=host)[0] == 403, host
     assert client.post("/v1/step", {}, Host="evil.example:80")[0] == 403
     _, headers, _ = client.raw("OPTIONS", "/v1/step", headers={"Origin": "https://evil.example"})
     assert "Access-Control-Allow-Origin" not in headers
@@ -184,6 +190,36 @@ def test_allowed_origin():
 def test_too_big_a_body(client):
     status, answer = client.post("/v1/actions", "x" * (MAX_BODY + 1))
     assert status == 413 and answer["error"]
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "GET /v1/world HTTP/1.1\r\nHost: localhost\r\nContent-Length: {n}\r\n\r\n",
+        "POST /v1/nothing HTTP/1.1\r\nHost: localhost\r\nContent-Length: {n}\r\n\r\n",
+        "POST /v1/step HTTP/1.1\r\nHost: localhost\r\nContent-Type: text/plain\r\n"
+        "Content-Length: {n}\r\n\r\n",
+        "POST /v1/step HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+        "Transfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{{}}",
+    ],
+)
+def test_a_body_is_never_taken_for_a_request(client, first):
+    hidden = (
+        "POST /v1/step HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+        "Content-Length: 2\r\n\r\n{}"
+    )
+    with socket.create_connection(("127.0.0.1", client.port), timeout=10) as s:
+        s.sendall((first.format(n=len(hidden)) + hidden).encode())
+        with contextlib.suppress(ConnectionResetError):
+            while s.recv(4096):
+                pass
+    assert client.get("/v1/world")[1]["day"] == 0
+
+
+def test_a_silent_client_is_let_go(client, monkeypatch):
+    monkeypatch.setattr(Handler, "timeout", 0.2)
+    with socket.create_connection(("127.0.0.1", client.port), timeout=10) as s:
+        assert s.recv(1) == b""  # the server hangs up; without its timeout this would wait
 
 
 def test_token():
@@ -209,6 +245,8 @@ def test_only_the_game_folder_is_served(tmp_path):
     with serving(game_dir=game) as c:
         status, headers, body = c.raw("GET", "/")
         assert (status, body) == (200, b"<p>hello") and "text/html" in headers["Content-Type"]
+        (game / "game.js").write_text("1")
+        assert c.raw("GET", "/game.js")[1]["Content-Type"].startswith("text/javascript")
         for path in ("/../world.toml", "/%2e%2e/world.toml", "/..%2fworld.toml", "/link"):
             assert c.raw("GET", path)[0] == 404, path
         for path in (
@@ -253,6 +291,37 @@ def test_a_clock_moves_the_world_and_the_game_cannot():
         while c.get("/v1/world")[1]["day"] < 3:
             assert time.monotonic() < deadline
             time.sleep(0.02)
+
+
+def test_nothing_happens_while_another_request_is_at_work():
+    """Every method that reads or changes the world waits for the lock."""
+    game = Game(load_scenario(bundled.find_scenario("baseline")))
+    calls = [
+        game.world,
+        game.player,
+        game.contracts,
+        lambda: game.contract("C-0001"),
+        game.people,
+        lambda: game.person("npc_000"),
+        lambda: game.quote("food", 1),
+        game.events,
+        lambda: game.act("buy", {"good": "food", "qty": 1}),
+        game.step,
+        game.advance,
+        game.restart,
+    ]
+    for call in calls:
+        done = threading.Event()
+
+        def work(call=call, done=done):
+            with contextlib.suppress(Exception):
+                call()
+            done.set()
+
+        with game.lock:
+            threading.Thread(target=work, daemon=True).start()
+            assert not done.wait(0.05)
+        assert done.wait(5)
 
 
 def test_requests_at_the_same_moment_all_count(client):

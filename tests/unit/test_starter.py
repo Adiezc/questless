@@ -86,6 +86,7 @@ def test_built_in_worlds_by_name(tmp_path, monkeypatch, capsys):
         (["serve", "atlantis"], "built in"),
         (["serve", "baseline", "--game", "nowhere"], "no index.html"),
         (["serve", "baseline", "--save", "bad.json"], "bad.json"),
+        (["serve", "baseline", "--save", "bad.json/save.json"], "could not save"),
         (["serve", "baseline", "--host", "0.0.0.0"], "QUESTLESS_TOKEN"),
         (["serve", "baseline", "--port", "99999"], "could not start"),
     ],

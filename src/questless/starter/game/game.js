@@ -39,6 +39,7 @@ let world, player, jobs; // the latest answers from the world
 let news = []; // events so far, oldest first
 let run = null; // changes when the world starts again and event numbers go back to 1
 let busy = false; // a button was pressed and its result isn't drawn yet
+let unanswered = false; // the message on screen says the world isn't answering
 let queue = Promise.resolve(); // everything that redraws the page waits its turn here
 const why = new Map(); // job id -> its explanation, while it's open
 const amounts = new Map(); // good -> what's typed in its box
@@ -83,8 +84,8 @@ function short(good) {
 // Run one thing at a time, show what came of it, and draw the world as it is now.
 function attempt(work) {
   if (busy) return;
-  busy = true;
-  document.querySelectorAll("button").forEach((button) => (button.disabled = true));
+  busy = true; // buttons stay enabled but do nothing, so the keyboard keeps its place
+  document.body.setAttribute("aria-busy", "true");
   queue = queue.then(async () => {
     let result = "";
     let problem = false;
@@ -96,9 +97,9 @@ function attempt(work) {
         problem = true;
       }
     }
-    // draw() makes new buttons, so this only matters when the world didn't answer.
-    document.querySelectorAll("button").forEach((button) => (button.disabled = false));
     busy = false;
+    document.body.removeAttribute("aria-busy");
+    unanswered = false;
     say(result, problem);
   });
 }
@@ -288,12 +289,17 @@ function button(key, label, work, kind = "") {
   return node;
 }
 
-// Replace what's inside an element, keeping the keyboard where it was.
+// Replace what's inside an element, keeping the keyboard where it was. If that button is gone, move
+// to the next one for the same job or good ("accept C-0001" to "order C-0001").
 function fill(id, ...children) {
   const parent = document.getElementById(id);
   const key = parent.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   parent.replaceChildren(...children);
-  if (key) [...parent.querySelectorAll("[data-key]")].find((node) => node.dataset.key === key)?.focus();
+  if (!key) return;
+  const buttons = [...parent.querySelectorAll("[data-key]")];
+  const about = key.split(" ").pop();
+  const next = buttons.find((node) => node.dataset.key === key) ?? buttons.find((node) => node.dataset.key.endsWith(` ${about}`));
+  (next ?? document.getElementById("next")).focus();
 }
 
 const stat = (label, value) => el("div", {}, el("dt", {}, label), el("dd", {}, String(value)));
@@ -314,9 +320,13 @@ setInterval(() => {
   queue = queue.then(async () => {
     try {
       const now = await call("world");
-      if (now.run !== run || now.last_event !== news.length) await refresh();
+      // Compare with the world as drawn: a day may have passed while the page was reading it.
+      if (now.run !== world?.run || now.last_event !== world.last_event) await refresh();
+      if (unanswered) say("");
+      unanswered = false;
     } catch (error) {
       say(error.message, true);
+      unanswered = true;
     }
   });
 }, 3000);
