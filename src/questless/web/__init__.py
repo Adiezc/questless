@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from questless import __version__, bundled
@@ -46,15 +47,34 @@ def build(
     boot = (HERE / "boot.js").read_text(encoding="utf-8")
     html = _with_script(index.read_text(encoding="utf-8"))
 
-    shutil.copytree(game, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".*"))
     engine = {"version": __version__, "files": _engine(), "world": world}
+    out.mkdir(parents=True, exist_ok=True)
+    # First, so that a build that stops partway can be run again.
     (out / ENGINE).write_text(json.dumps(engine), encoding="utf-8")
+    shutil.copytree(
+        game, out, dirs_exist_ok=True, ignore=_left_out(game), copy_function=shutil.copyfile
+    )
     (out / SCRIPT).write_text(
         boot.replace("SETTINGS_GO_HERE", json.dumps(settings)), encoding="utf-8"
     )
     (out / "index.html").write_text(html, encoding="utf-8")
     shutil.copyfile(bundled.root() / "LICENSE", out / "questless-LICENSE.txt")
     return out
+
+
+def _left_out(game: Path) -> Callable[[str, list[str]], set[str]]:
+    """Hidden files, and links that lead out of the game's folder, which the server refuses too."""
+    root = game.resolve()
+
+    def ignore(folder: str, names: list[str]) -> set[str]:
+        paths = {name: Path(folder, name) for name in names}
+        return {
+            name
+            for name, path in paths.items()
+            if name.startswith(".") or not path.exists() or not path.resolve().is_relative_to(root)
+        }
+
+    return ignore
 
 
 def _engine() -> dict[str, str]:
@@ -69,9 +89,11 @@ def _engine() -> dict[str, str]:
 
 
 def _with_script(html: str) -> str:
-    """The game's page with ``boot.js`` ahead of its own first script."""
-    tag = f'<script src="{SCRIPT}"></script>\n  '
-    for pattern in (r"<script\b", r"</head\s*>", r"</body\s*>"):
-        if found := re.search(pattern, html, re.IGNORECASE):
-            return html[: found.start()] + tag + html[found.start() :]
-    raise ConfigError("index.html has no <script>, </head> or </body>")
+    """The game's page with ``boot.js`` ahead of anything else that could run."""
+    tag = f'<script src="{SCRIPT}"></script>'
+    # Comments may mention tags, so look at a copy where they are blank.
+    plain = re.sub(r"<!--.*?-->", lambda found: " " * len(found[0]), html, flags=re.DOTALL)
+    for start in (r"<head(\s[^>]*)?>", r"<html(\s[^>]*)?>", r"<!doctype[^>]*>"):
+        if found := re.search(start, plain, re.IGNORECASE):
+            return html[: found.end()] + "\n" + tag + html[found.end() :]
+    return tag + "\n" + html

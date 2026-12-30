@@ -5,6 +5,7 @@
 import json
 import subprocess
 import sys
+from html.parser import HTMLParser
 
 import pytest
 
@@ -58,11 +59,13 @@ def test_page_answers_and_remembers(folder):
     status, answer, save = json.loads(page.answer("POST", "/v1/step", '{"days": 3}'))
     assert (status, answer["day"]) == (200, 3)
     again = Page(world, save)
+    assert not again.lost
     assert json.loads(again.answer("GET", "/v1/world"))[1]["day"] == 3
     events = json.loads(again.answer("GET", "/v1/events?since=1"))[1]["events"]
     assert events == json.loads(page.answer("GET", "/v1/events?since=1"))[1]["events"]
     for damaged in ("{", "{}", save.replace('"state_hash": "', '"state_hash": "0')):
-        assert json.loads(Page(world, damaged).answer("GET", "/v1/world"))[1]["day"] == 0
+        fresh = Page(world, damaged)
+        assert fresh.lost and json.loads(fresh.answer("GET", "/v1/world"))[1]["day"] == 0
 
 
 @pytest.mark.parametrize(
@@ -108,14 +111,53 @@ def test_building_again_replaces_the_page_but_nothing_else(folder, tmp_path, cap
     [
         "<html><head><SCRIPT type=module src=a.js></SCRIPT></head></html>",
         "<head><title>x</title></head><body></body>",
-        "<body><p>x</body>",
+        "<body><header>x</header><script>1</script></body>",
+        "<!doctype html><!-- <head> and <script> come later --><HEAD\n lang=en><script src=a.js>",
     ],
 )
 def test_the_script_goes_ahead_of_the_games_own(html):
     out = web._with_script(html)
-    assert (
-        out.count(web.SCRIPT) == 1
-        and out.replace(f'<script src="{web.SCRIPT}"></script>\n  ', "") == html
+    tag = f'<script src="{web.SCRIPT}"></script>'
+    assert out.replace(tag, "").replace("\n", "") == html.replace("\n", "")
+    scripts = []
+    parser = HTMLParser()
+    parser.handle_starttag = lambda name, attrs: (
+        scripts.append(dict(attrs).get("src")) if name == "script" else None
     )
-    if "a.js" in html:
-        assert out.index(web.SCRIPT) < out.index("a.js")
+    parser.feed(out)
+    assert scripts[0] == web.SCRIPT
+
+
+def test_a_game_with_awkward_files(folder, tmp_path):
+    game = folder / "game"
+    (tmp_path / "secret.txt").write_text("mine")
+    (game / "away").symlink_to(tmp_path / "secret.txt")
+    (game / "broken").symlink_to(game / "nothing")
+    (game / ".hidden").write_text("mine")
+    (game / "style.css").chmod(0o444)
+    for _ in range(2):
+        out = web.build(folder / "world.toml", game, tmp_path / "out")
+    assert not {"away", "broken", ".hidden"} & {p.name for p in out.iterdir()}
+    assert (out / "style.css").stat().st_mode & 0o200
+
+
+def test_a_build_that_stops_partway_can_be_run_again(folder, tmp_path, monkeypatch):
+    def stop(*args, **kwargs):
+        raise OSError("disk full")
+
+    here = folder / "world.toml", folder / "game", tmp_path / "out"
+    with monkeypatch.context() as patched, pytest.raises(OSError):
+        patched.setattr(web.shutil, "copytree", stop)
+        web.build(*here)
+    assert (web.build(*here) / "game.js").exists()
+
+
+def test_a_fault_in_the_engine_is_not_blamed_on_the_game(folder):
+    page = Page(json.dumps(to_dict(load_scenario(folder / "world.toml"))))
+
+    def fault(*args):
+        raise ValueError("a bug")
+
+    page.game.step = fault
+    with pytest.raises(ValueError, match="a bug"):
+        page.answer("POST", "/v1/step", "{}")

@@ -143,6 +143,15 @@ def plays_as_a_web_page(browser, folder: Path) -> None:
     assert "paid" in page.inner_text("#message")
     before = page.inner_text("header")
 
+    ways = """async () => {
+      const calls = [["/v1/world"], [location.origin + "/v1/world?x=1"],
+        [new URL("/v1/world", location), null],
+        [new Request("/v1/step", {method: "post", body: "[]"})],
+        ["/v1/step", {method: "post", body: new Blob(["[]"])}], ["index.html"]];
+      return Promise.all(calls.map(async (call) => (await fetch(...call)).status));
+    }"""
+    assert page.evaluate(ways) == [200, 200, 200, 400, 400, 200]  # however a game writes it
+
     page.reload()
     page.wait_for_selector(".good")
     assert page.inner_text("header") == before  # it remembered
@@ -150,6 +159,13 @@ def plays_as_a_web_page(browser, folder: Path) -> None:
     here = persistence.from_save(json.loads(save))  # raises if this engine disagrees
     assert here.actions and f"Day {here.tick} " in before
     assert not errors, errors
+
+    # A save it can't continue is set aside, not written over.
+    page.evaluate("for (const key of Object.keys(localStorage)) localStorage.setItem(key, '{}')")
+    page.reload()
+    page.wait_for_selector(".good")
+    assert "Day 0 " in page.inner_text("header")
+    assert page.evaluate("Object.keys(localStorage).some((key) => key.endsWith('-old'))")
 
     page.route("**/pyodide.asm.wasm", lambda route: route.abort())  # it says so, and doesn't hang
     page.reload()

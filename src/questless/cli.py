@@ -68,9 +68,9 @@ def _count(text: str) -> int:
     return n
 
 
-def _bad_input(path: str, exc: Exception) -> int:
+def _bad_input(path: str, exc: Exception, tried: str = "read") -> int:
     detail = f"missing {exc}" if isinstance(exc, KeyError) else exc
-    print(f"could not read {path}: {detail}", file=sys.stderr)
+    print(f"could not {tried} {path}: {detail}", file=sys.stderr)
     return 2
 
 
@@ -521,7 +521,7 @@ def _web(args: argparse.Namespace) -> int:
         game = Path(args.game) if args.game else scenario.parent / "game"
         out = web.build(scenario, game, args.out, pyodide=args.pyodide or web.PYODIDE)
     except BAD_INPUT as exc:
-        return _bad_input(args.scenario, exc)
+        return _bad_input(args.scenario, exc, "make a page from")
     print(
         f"Made {out}{os.sep}: the whole game as a web page. Any host for plain files can serve it."
     )

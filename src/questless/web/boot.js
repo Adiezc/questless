@@ -11,19 +11,23 @@
   const world = start();
   world.catch(() => {}); // each request reports it
 
-  window.fetch = async (input, options = {}) => {
-    const address = String(input?.url ?? input);
-    if (!address.startsWith("/v1/")) return elsewhere(input, options);
+  window.fetch = async (input, options) => {
+    const { origin, pathname, search } = new URL(input?.url ?? input, document.baseURI);
+    if (origin !== location.origin || !pathname.startsWith("/v1/")) return elsewhere(input, options);
+    const request = new Request(input, options ?? {});
+    const body = await request.text();
+    let problem = "This page couldn't load its world. Check your connection and load it again, or try a newer browser.";
     let status, answer, save;
     try {
       const page = await world;
-      [status, answer, save] = JSON.parse(page.answer(options.method ?? "GET", address, options.body ?? null));
+      problem = "Something went wrong inside the world.";
+      [status, answer, save] = JSON.parse(page.answer(request.method, pathname + search, body));
     } catch (error) {
       console.error(error);
       status = 500;
-      answer = { error: { code: "internal", message: `This page couldn't run its world. Check your connection and load it again, or try a newer browser. (${String(error.message ?? error).trim().split("\n").pop()})` } };
+      answer = { error: { code: "internal", message: `${problem} (${String(error.message ?? error).trim().split("\n").pop()})` } };
     }
-    if (save) keep(save);
+    if (save) keep(settings.save, save);
     return new Response(JSON.stringify(answer), { status, headers: { "Content-Type": "application/json" } });
   };
 
@@ -58,7 +62,10 @@
         python.FS.writeFile(full, text);
       }
       python.runPython(`import sys; sys.path.insert(0, "${home}")`);
-      return python.pyimport("questless.web.page").Page(engine.world, saved());
+      const before = saved();
+      const page = python.pyimport("questless.web.page").Page(engine.world, before);
+      if (page.lost) keep(`${settings.save}-old`, before); // rather than write over it
+      return page;
     } finally {
       note.remove();
       removeEventListener("DOMContentLoaded", show);
@@ -88,9 +95,9 @@
     }
   }
 
-  function keep(save) {
+  function keep(name, save) {
     try {
-      localStorage.setItem(settings.save, save);
+      localStorage.setItem(name, save);
     } catch {}
   }
 })();

@@ -16,11 +16,13 @@ from questless.server import ApiError, Game, respond
 class Page:
     def __init__(self, world: str, saved: str | None = None) -> None:
         self.game = Game(parse_scenario(json.loads(world), source="world"))
+        self.lost = False  # a world was saved but can't be continued
         if saved:
             try:
                 sim = Simulation(persistence.from_save(json.loads(saved)))
                 sim.events()
             except Exception:  # damaged, or from another version: start again
+                self.lost = True
                 return
             self.game.sim = sim
 
@@ -28,15 +30,16 @@ class Page:
         """``[status, answer, save]`` as JSON. ``save`` is null when nothing can have changed."""
         try:
             data = json.loads(body) if body else {}
-            if not isinstance(data, dict):
-                raise ValueError
+        except (ValueError, RecursionError):
+            data = None
+        if not isinstance(data, dict):
+            return _problem(HTTPStatus.BAD_REQUEST, "bad_request", "the body isn't a JSON object")
+        try:
             result = respond(self.game, method, target, data)
         except ApiError as exc:
             return _problem(exc.status, exc.code, str(exc))
         except UnknownIdError as exc:
             return _problem(HTTPStatus.NOT_FOUND, "not_found", str(exc))
-        except (ValueError, RecursionError):
-            return _problem(HTTPStatus.BAD_REQUEST, "bad_request", "the body isn't a JSON object")
         save = json.dumps(persistence.to_save(self.game.sim.world)) if method == "POST" else None
         return json.dumps([200, result, save])
 
