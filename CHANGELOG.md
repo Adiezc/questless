@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Appeals. An institution in trouble asks for help before it fails, with re-measurable reasons. A
+  player can `rescue` it, in full or in part, and is paid back with 20% on top if it recovers, or
+  after its customers if it fails. A bank that asked for help stops lending until it's sound.
+  `Simulation.without_help()` replays the run without the player's coin. The dashboard shows
+  appeals on the quest board and has an Institutions tab, and offers `bank_run` and
+  `chartered_town`. State hashes change only in worlds with institutions.
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

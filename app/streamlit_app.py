@@ -29,6 +29,8 @@ SCENARIOS = {
     "Mine Disaster": "mine_disaster.toml",
     "Drought": "drought.toml",
     "Bandits on the Road": "bandits.toml",
+    "Bank Run": "bank_run.toml",
+    "Chartered Town (calm)": "chartered_town.toml",
     "Baseline (no shocks)": "baseline.toml",
     "Sci-fi: Reactor Failure": "reactor_failure.toml",
     "Sci-fi: Meridian Station": "station.toml",
@@ -116,7 +118,13 @@ def following_own_contract() -> bool:
 
 
 def advance(days: int) -> None:
-    created = sim().step(days)
+    created = []
+    for _ in range(days):  # stop for a new appeal: there may be only days to answer it
+        appeals = len(sim().appeals())
+        created += sim().step()
+        if len(sim().appeals()) > appeals:
+            announce_appeal()
+            break
     if created:
         if not following_own_contract():  # keep the player's own contract (and its outcome) open
             st.session_state.selected = created[-1]
@@ -124,11 +132,23 @@ def advance(days: int) -> None:
 
 
 def next_quest() -> None:
-    cid = sim().run_until_contract(max_days=60)
-    if cid:
-        st.session_state.selected = cid
-    else:
-        st.toast("No new contract in 60 days. The world is calm.", icon=":material/bedtime:")
+    for _ in range(60):
+        appeals = len(sim().appeals())
+        created = sim().step()
+        if created:
+            st.session_state.selected = created[0]
+        if len(sim().appeals()) > appeals:
+            announce_appeal()
+            return
+        if created:
+            return
+    st.toast("No new contract in 60 days. The world is calm.", icon=":material/bedtime:")
+
+
+def announce_appeal() -> None:
+    appeal = sim().appeals()[-1]
+    name = sim().institutions()[appeal.institution]["name"]
+    st.toast(f"{name} is asking for help", icon=":material/emergency:")
 
 
 def fire_shock(name: str) -> None:
@@ -198,6 +218,42 @@ def profit_tag(quote: Quote | None) -> str:
 
 # --- header --------------------------------------------------------------------------------------
 
+
+def appeal_card(appeal) -> None:
+    """An institution asking for help: not a paid job, so the risk is on the card."""
+    s = sim()
+    law = s.config.law
+    name = s.institutions()[appeal.institution]["name"]
+    with st.container(key=f"quest-{appeal.id}"):
+        st.markdown(
+            f'<div class="ql-card-title">Save {html.escape(name)}</div>'
+            f'<div class="ql-card-reason">It needs {appeal.left} more coin, and expects to fail '
+            f"around day {appeal.expected_failure} without it. If it recovers you get your coin "
+            f"back and {law.rescue_premium:.0%} on top, after {law.rescue_days} days at the "
+            "soonest. If it fails, its customers are paid before you.</div>",
+            unsafe_allow_html=True,
+        )
+        with st.expander("Why is it asking?"):
+            for line in s.explain_appeal(appeal.id):
+                st.text(line)
+        most = min(appeal.left, s.player()["coin"])
+        if not most:
+            st.caption("You have no coin to give.")
+            return
+        # A changed limit makes a new widget, so an old amount can't be above it.
+        coin = st.number_input(
+            "Coin to put in", 1, most, most, key=f"coin-{appeal.id}-{s.day}-{most}"
+        )
+        st.button(
+            "Put it in",
+            key=f"rescue-{appeal.id}",
+            icon=":material/volunteer_activism:",
+            on_click=act,
+            args=(s.rescue, appeal.id, int(coin)),
+            kwargs={"success": f"You put {int(coin)} coin into {name}"},
+        )
+
+
 with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
     st.markdown(
         '<div class="ql-brand"><h1>Questless</h1><span>Emergent quests</span></div>',
@@ -261,13 +317,16 @@ with board_col:
     else:
         shown = [c for c in contracts if not c.live]
     shown.sort(key=lambda c: (-c.created_tick, c.id))
-    if not shown:
+    if not shown and not (view == "Open" and s.appeals("open")):
         msg = {
             "Open": "No open contracts. Advance time or shock the economy to see quests emerge.",
             "Yours": "You have not taken a contract yet. Open one and accept it.",
             "History": "Nothing has closed yet.",
         }[view or "Open"]
         st.markdown(f'<div class="ql-empty">{msg}</div>', unsafe_allow_html=True)
+    if view == "Open":
+        for appeal in s.appeals("open"):
+            appeal_card(appeal)
     with st.container(height=640, border=False):
         for c in shown[:30]:
             selected = c.id == st.session_state.selected
@@ -503,8 +562,8 @@ st.divider()
 # --- tabs ----------------------------------------------------------------------------------------
 
 shocks = s.world.modifiers.shocks
-econ, npcs_tab, guilds_tab, log_tab, about_tab = st.tabs(
-    ["Economy", "NPCs", "Guilds", "Event log", "How it works"]
+econ, npcs_tab, guilds_tab, inst_tab, log_tab, about_tab = st.tabs(
+    ["Economy", "NPCs", "Guilds", "Institutions", "Event log", "How it works"]
 )
 
 with econ:
@@ -590,6 +649,43 @@ with guilds_tab:
         st.plotly_chart(
             charts.treasury_chart(series, guild_names, shocks), config={"displayModeBar": False}
         )
+
+with inst_tab:
+    institutions = s.institutions()
+    if not institutions:
+        st.caption(
+            "This world has no banks, courts or universities. Load Bank Run or Chartered Town "
+            "to see some."
+        )
+    for inst_id, inst in institutions.items():
+        st.subheader(inst["name"])
+        with st.container(horizontal=True):
+            st.metric("Standing", charts.label(inst["standing"]))
+            st.metric("Cash", inst["cash"])
+            st.metric("Owed to customers", inst["owed_to_customers"])
+            st.metric("Lent out", inst["lent_out"])
+        history = [
+            (d.tick, d.institutions[inst_id].cash, d.institutions[inst_id].owed)
+            for d in s.world.stats
+            if inst_id in d.institutions
+        ]
+        if len(history) > 1:
+            st.plotly_chart(
+                charts.institution_chart(history, shocks),
+                config={"displayModeBar": False},
+                key=f"chart-{inst_id}",
+            )
+        for line in s.why_failed(inst_id):
+            st.text(line)
+        if s.helped(inst_id) and st.button(
+            "What would have happened without you?",
+            key=f"without-{inst_id}",
+            icon=":material/history:",
+        ):
+            st.text(s.without_help(inst_id).render(inst["name"]))
+        with st.expander("News"):
+            for line in reversed(s.institution_news(inst_id)[-60:]):
+                st.text(line)
 
 with log_tab:
     events = []

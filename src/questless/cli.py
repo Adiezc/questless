@@ -321,6 +321,12 @@ def _run(args: argparse.Namespace) -> int:
             for cause in sim.tested_causes(c.id):
                 print(f"          tested: {cause.render()}")
         print()
+    for a in sim.appeals():
+        name = sim.institutions()[a.institution]["name"]
+        print(f"{a.id}  day {a.posted:>3}  {name} asks for {a.asked} coin  [{a.status}]")
+        for line in sim.explain_appeal(a.id):
+            print(f"          · {line}")
+        print()
     for inst_id, inst in sim.institutions().items():
         print(
             f"{inst['name']}: {inst['standing'].replace('_', ' ')}, {inst['cash']} coin in cash, "
@@ -385,7 +391,19 @@ def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
                 "institutions": {
                     i: {**books, "why_failed": sim.why_failed(i), "news": sim.institution_news(i)}
                     for i, books in sim.institutions().items()
-                }
+                },
+                "appeals": [
+                    {
+                        "id": a.id,
+                        "institution": a.institution,
+                        "posted": a.posted,
+                        "asked": a.asked,
+                        "given": a.given,
+                        "status": str(a.status),
+                        "why": sim.explain_appeal(a.id),
+                    }
+                    for a in sim.appeals()
+                ],
             }
             if sim.world.institutions
             else {}

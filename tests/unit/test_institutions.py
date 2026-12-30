@@ -284,7 +284,7 @@ def test_why_it_failed_is_read_from_the_books_and_forgery_is_caught():
     assert sim.verify_failure("bank")
 
 
-def test_a_rescue_stops_a_run():
+def test_a_gift_stops_a_run():
     """The same bank on the same day, saved by far less than its savers are asking for."""
     sim = Simulation.from_scenario(SCENARIOS / "bank_run.toml")
     while not any(e.kind == "run" for e in sim.world.institution_events):

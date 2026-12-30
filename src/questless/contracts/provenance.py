@@ -36,7 +36,7 @@ class Evidence:
     #       | "input_shortage" | "hunger"
     #       | "price_spike" | "unfilled_demand" | "need_persisted" | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
-    #       | "insolvent" | "institution_failed" (why an institution failed)
+    #       | "insolvent" | "institution_failed" | "appeal" (institutions)
     #       | "town_emergency" | "transport_backlog" | "partial_funding" | "funding_decision"
     kind: str
     subject: str  # "site:mine", "npc_031", "market:iron_ore", "guild:blacksmiths"
@@ -108,6 +108,7 @@ TEMPLATES = {
     "savers_refused": "{subject} had to turn savers away, {value} coin short.",
     "staff_unpaid": "{subject} couldn't pay {value} coin of wages over {threshold} days.",
     "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
+    "appeal": "{subject} needs {value} coin to get back on its feet.",
     "institution_failed": "{subject} failed after {value} days in a row of missed obligations.",
 }
 

@@ -358,3 +358,23 @@ def treasury_chart(series: dict, names: dict[str, str], shocks) -> go.Figure:
     _shade_shocks(fig, shocks, days[-1] if days else 0)
     fig.update_layout(hovermode="x unified", yaxis=dict(rangemode="tozero"))
     return _layout(fig, 260, "Guild treasuries (coin)")
+
+
+def institution_chart(history: list[tuple[int, int, int]], shocks) -> go.Figure:
+    """Cash against what customers are owed. ``history`` is (day, cash, owed)."""
+    days, cash, owed = zip(*history, strict=True)
+    fig = go.Figure()
+    for name, values, color in (("Cash", cash, ACCENT), ("Owed to customers", owed, CRITICAL)):
+        fig.add_trace(
+            go.Scatter(
+                x=days,
+                y=values,
+                mode="lines",
+                name=name,
+                line=dict(color=color, width=2),
+                hovertemplate=name + ": %{y} coin<extra></extra>",
+            )
+        )
+    _shade_shocks(fig, shocks, days[-1])
+    fig.update_layout(hovermode="x unified", yaxis=dict(rangemode="tozero"))
+    return _layout(fig, 220, "Cash and what customers are owed (coin)")

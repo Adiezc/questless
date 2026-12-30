@@ -51,3 +51,21 @@ def test_causes_are_tested_on_request_and_kept_as_days_pass():
     app.run()
     assert not app.exception
     assert any("Mine collapse: needed." in m.value for m in app.markdown)
+
+
+def test_a_bank_in_trouble_can_be_answered_from_the_board():
+    sim = Simulation.from_scenario(SCENARIOS / "bank_run.toml")
+    while not sim.appeals("open"):
+        sim.step()
+    appeal = sim.appeals("open")[0]
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.session_state["selected"] = None
+    app.run()
+    assert not app.exception
+    assert any("Save Riverside Savings Bank" in m.value for m in app.markdown)
+    app.button(key=f"rescue-{appeal.id}").click().run()
+    assert not app.exception
+    assert appeal.given == min(appeal.asked, 600)
+    app.button(key="without-bank").click().run()
+    assert any(t.value.startswith("Without your") for t in app.text)

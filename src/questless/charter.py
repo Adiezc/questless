@@ -124,6 +124,8 @@ class CharteringConfig:
     max_class: int = 10  # most students one member of staff can teach at once
     min_protected: int = 20  # least coin any court must leave a borrower
     max_skill: float = 1.5  # teaching never takes anyone past this
+    rescue_premium: float = 0.2  # thanks a rescuer gets on top, if the institution recovers
+    rescue_days: int = 30  # soonest a rescuer is paid back
     untaxed: int = 1000  # an institution's own money above this pays the town's upkeep_rate
     save_above: int = 150  # people put coin above this into savings...
     save_share: float = 0.1  # ...this share of it a day...
@@ -263,6 +265,7 @@ def parse_chartering(table: Any) -> CharteringConfig:
         players_may_found=v["players_may_found"],
         max_loan_fee=_fraction(v["max_loan_fee"], "chartering.max_loan_fee"),
         max_learning=_at_least(v["max_learning"], 0.0, "chartering.max_learning"),
+        rescue_premium=_fraction(v["rescue_premium"], "chartering.rescue_premium"),
         max_skill=_at_least(v["max_skill"], 0.0, "chartering.max_skill"),
         save_share=_fraction(v["save_share"], "chartering.save_share"),
         **{
@@ -274,6 +277,7 @@ def parse_chartering(table: Any) -> CharteringConfig:
                 "min_wage",
                 "max_class",
                 "untaxed",
+                "rescue_days",
                 "save_above",
                 "withdraw_below",
                 "payback_days",

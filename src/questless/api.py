@@ -37,6 +37,7 @@ from questless.contracts.summary import summarise
 from questless.metrics import timeseries
 from questless.player import Quote, apply_action, quote_contract
 from questless.sim import institutions as inst_kit
+from questless.sim.appeals import Appeal, AppealStatus
 from questless.sim.entities import PLAYER
 from questless.sim.ledger import Asset
 from questless.sim.world import World, build_world
@@ -167,6 +168,10 @@ class Simulation:
     def support(self, institution_id: str, coin: int) -> str:
         return apply_action(self.world, "support", institution_id=institution_id, coin=coin)
 
+    def rescue(self, appeal_id: str, coin: int) -> int:
+        """Answer an appeal, in full or in part. Returns the coin it still needs."""
+        return apply_action(self.world, "rescue", appeal_id=appeal_id, coin=coin)
+
     def close(self, institution_id: str) -> str:
         return apply_action(self.world, "close", institution_id=institution_id)
 
@@ -217,6 +222,37 @@ class Simulation:
         """Re-measure every number in ``why_failed`` from the books; ``[]`` means they hold."""
         why = self._institution(institution_id).why
         return verify_chain(self.world, why, why[-1].tick) if why else []
+
+    def appeals(self, status: str | None = None) -> list[Appeal]:
+        """Calls for help from institutions in trouble, oldest first."""
+        found = self.world.appeals.values()
+        return [a for a in found if status is None or a.status is AppealStatus(status)]
+
+    def explain_appeal(self, appeal_id: str) -> list[str]:
+        """Why an institution is asking, root causes first."""
+        return [e.render(self.world.display_names()) for e in self._appeal(appeal_id).why]
+
+    def verify_appeal(self, appeal_id: str) -> list[str]:
+        """Re-measure every number in ``explain_appeal``; ``[]`` means they hold."""
+        why = self._appeal(appeal_id).why
+        return verify_chain(self.world, why, why[-1].tick)
+
+    def helped(self, institution_id: str) -> int:
+        """Coin the player has put into an institution, in rescues and gifts."""
+        self._institution(institution_id)
+        return checks.help_given(self.world, institution_id)
+
+    def without_help(self, institution_id: str) -> checks.WithoutHelp:
+        """What would have happened to an institution by today without the player's coin."""
+        self._institution(institution_id)
+        self._replayed()
+        return checks.without_help(self.world, institution_id)
+
+    def _appeal(self, appeal_id: str) -> Appeal:
+        try:
+            return self.world.appeals[appeal_id]
+        except KeyError:
+            raise UnknownIdError(f"unknown appeal {appeal_id!r}") from None
 
     def _institution(self, institution_id: str) -> inst_kit.Institution:
         try:
