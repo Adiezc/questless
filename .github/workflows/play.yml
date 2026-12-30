@@ -1,0 +1,46 @@
+name: Update the public demo
+
+# Puts the two starter games, made with `questless web`, on this project's GitHub Pages address, so
+# that anyone can play them without installing anything. It runs only when someone starts it by hand
+# from the Actions tab, and it needs one setting first: Settings > Pages > Source: GitHub Actions.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play
+
+jobs:
+  play:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Make the pages
+        run: |
+          uv run questless new "$RUNNER_TEMP/hollow-ford"
+          uv run questless new "$RUNNER_TEMP/farside-station" --template station
+          uv run questless web "$RUNNER_TEMP/hollow-ford/world.toml" --out site
+          uv run questless web "$RUNNER_TEMP/farside-station/world.toml" --out site/station
+      - name: Play the same games in a browser first
+        run: uv run --locked --with playwright==1.66.1 python tests/browser_play.py
+        timeout-minutes: 5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0
+        id: deploy
