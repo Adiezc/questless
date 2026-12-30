@@ -269,6 +269,53 @@ def _check_args(handler: Callable[..., Any], args: dict[str, Any]) -> None:
             raise _bad(f"{p.name!r} must be text")
 
 
+def _no_such(target: str) -> ApiError:
+    return ApiError(HTTPStatus.NOT_FOUND, "not_found", f"no such address: {target[:200]}")
+
+
+def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = None) -> Any:
+    """The answer to one request under ``/v1/``, ready for JSON. Raises ``ApiError`` or
+    ``UnknownIdError``. It knows nothing about connections, so a page can use it too
+    (``questless.web``)."""
+    url = urlsplit(target)
+    path = [unquote(p) for p in url.path.split("/") if p]
+    query = parse_qs(url.query)
+
+    def number(name: str, default: int) -> int:
+        text = query.get(name, [str(default)])[-1]
+        if not text.isdecimal() or len(text) > 12:
+            raise _bad(f"{name} must be a whole number")
+        return int(text)
+
+    body = body or {}
+    match [method, *path]:
+        case ["GET", "v1", "world"]:
+            return game.world()
+        case ["GET", "v1", "player"]:
+            return game.player()
+        case ["GET", "v1", "contracts"]:
+            return {"contracts": game.contracts(query.get("status", [None])[-1])}
+        case ["GET", "v1", "contracts", contract_id]:
+            return game.contract(contract_id)
+        case ["GET", "v1", "people"]:
+            return {"people": game.people()}
+        case ["GET", "v1", "people", npc_id]:
+            return game.person(npc_id)
+        case ["GET", "v1", "story"]:
+            return {"story": game.story()}
+        case ["GET", "v1", "quote"]:
+            return game.quote(query.get("good", [""])[-1], number("qty", 1))
+        case ["GET", "v1", "events"]:
+            return game.events(number("since", 0))
+        case ["POST", "v1", "actions"]:
+            return game.act(body.get("action"), body.get("args", {}))
+        case ["POST", "v1", "step"]:
+            return game.step(body.get("days", 1))
+        case ["POST", "v1", "restart"]:
+            return game.restart()
+    raise _no_such(target)
+
+
 class Handler(BaseHTTPRequestHandler):
     server: Server
     server_version = f"questless/{__version__}"
@@ -308,58 +355,16 @@ class Handler(BaseHTTPRequestHandler):
     # --- routes ---------------------------------------------------------------------------------
 
     def _get(self) -> None:
-        url = urlsplit(self.path)
-        parts = [unquote(p) for p in url.path.split("/") if p]
-        if parts[:1] != ["v1"]:
-            self._file(url.path)
+        path = urlsplit(self.path).path
+        if path.split("/")[1:2] != ["v1"]:
+            self._file(path)
             return
         self._check_token()
-        game, query = self.server.game, parse_qs(url.query)
-
-        def number(name: str, default: int | None = None) -> int:
-            text = query.get(name, [None])[-1]
-            if text is None and default is not None:
-                return default
-            if text is None or not text.isdecimal() or len(text) > 12:
-                raise _bad(f"{name} must be a whole number")
-            return int(text)
-
-        match parts[1:]:
-            case ["world"]:
-                self._json(game.world())
-            case ["player"]:
-                self._json(game.player())
-            case ["contracts"]:
-                self._json({"contracts": game.contracts(query.get("status", [None])[-1])})
-            case ["contracts", contract_id]:
-                self._json(game.contract(contract_id))
-            case ["people"]:
-                self._json({"people": game.people()})
-            case ["people", npc_id]:
-                self._json(game.person(npc_id))
-            case ["story"]:
-                self._json({"story": game.story()})
-            case ["quote"]:
-                self._json(game.quote(query.get("good", [""])[-1], number("qty", 1)))
-            case ["events"]:
-                self._json(game.events(number("since", 0)))
-            case _:
-                raise self._no_such()
+        self._json(respond(self.server.game, "GET", self.path))
 
     def _post(self) -> None:
-        path = [p for p in urlsplit(self.path).path.split("/") if p]
         self._check_token()
-        body = self._body()
-        game = self.server.game
-        match path:
-            case ["v1", "actions"]:
-                self._json(game.act(body.get("action"), body.get("args", {})))
-            case ["v1", "step"]:
-                self._json(game.step(body.get("days", 1)))
-            case ["v1", "restart"]:
-                self._json(game.restart())
-            case _:
-                raise self._no_such()
+        self._json(respond(self.server.game, "POST", self.path, self._body()))
 
     def _preflight(self) -> None:
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -369,9 +374,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def _no_such(self) -> ApiError:
-        return ApiError(HTTPStatus.NOT_FOUND, "not_found", f"no such address: {self.path[:200]}")
-
     def _file(self, path: str) -> None:
         """A file from the game's folder. Anything outside it, or hidden, doesn't exist."""
         root = self.server.game_dir
@@ -379,13 +381,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/":
                 self._json({"questless": __version__, "start_here": "/v1/world"})
                 return
-            raise self._no_such()
+            raise _no_such(self.path)
         parts = [p for p in unquote(path).split("/") if p] or ["index.html"]
         if any(p.startswith(".") or "\\" in p or ":" in p or "\0" in p for p in parts):
-            raise self._no_such()
+            raise _no_such(self.path)
         file = root.joinpath(*parts).resolve()
         if not file.is_relative_to(root) or not file.is_file():
-            raise self._no_such()
+            raise _no_such(self.path)
         kind = (
             FILE_TYPES.get(file.suffix.lower())
             or mimetypes.guess_type(file.name)[0]

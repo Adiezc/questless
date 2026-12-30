@@ -159,3 +159,37 @@ QUESTLESS_TOKEN=pick-something-long questless serve --host 0.0.0.0
 
 Use only letters, digits and hyphens in it. Other clients send it as `Authorization: Bearer pick-something-long`. The connection isn't encrypted,
 so do this only on a network you trust.
+
+## Share it as a web page
+
+`questless web` turns the world and its game into a folder of plain files that plays on its own in
+a browser, on a phone too. There is no server to run and nothing for players to install.
+
+```bash
+questless web                              # writes web/
+python -m http.server --directory web      # try it at http://localhost:8000
+```
+
+Put the folder on any host for plain files. The page runs this same engine with
+[Pyodide](https://pyodide.org), which is Python built for browsers, and answers the game's requests
+to `/v1/` itself, so `game/` needs no changes. The same choices give exactly the same world as
+`questless serve`.
+
+- **The game must be JavaScript that calls `fetch("/v1/...")`**, as the starter does. For a game
+  made in another engine, use the server.
+- **The first visit downloads about 15 MB** and takes a few seconds or more. Players need a
+  browser from 2024 or later (Safari 17.4, Chrome 119, Firefox 124).
+- **Each player has their own world**, kept in their browser. If you change `world.toml` and build
+  again, players start afresh. A newer Questless can do that too, when it no longer plays an old
+  world the same way. Two tabs share one world, and the last to act wins.
+- **Opening a long game takes a while**, because the page replays it from day 0. The starter's 60
+  days take about a second, and several years can take a minute on a phone.
+- **Files you delete from `game/` stay in `web/`.** Delete `web/` and build again to clear them.
+- **Players can read the whole world**, its coming troubles included, and change it on their own
+  device. Don't rely on it for prizes or rankings.
+- **Python comes from the jsDelivr network.** To host it yourself, unpack the
+  [`pyodide` npm package](https://www.npmjs.com/package/pyodide/v/314.0.8) into `web/pyodide/` and
+  build with `--pyodide pyodide/`. It has its own
+  licences: [MPL 2.0](https://github.com/pyodide/pyodide/blob/main/LICENSE) for Pyodide and the
+  [PSF licence](https://docs.python.org/3/license.html) for Python.
+- `--game folder` and `--out folder` say where the game is and where to write.
