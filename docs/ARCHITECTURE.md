@@ -79,9 +79,10 @@ log. Replay re-applies the log at the same ticks, which is what makes save files
 
 ## Extending
 
-- **New good or profession:** add it in `ledger.Asset` / `entities.Profession` and in the scenario
-  TOML (recipe or output, equipment, wear). The market, needs and contracts pick it up
-  generically.
+- **New good, profession or place:** declare it in a world file; no code changes. See
+  [MAKE_A_WORLD.md](MAKE_A_WORLD.md).
+- **New institution or crisis:** write it as a piece that any world can use. See
+  [community/README.md](../community/README.md).
 - **New shock type:** add a `ShockEffect`, apply it where the rate is computed, and make the
   causal walk recognise it in `causes.py`.
 - **New contract kind:** add a candidate source in `engine._candidates`, a funding rule in

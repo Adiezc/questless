@@ -10,6 +10,8 @@ questless run scenarios/baseline.toml --save saves/base.json
 questless replay saves/base.json                      # rebuild and verify a save
 questless diff --base origin/main                     # economy impact of your changes
 questless export scenarios/iron_shortage.toml --seeds 20 --out data/   # CSV tables for research
+questless check my_world.toml                         # does this world or piece hold up?
+questless credits my_world.toml                       # everyone to thank for it
 questless demo                                        # open the interactive dashboard
 """
 
@@ -32,7 +34,15 @@ from questless.story import PlannedPress, StoryPlan, load_plan
 
 # What an unreadable, malformed or wrong kind of input file raises while it is loaded.
 # ConfigError and the JSON and TOML decoding errors are ValueErrors.
-BAD_INPUT = (OSError, ValueError, KeyError, TypeError, AttributeError)
+BAD_INPUT = (
+    OSError,
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+    OverflowError,  # a number with hundreds of digits
+    RecursionError,  # lists nested thousands deep
+)
 
 
 def _days(text: str) -> int:
@@ -127,6 +137,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     exp.add_argument("--out", default="export", help="directory for the tables (default export/)")
 
+    chk = sub.add_parser(
+        "check",
+        help="run a world or a piece on several seeds and say in plain words whether it holds up "
+        "(exit 1 if it is broken, 2 if it doesn't load)",
+    )
+    chk.add_argument("file", help="a world, or a piece that says which world it fits")
+    chk.add_argument("--seeds", type=_count, default=5, help="how many seeds (default 5)")
+    chk.add_argument("--days", type=_count, help="days per run (default: the world's own)")
+
+    cred = sub.add_parser("credits", help="list everyone whose work a world is built from")
+    cred.add_argument("scenario", help="path to a world .toml")
+
     demo = sub.add_parser("demo", help="open the interactive dashboard (needs the demo extra)")
     demo.add_argument("--port", type=int, default=8501)
     return parser
@@ -145,6 +167,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _diff(args)
     if args.command == "export":
         return _export(args)
+    if args.command == "check":
+        return _check(args)
+    if args.command == "credits":
+        return _credits(args)
     if args.command == "demo":
         return _demo(args)
     parser.print_help()
@@ -277,6 +303,30 @@ def _export(args: argparse.Namespace) -> int:
     for table, rows in counts.items():
         print(f"  {table + '.csv':<18}{rows:>10,} rows")
     print("  codebook.md")
+    return 0
+
+
+def _check(args: argparse.Namespace) -> int:
+    from questless.check import check
+
+    try:
+        report = check(args.file, seeds=args.seeds, days=args.days)
+    except BAD_INPUT as exc:
+        return _bad_input(args.file, exc)
+    print(report.render())
+    return 0 if report.ok else 1
+
+
+def _credits(args: argparse.Namespace) -> int:
+    from questless import pieces
+    from questless.config import load_scenario
+
+    try:
+        cfg = load_scenario(args.scenario)
+    except BAD_INPUT as exc:
+        return _bad_input(args.scenario, exc)
+    for c in pieces.credits(cfg):
+        print(f"{c['name']} by {c['by']} ({c['licence']})" + (f" {c['url']}" if "url" in c else ""))
     return 0
 
 

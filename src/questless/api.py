@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, persistence
+from questless import bugreport, persistence, pieces
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.config import ScenarioConfig, load_scenario
@@ -481,6 +481,11 @@ class Simulation:
             "reserve": g.policy.reserve,
             "reputation": dict(g.reputation),
         }
+
+    def credits(self) -> list[dict[str, str]]:
+        """Everyone to thank for this world: the engine first, then the author of each file it was
+        built from that carries ``[credit]``. Ready for a game's credits screen."""
+        return pieces.credits(self.world.config)
 
     def timeseries(self) -> dict[str, Any]:
         """Per-day series (prices, production, unfilled demand, hunger, treasuries...)."""

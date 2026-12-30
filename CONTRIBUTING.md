@@ -5,6 +5,19 @@ massively multiplayer world would need: explainable economies, courts, diplomacy
 automation, privacy by design, and real-world skills taught through play. Most of the roadmap is
 unbuilt, and it's meant to be built in the open.
 
+## Pick how much time you have
+
+| You have | You could | You need |
+|---|---|---|
+| 15 minutes | Tell us where the docs or the dashboard lost you, in [Discussions](https://github.com/Adiezc/questless/discussions) | Nothing |
+| An hour | Add a crisis or an institution that other worlds can use: [community/](community/README.md) | A browser. No code, no tests |
+| An evening | Make a whole world, in any genre: [community/](community/README.md) | A browser, or uv to try it first |
+| A weekend | Take a [good first issue](https://github.com/Adiezc/questless/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22) | Some Python |
+| Longer | Take a milestone from the [build guide](docs/BUILD_GUIDE.md), or a [help wanted](https://github.com/Adiezc/questless/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22help%20wanted%22) issue | Python, and a short design first |
+
+The rest of this page is mostly about changing the engine. For a world or a piece,
+[community/README.md](community/README.md) has everything you need.
+
 ## Why contribute
 
 - **Build something real and visible.** Every milestone in the [roadmap](docs/ROADMAP.md) is
@@ -13,10 +26,10 @@ unbuilt, and it's meant to be built in the open.
 - **Learn transferable skills.** Simulation, invariant testing, event sourcing, privacy and
   security engineering, reinforcement learning, data visualisation and economic design. See
   [SKILLS.md](docs/SKILLS.md#2-skills-for-developers-and-contributors) for learning paths.
-- **Get credit.** Merged contributors are credited in the changelog for the release they land
-  in, and significant contributors are listed in [AUTHORS.md](AUTHORS.md) (with their consent).
-  Your commits stay in the history under your name.
-- **No coding needed for some tracks.** Economists, lawyers, teachers and political scientists
+- **Get credit.** Merged contributors are credited in the changelog and in
+  [AUTHORS.md](AUTHORS.md); say so if you'd rather not be. Worlds and pieces go further: your name
+  travels with the file into every world and save built from it.
+- **No coding needed for some tracks.** Anyone can add a world or a piece. Economists, lawyers, teachers and political scientists
   can write lessons and skill tracks (milestones M26 and M47) without touching the engine.
 
 ## Suggest ideas
@@ -35,6 +48,8 @@ guarantees below.
 **Likely to be merged:**
 - A task from the build guide (M13.1, M17.3 and so on) that meets its acceptance tests.
 - A bug fix with a test that fails before the fix and passes after.
+- A world, institution or crisis in [community/](community/README.md) that passes
+  `questless check`.
 - A lesson, scenario or skill track that follows the formats in the build guide.
 - Clearer docs, especially where something confused you.
 
@@ -73,6 +88,8 @@ everyone and keep the queue short enough for every pull request to get a proper 
 
 ## How to contribute, step by step
 
+These steps are for code. Worlds and pieces don't need an issue or a claim.
+
 1. **Pick a task.** Browse issues labelled `good first issue` or `help wanted`, or choose a task
    from the [build guide](docs/BUILD_GUIDE.md).
 2. **Claim it.** Comment on the issue (or open one titled with the task id, such as
@@ -103,12 +120,15 @@ Run these before opening a pull request. CI runs the same checks and won't merge
 uv run ruff check .                # lint
 uv run ruff format --check .       # formatting (run `uv run ruff format .` to fix)
 uvx mypy==2.4.1                    # type check (settings in pyproject.toml)
-uv run pytest                      # 400+ tests, including the guarantee tests (~95 s)
-uv run pytest -m "not slow"         # the same without the long runs (~60 s)
+uv run pytest                      # 500+ tests, including the guarantee tests (several minutes)
+uv run pytest -m "not slow"         # the same without the longest runs
 uvx bandit -r src app experiments -ll   # security lint: no medium or high findings
 uv export --format requirements-txt --all-extras --no-hashes --no-emit-project > /tmp/req.txt
 uvx pip-audit -r /tmp/req.txt      # known vulnerabilities in dependencies
 ```
+
+While you work, run only the tests near your change, such as
+`uv run pytest tests/unit/test_market.py`, and leave the whole suite for the end.
 
 CI also runs **gitleaks** to make sure no secrets (tokens, keys, passwords) are committed.
 

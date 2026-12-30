@@ -1,0 +1,19 @@
+# A school that charges little and teaches in the evenings, so nobody has to stop working to
+# attend. It can't live on its fees, so it depends on the town paying it every day: when public
+# money runs short, the school is the first thing to go.
+# SPDX-License-Identifier: MIT
+
+[credit]
+name = "Trade School"
+by = "Adrian Diez Cuadrado"
+licence = "MIT"
+about = "Cheap evening classes that depend on public money"
+fits = "../../scenarios/baseline.toml"
+
+[institutions.trade_school]
+name = "Lamplight Trade School"
+treasury = 250
+town_grant = 4
+staff = { title = "teacher", seats = 1, wage = 5 }
+courses = { tuition = 15, days = 30, skill_gain = 0.05, places = 6, study_share = 0.1 }
+if_it_fails = { grace_days = 10, pay_first = ["students"], remainder = "town" }
