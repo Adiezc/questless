@@ -66,7 +66,8 @@ fits = "../../scenarios/baseline.toml"            # pieces only: a world to try 
 A piece that gives a [storyteller](../docs/STORY_DESK.md) a new pressure needs a world with a
 `[story]` table: use `fits = "../../scenarios/storytellers_town.toml"`.
 
-You can have up to three pull requests with worlds or pieces open at once, one file in each.
+You can have up to three pull requests with worlds or pieces open at once, one in each. A
+world can bring the new pieces it uses.
 
 Guides: [make your own world](../docs/MAKE_A_WORLD.md) ·
 [build a bank, a court or a university](../docs/INSTITUTIONS.md)
