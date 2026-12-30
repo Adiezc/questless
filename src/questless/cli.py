@@ -69,9 +69,9 @@ def _count(text: str) -> int:
     return n
 
 
-def _bad_input(path: str, exc: Exception) -> int:
+def _bad_input(path: str, exc: Exception, tried: str = "read") -> int:
     detail = f"missing {exc}" if isinstance(exc, KeyError) else exc
-    print(f"could not read {path}: {detail}", file=sys.stderr)
+    print(f"could not {tried} {path}: {detail}", file=sys.stderr)
     return 2
 
 
@@ -197,6 +197,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="let a web game served from another address connect (repeatable)",
     )
 
+    web = sub.add_parser("web", help="turn a world and its game into a web page with no server")
+    web.add_argument(
+        "scenario", nargs="?", default="world.toml", help="a .toml (default world.toml)"
+    )
+    web.add_argument(
+        "--game", metavar="DIR", help="the web game (default: the 'game' folder beside the world)"
+    )
+    web.add_argument("--out", default="web", help="folder to write (default web/)")
+    web.add_argument(
+        "--pyodide",
+        metavar="URL",
+        help="where the page loads Python from (default: the jsDelivr network); a path such as "
+        "pyodide/ means a folder you put beside the page",
+    )
+
     chk = sub.add_parser(
         "check",
         help="run a world or a piece on several seeds and say in plain words whether it holds up "
@@ -234,6 +249,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _new(args)
     if args.command == "serve":
         return _serve(args)
+    if args.command == "web":
+        return _web(args)
     if args.command == "check":
         return _check(args)
     if args.command == "credits":
@@ -521,9 +538,29 @@ def _new(args: argparse.Namespace) -> int:
     print("  world.toml   your world: its goods, jobs, places and troubles")
     print("  game/        a small game that runs on it, in plain HTML and JavaScript")
     print("  README.md    what to change first")
-    quoted = f'"{folder}"' if os.name == "nt" else shlex.quote(str(folder))
-    print(f"\nPlay it:\n  cd {quoted}\n  questless serve")
+    print(f"\nPlay it:\n  cd {_quoted(folder)}\n  questless serve")
     return 0
+
+
+def _web(args: argparse.Namespace) -> int:
+    from questless import web
+
+    try:
+        scenario = bundled.find_scenario(args.scenario)
+        game = Path(args.game) if args.game else scenario.parent / "game"
+        out = web.build(scenario, game, args.out, pyodide=args.pyodide or web.PYODIDE)
+    except BAD_INPUT as exc:
+        return _bad_input(args.scenario, exc, "make a page from")
+    print(
+        f"Made {out}{os.sep}: the whole game as a web page. Any host for plain files can serve it."
+    )
+    print(f"Try it:\n  python -m http.server --directory {_quoted(out)}")
+    print("Then open http://localhost:8000. Opening index.html straight from the disk won't work.")
+    return 0
+
+
+def _quoted(path: Path) -> str:
+    return f'"{path}"' if os.name == "nt" else shlex.quote(str(path))
 
 
 def _serve(args: argparse.Namespace) -> int:

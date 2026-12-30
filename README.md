@@ -87,13 +87,16 @@ uv tool install git+https://github.com/Adiezc/questless
 questless new my-world                       # or: --template station
 cd my-world
 questless serve                              # then open http://localhost:8777
+questless web                                # or make a web page of it that needs no server
 ```
 
 ![The starter game: a guild's job with the reasons it exists, and the town's market](docs/images/starter_game.png)
 
 Change `world.toml` and the town changes; change `game/` and the game does. A game in any other
 engine can use the same world through a small web interface: see
-[Connect a game](docs/GAME_API.md). Questless isn't on PyPI yet, so `pip install questless` doesn't
+[Connect a game](docs/GAME_API.md). `questless web` puts the world, the engine and the game in one
+folder that you can [share as a web page](docs/GAME_API.md#share-it-as-a-web-page), and it plays on
+a phone. Questless isn't on PyPI yet, so `pip install questless` doesn't
 work.
 
 ## Quickstart from the source

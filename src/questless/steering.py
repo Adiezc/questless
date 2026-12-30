@@ -604,7 +604,8 @@ def _say_vote(r: Vote) -> str:
         return text + (f", and at least {r.quorum} of them." if r.quorum > 1 else ".")
     text = (
         f"{len(r.members)} members vote for {_days(r.voting_days)}. "
-        f"It takes {_percent(r.majority)} of them, speaking for {_percent(r.majority_of_people)} of the people"
+        f"It takes {_percent(r.majority)} of them, "
+        f"speaking for {_percent(r.majority_of_people)} of the people"
     )
     if r.block_at_least > 1:
         text += f", unless fewer than {r.block_at_least} hold out"

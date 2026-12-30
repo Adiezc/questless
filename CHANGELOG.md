@@ -25,6 +25,9 @@ All notable changes to this project are documented here. The format follows
   a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on
   their own (`--day-every`). It answers only this computer unless a token is set. Guide:
   [docs/GAME_API.md](docs/GAME_API.md). For one player, and not a production game server.
+- `questless web`: a world and its game as a folder of plain files that plays in a browser, phones
+  included, with no server and nothing to install. The page runs the same engine and gives exactly
+  the same world. Guide: [docs/GAME_API.md](docs/GAME_API.md#share-it-as-a-web-page).
 - `Simulation.events()`: what happened in a world as a numbered list, in a documented format
   (`questless-events/1`). It only reads the world, so state hashes and saves are unchanged.
 - Built-in worlds by name, such as `questless run iron_shortage`, in the CLI and in
