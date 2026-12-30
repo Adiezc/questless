@@ -470,11 +470,6 @@ def _serve(args: argparse.Namespace) -> int:
     except BAD_INPUT as exc:
         return _bad_input(args.save, exc)
     try:
-        game.write_save()  # find out now, not after an evening's play
-    except OSError as exc:
-        print(f"could not save to {args.save}: {exc}", file=sys.stderr)
-        return 2
-    try:
         server = Server(
             game,
             host=args.host,
@@ -485,6 +480,12 @@ def _serve(args: argparse.Namespace) -> int:
         )
     except (OSError, OverflowError, ValueError) as exc:
         print(f"could not start on {args.host}:{args.port}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        game.write_save()  # find out now, and only once no other server has the port
+    except OSError as exc:
+        print(f"could not save to {args.save}: {exc}", file=sys.stderr)
+        server.server_close()
         return 2
     print(f"{game.config.name} is running, on day {game.sim.day}.")
     if game.resumed and game.config != config:

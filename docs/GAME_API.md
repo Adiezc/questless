@@ -83,7 +83,8 @@ output, and the shortage and the jobs follow:
 
 ## When something is refused
 
-The answer has a 4xx status and says why, in words you can show a player:
+The answer has a 4xx status and says why, in words you can show a player (except a refused `press`, which can say how
+many points the storyteller has left):
 
 ```json
 {"error": {"code": "not_allowed", "message": "C-0001 needs 31 iron_ore; you have 0"}}

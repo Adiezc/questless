@@ -16,6 +16,8 @@ All notable changes to this project are documented here. The format follows
 - Built-in worlds by name, such as `questless run iron_shortage`, in the CLI and in
   `Simulation.from_scenario()`. The package now includes the scenarios and the dashboard, so an
   installed copy works without the repository. The build backend is now hatchling.
+- A shock's `factor` can be at most 1,000,000. Far larger ones stopped a world for good. A save that
+  used one no longer loads.
 - The story desk, first version (W17 in [docs/WORLDS.md](docs/WORLDS.md)). A `[story]` table gives a
   world a published budget and a list of pressures, such as a hard winter. A storyteller starts
   them with the `press` action, or with a plan file (`questless run --story`), and gives a reason.
