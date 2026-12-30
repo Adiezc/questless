@@ -26,6 +26,7 @@ for template in town station; do
   kill "$server"
   wait "$server" || true
   questless replay save.json
+  questless web && test -s web/questless-engine.json && test -s web/questless-LICENSE.txt
   cd ..
 done
 echo "A fresh install works."

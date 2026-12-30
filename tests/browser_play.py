@@ -5,16 +5,22 @@ Playwright and a browser:
 
     uv run --with playwright==1.66.1 python tests/browser_play.py
 
-It uses the installed Google Chrome, or the browser whose path is in ``CHROME``."""
+It uses the installed Google Chrome, or the browser whose path is in ``CHROME``. The page made by
+``questless web`` loads Python from the internet, as a player's would, or from the unpacked
+``pyodide`` npm package whose path is in ``PYODIDE``."""
 
+import functools
+import json
 import os
+import shutil
 import tempfile
 import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from playwright.sync_api import Page, sync_playwright
 
-from questless import starter
+from questless import persistence, starter, web
 from questless.config import load_scenario
 from questless.server import Game, Server
 
@@ -108,6 +114,49 @@ def catches_up_with_a_day_that_passed_while_reading(page: Page, game: Game) -> N
     page.unroute("**/v1/events*")
 
 
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args) -> None:
+        pass
+
+
+def plays_as_a_web_page(browser, folder: Path) -> None:
+    """The same game with no server, and the engine in the page agrees with this one exactly."""
+    local = os.environ.get("PYODIDE")
+    where = {"pyodide": "pyodide/"} if local else {}
+    out = web.build(folder / "world.toml", folder / "game", folder / "web", **where)
+    if local:
+        shutil.copytree(local, out / "pyodide")
+    files = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=out))
+    threading.Thread(target=files.serve_forever, daemon=True).start()
+    page = browser.new_page(viewport={"width": 390, "height": 800})
+    page.set_default_timeout(90_000)
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"http://localhost:{files.server_address[1]}")
+    page.wait_for_selector(".good")
+    press(page, page.get_by_role("button", name="Wait until someone does"))
+    press(page, page.get_by_role("button", name="Take the job").first)
+    press(page, page.locator(".job.mine button.main", has_text="Order").first)
+    for _ in range(3):
+        press(page, page.locator("#next"))
+    press(page, page.get_by_role("button", name="Deliver", exact=True).first)
+    assert "paid" in page.inner_text("#message")
+    before = page.inner_text("header")
+
+    page.reload()
+    page.wait_for_selector(".good")
+    assert page.inner_text("header") == before  # it remembered
+    [save] = page.evaluate("Object.values(localStorage)")
+    here = persistence.from_save(json.loads(save))  # raises if this engine disagrees
+    assert here.actions and f"Day {here.tick} " in before
+    assert not errors, errors
+
+    page.route("**/pyodide.asm.wasm", lambda route: route.abort())  # it says so, and doesn't hang
+    page.reload()
+    page.wait_for_function("document.querySelector('#message').textContent.includes('connection')")
+    files.shutdown()
+
+
 def main() -> None:
     chrome = os.environ.get("CHROME")
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -135,6 +184,8 @@ def main() -> None:
             server.shutdown()
             server.server_close()
             print(f"{template}: played through")
+        plays_as_a_web_page(browser, Path(tmp) / "town")
+        print("web page: played, reloaded, and matches this engine")
         browser.close()
 
 

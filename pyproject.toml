@@ -59,6 +59,7 @@ packages = ["src/questless"]
 "community" = "questless/_bundled/community"  # beside scenarios/, which its files point to
 "app" = "questless/_bundled/app"
 ".streamlit" = "questless/_bundled/.streamlit"
+"LICENSE" = "questless/_bundled/LICENSE"  # goes with the engine in `questless web`
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/scenarios", "/community", "/app", "/.streamlit", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
