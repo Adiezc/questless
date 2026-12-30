@@ -28,7 +28,7 @@ from questless import __version__, bugreport
 from questless.api import Simulation
 from questless.persistence import ReplayMismatch
 from questless.player import ActionError
-from questless.story import PlannedPress, load_plan
+from questless.story import PlannedPress, StoryPlan, load_plan
 
 # What an unreadable, malformed or wrong kind of input file raises while it is loaded.
 # ConfigError and the JSON and TOML decoding errors are ValueErrors.
@@ -318,7 +318,11 @@ def _run(args: argparse.Namespace) -> int:
     if args.save:
         sim.save(args.save)
     if args.json:
-        print(json.dumps(_as_json(sim, elapsed, causes=args.causes), indent=2))
+        print(
+            json.dumps(
+                _as_json(sim, elapsed, causes=args.causes, plan=plan, unreached=unreached), indent=2
+            )
+        )
         return 0
 
     cfg = sim.config
@@ -420,7 +424,14 @@ def _replay(args: argparse.Namespace) -> int:
     return 0
 
 
-def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
+def _as_json(
+    sim: Simulation,
+    elapsed: float,
+    *,
+    causes: bool = False,
+    plan: StoryPlan | None = None,
+    unreached: Sequence[PlannedPress] = (),
+) -> dict:
     return {
         "scenario": sim.config.name,
         "seed": sim.config.seed,
@@ -440,6 +451,16 @@ def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
         **(
             {"story": sim.story(), "story_effect": sim.story_effect()}
             if sim.world.config.story is not None
+            else {}
+        ),
+        **(
+            {
+                "story_plan": {
+                    "name": plan.name,
+                    "not_reached": [dataclasses.asdict(p) for p in unreached],
+                }
+            }
+            if plan is not None
             else {}
         ),
         "contracts": [

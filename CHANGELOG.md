@@ -9,7 +9,7 @@ All notable changes to this project are documented here. The format follows
 - The story desk, first version (W17 in [docs/WORLDS.md](docs/WORLDS.md)). A `[story]` table gives a
   world a published budget and a list of pressures, such as a hard winter. A storyteller starts
   them with the `press` action, or with a plan file (`questless run --story`), and gives a reason.
-  A pressure is an ordinary shock, so it changes one rate and no outcome. Quests name it in their
+  A pressure is an ordinary shock, so it only changes how much gets made or moved. Quests name it in their
   evidence with a new kind, `pressure`. `Simulation.story_effect()` replays the run without the
   story. In a world with a story desk the `shock` action is refused. New scenarios:
   `storytellers_town.toml` and `storytellers_station.toml`. Guide:

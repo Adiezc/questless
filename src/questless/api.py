@@ -181,7 +181,8 @@ class Simulation:
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:
         """Run ``days`` days, starting each of ``plan``'s pressures on its day (counted from the
-        start of the world). Returns the ones the run didn't reach."""
+        start of the world). Returns the ones the run didn't reach; to carry on later, play a
+        ``StoryPlan`` made of those."""
         end = self.day + days
         if plan.presses and plan.presses[0].day < self.day:
             raise ValueError(f"the plan starts on day {plan.presses[0].day}, which has passed")

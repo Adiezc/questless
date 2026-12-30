@@ -10,7 +10,7 @@ has begun. What follows is up to the world and its players.
 
 The price of a pressure is worked out, not chosen: one point is one place at a standstill for one
 day. Half a farm harvest lost for 20 days costs 10 points. The road counts once for every place
-whose goods travel on it.
+whose goods travel on it, and stopping the place the haulers work from stops the road too.
 
 Every use is an entry in the action log, with the storyteller's reason, so a run with a storyteller
 replays exactly like any other. A *story plan* is a file of such uses, kept apart from the world so
@@ -235,15 +235,14 @@ def press(world: World, pressure: str, days: int, why: str, strength: float = 1.
     days = _pos_int(days, "days")
     shortest, longest = p.days
     if not shortest <= days <= longest:
-        raise ConfigError(f"{p.name} may last {shortest} to {longest} days, not {days}")
+        raise ConfigError(f"{p.name} may last {shortest} to {longest} days")
     strength = _strength(strength, "strength")
     why = _text(why, "why", LONGEST_REASON)
     running = [q for q in world.pressures if world.tick < q.tick + q.days]
+    if any(q.pressure == pressure for q in running):  # together they'd pass its full strength
+        raise ConfigError(f"{p.name} is already running")
     if len(running) >= story.at_once:
-        raise ConfigError(
-            f"{len(running)} already running, the most this world allows at once "
-            f"(the next place is free on day {min(q.tick + q.days for q in running)})"
-        )
+        raise ConfigError(f"{len(running)} already running, the most this world allows at once")
     points = cost(world, p, days, strength)
     if points <= 0:
         raise ConfigError("that is too weak to change anything")
@@ -260,8 +259,11 @@ def press(world: World, pressure: str, days: int, why: str, strength: float = 1.
 
 def cost(world: World, p: Pressure, days: int, strength: float = 1.0) -> float:
     """Points: the share of output lost (or gained), times days, times the places affected."""
-    road = p.effect is ShockEffect.TRANSPORT_CAPACITY
-    places = len(_road_sites(world.config.professions)) if road else 1
+    professions = world.config.professions
+    here = [pc for pc in professions.values() if pc.count and pc.site is p.site]
+    places = int(any(pc.output or pc.recipes for pc in here))
+    if p.effect is ShockEffect.TRANSPORT_CAPACITY or any(pc.role is Role.HAULER for pc in here):
+        places += len(_road_sites(professions))
     return round(strength * abs(1 - p.factor) * days * places, 2)
 
 

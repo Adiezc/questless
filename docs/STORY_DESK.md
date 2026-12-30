@@ -37,7 +37,8 @@ defaults are `refill = 0`, `most_saved` equal to the budget, and `at_once = 1`.
 
 **One point is one place at a standstill for one day.** The engine works out the price, so nobody can
 call a disaster cheap. A winter that takes 60% of the harvest for 20 days costs 0.6 × 20 = 12
-points. The road counts once for every place whose goods travel on it. Gifts cost points too.
+points. The road counts once for every place whose goods travel on it, and stopping the place the
+haulers work from counts as stopping the road too. Gifts cost points as well.
 
 ## The storyteller writes a plan
 
@@ -68,11 +69,13 @@ sim.story_effect()                  # the same run with and without the story
 
 ## What the engine guarantees
 
-- **A pressure changes one rate and nothing else.** It moves no coin or goods, sets no price and
+- **A pressure only changes how much gets made or moved.** It moves no coin or goods, sets no price and
   posts no quest.
 - **It can't be changed or withdrawn** once it has begun.
-- **It's always on the record.** Quests that follow from it say "by the storyteller" in their
-  evidence, so players can tell what was authored.
+- **It never passes its published strength.** The same pressure can't run twice at once. Two
+  different ones on the same place do add to each other, so choose `at_once` with that in mind.
+- **It's always on the record**, with its reason. Quests the engine can trace to it also say "by the
+  storyteller" in their evidence. The next section explains what can't be traced.
 - **There's no way around the budget during play.** In a world with a story desk, the engine's
   free-form `shock` action is refused. Shocks the creator wrote in the world file still happen, and are
   reported as the world's own.
@@ -81,11 +84,13 @@ sim.story_effect()                  # the same run with and without the story
   ends, because either would tell a trader when to sell.
 
 The engine doesn't know who is calling. A game server has to decide who may use `press` and who may
-see `story_desk()`.
+see `story_desk()`. Keep the messages from a refused `press` away from players too, because they say how
+many points are left.
 
 ## What was the story's doing?
 
-The evidence behind a quest names a pressure only when the engine can trace the link. Trouble that
+The evidence behind a quest names a pressure only when the engine can trace the link. Gifts are
+never named, because evidence explains shortages. Trouble that
 arrives much later, by a long route, isn't traced. So the report also replays the same world without
 the story and shows both. These are averages over seeds 1 to 10, for 120 days:
 

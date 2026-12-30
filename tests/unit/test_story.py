@@ -8,11 +8,12 @@ import json
 import pytest
 
 from questless import Simulation, story
+from questless.audit import without_story
 from questless.cli import main
 from questless.config import ConfigError, load_raw, load_scenario, parse_scenario, to_dict
 from questless.contracts.summary import summarise
 from questless.player import ActionError
-from tests.conftest import SCENARIOS
+from tests.conftest import SCENARIOS, drought, mine_collapse
 
 TOWN = SCENARIOS / "storytellers_town.toml"
 PLANS = SCENARIOS / "stories"
@@ -123,6 +124,9 @@ def test_points_refill_daily_up_to_the_cap():
         (("hard_winter", 10, "Not a number.", float("nan")), "finite"),
         (("hard_winter", 10, "Too weak to matter.", 1e-9), "too weak"),
         (("flooded_mine", 30, "Costs 24 of 20."), "20 are left"),
+        (("hard_winter", 10**5000, "Far too long."), "10 to 30 days"),
+        (("hard_winter", "10", "Text."), "integer"),
+        (("hard_winter", 10, "Backwards.", -0.5), "above 0"),
         (([], 10, "Not even a name."), "not one of"),
     ],
 )
@@ -134,10 +138,43 @@ def test_a_refused_pressure_changes_nothing(args, problem):
     assert sim.world.state_hash() == before
 
 
+def test_a_near_miss_on_the_budget_is_still_refused():
+    sim = town(budget=5.9)
+    with pytest.raises(ActionError, match="costs 6 points and 5.9 are left"):
+        sim.press("hard_winter", 10, "A tenth of a point short.")
+
+
+def test_stopping_the_haulers_costs_as_much_as_stopping_the_road():
+    raw = load_raw(TOWN)
+    raw["story"]["pressures"] = {
+        "market_fire": {
+            "name": "Market fire",
+            "effect": "site_output",
+            "site": "market",  # merchants and smiths both work here
+            "factor": 0.0,
+            "days": [1, 10],
+        }
+    }
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    assert sim.story_desk()["pressures"]["market_fire"]["points_a_day"] == 3
+    sim.press("market_fire", 1, "It spread from the forge.")
+    sim.step()
+    assert sim.world.stats[0].transport.capacity == 0
+
+
+def test_the_same_pressure_cannot_run_twice_at_once():
+    sim = town()
+    sim.press("hard_winter", 10, "First.")
+    with pytest.raises(ActionError, match="already running"):
+        sim.press("hard_winter", 10, "Twice as bad.")
+    sim.step(10)
+    sim.press("hard_winter", 10, "Another year.")
+
+
 def test_only_so_many_at_once():
     sim = town(at_once=1)
     sim.press("hard_winter", 10, "First.")
-    with pytest.raises(ActionError, match="free on day 10"):
+    with pytest.raises(ActionError, match="most this world allows"):
         sim.press("snowed_in", 5, "Second.")
     sim.step(10)
     sim.press("snowed_in", 5, "Now there's room.")
@@ -186,6 +223,19 @@ def test_the_effect_compares_with_the_untold_world():
     }
     assert effect["with"]["quests"] == len(sim.contracts()) > effect["without"]["quests"]
     assert effect["player_actions_lost"] == 0
+
+
+def test_the_worlds_own_shocks_stay_when_the_story_is_taken_out():
+    cfg = dataclasses.replace(
+        load_scenario(TOWN), shocks=(mine_collapse(start=10), drought(start=70))
+    )
+    untold = Simulation.from_scenario(cfg)
+    untold.step(60)
+    sim = Simulation.from_scenario(cfg)
+    sim.play(story.load_plan(PLANS / "first_frost.toml"), 60)
+    twin, lost = without_story(sim.world)
+    assert lost == 0
+    assert twin.state_hash() == untold.world.state_hash() != sim.world.state_hash()
 
 
 def test_the_effect_reports_player_actions_that_no_longer_fit():
@@ -287,7 +337,17 @@ def test_the_command_line_tells_a_story(capsys):
     assert main([*args, "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert [p["pressure"] for p in data["story"]] == ["hard_winter", "snowed_in"]
+    assert data["story_plan"] == {"name": "First Frost", "not_reached": []}
     assert data["story_effect"]["with"]["quests"] == len(data["contracts"])
+
+
+def test_the_command_line_says_what_it_did_not_reach(capsys):
+    args = ["run", str(TOWN), "--days", "30", "--story", str(PLANS / "first_frost.toml")]
+    assert main([*args, "--brief"]) == 0
+    assert "not reached: snowed_in on day 35" in capsys.readouterr().out
+    assert main([*args, "--json"]) == 0
+    (left,) = json.loads(capsys.readouterr().out)["story_plan"]["not_reached"]
+    assert left["pressure"] == "snowed_in"
 
 
 def test_the_command_line_refuses_a_plan_that_breaks_the_rules(capsys, tmp_path):
