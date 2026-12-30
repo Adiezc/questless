@@ -318,6 +318,8 @@ def read_toml(path: Path) -> dict[str, Any]:
         raise ConfigError(f"{path}: invalid TOML: {exc}") from exc
     except FileNotFoundError:
         raise ConfigError(f"{path}: file not found") from None
+    except IsADirectoryError:
+        raise ConfigError(f"{path}: this is a folder, not a file") from None
 
 
 def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
@@ -326,28 +328,36 @@ def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     path = Path(path).resolve()
     if path in _seen:
         raise ConfigError(f"{path}: circular 'extends'")
-    return merge_raw(read_toml(path), path, (*_seen, path))
+    data = read_toml(path)
+    if "scenario" not in data:
+        raise ConfigError(
+            f"{path}: this isn't a whole world, because it has no [scenario]. If it is a piece, "
+            "list it under uses in a world, or try it with `questless check`"
+        )
+    return merge_raw(data, path, (*_seen, path))
 
 
 def merge_raw(data: dict[str, Any], path: Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     """``load_raw`` for a file already read; ``path`` is where its relative paths start from."""
-    from questless.pieces import add_pieces, take_credit  # it uses our helpers
+    from questless.pieces import _list, add_pieces, take_credit  # it uses our helpers
 
     scenario = data.get("scenario", {})
     if not isinstance(scenario, dict):
         raise ConfigError(f"{path}: scenario: expected a table")
     parent, uses = scenario.pop("extends", None), scenario.pop("uses", [])
+    if parent is not None and not isinstance(parent, str):
+        raise ConfigError(f"{path}: scenario.extends: expected the path of a file, got {parent!r}")
     if "credits" in data:
         raise ConfigError(f"{path}: credits: the engine writes these; use [credit] in a file")
     own = take_credit(data, str(path))
     base = {} if parent is None else load_raw(path.parent / parent, _seen)
     credits = base.pop("credits", [])
-    base, added, theirs = add_pieces(base, uses, path.parent, str(path))
+    base, added, theirs = add_pieces(base, uses, path.parent, str(path), data)
     out = _deep_merge(base, data)
     for key, entries in added.items():
         # Shocks and other lists add up: this file's replace its parent's, as without pieces, and
         # the pieces' own come after.
-        out[key] = [*out.get(key, []), *entries]
+        out[key] = [*_list(out, key, str(path)), *entries]
     if credits := [*credits, *theirs, *own]:
         out["credits"] = [c for i, c in enumerate(credits) if c not in credits[:i]]
     return out
@@ -406,6 +416,9 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
 
     sc = data["scenario"]
     _keys(sc, "scenario", required={"name", "seed", "days"}, optional={"description", "guilds"})
+
+    if not str(sc["name"]).isprintable():
+        raise ConfigError(f"scenario.name: expected one line of text, got {sc['name']!r}")
 
     goods = {}
     for name in _declared(data["goods"], "goods", GOODS):
@@ -561,6 +574,8 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         raise ConfigError("contracts.town_max_share: must be between 0 and 1")
 
     shocks = []
+    if not isinstance(data.get("shocks", []), list | tuple):
+        raise ConfigError("shocks: expected a list, written as [[shocks]]")
     for i, sh in enumerate(data.get("shocks", [])):
         where = f"shocks[{i}]"
         _keys(

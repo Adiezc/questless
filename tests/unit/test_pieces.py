@@ -79,6 +79,24 @@ def test_the_world_has_the_last_word(make):
     assert cfg.institutions["bank"].name == "bank"
 
 
+def test_a_piece_cannot_reach_into_a_world_that_extends_nothing(make):
+    station = (SCENARIOS / "station.toml").read_text(encoding="utf-8")
+    world = station.replace("[scenario]\n", '[scenario]\nuses = ["p.toml"]\n', 1)
+    path = make("whole", world)
+    make("p", "[professions.pilot]\noutput = { ore = 50 }\n")
+    with pytest.raises(ConfigError, match="can't change the world's own"):
+        load_scenario(path)
+    make("p", "[goods.ore]\nbase_price = 9\nprice_floor = 0.5\nprice_ceiling = 2.0\n")
+    with pytest.raises(ConfigError, match="adds goods.ore, but there already is one"):
+        load_scenario(path)
+
+
+def test_a_world_that_defines_its_own_bank_does_not_get_half_of_a_pieces(make):
+    make("bank", BANK.format("bank"))
+    with pytest.raises(ConfigError, match="already is one"):
+        load_scenario(make.world('["bank.toml"]', BANK.format("bank").replace("300", "900")))
+
+
 def test_rename_fits_a_piece_to_another_setting(make):
     make("flood", SHOCK.format("mine", "mine") + BANK.format("bank"))
     use = '{ piece = "flood.toml", rename = { mine = "ice_field", bank = "vault" } }'
@@ -92,7 +110,16 @@ def test_rename_fits_a_piece_to_another_setting(make):
     ("piece", "uses", "message"),
     [
         (BANK.format("bank"), '["p.toml"]', "already is one"),
-        ("[goods.food]\nbase_price = 9\n", '["p.toml"]', "adds goods.food"),
+        ("[goods.food]\nbase_price = 9\n", '["p.toml"]', "only part of one"),
+        (
+            "[goods.food]\nbase_price = 9\nprice_floor = 0.5\nprice_ceiling = 2.0\n",
+            '["p.toml"]',
+            "adds goods.food",
+        ),
+        (SHOCK.format("Flood", "mine"), '["p.toml", "p.toml"]', "use each piece once"),
+        ('[[credits]]\nname = "x"\nby = "y"\nlicence = "MIT"\n', '["p.toml"]', "the engine writes"),
+        ("shocks = 3\n", '["p.toml"]', "shocks: expected a list"),
+        ("", '[""]', "a folder, not a file"),
         ("[town]\nmarket_tax = 0.1\n", '["p.toml", "q.toml"]', "both set town.market_tax"),
         (BANK.format("b"), '["p.toml", "p.toml"]', "already is one"),
         ('[scenario]\nname = "x"\n', '["p.toml"]', "whole world"),
@@ -167,6 +194,39 @@ def test_check_tries_a_piece_in_the_world_it_names(make, capsys):
 def test_check_asks_where_a_piece_fits(make, capsys):
     assert main(["check", str(make("bank", BANK.format("bank")))]) == 2
     assert "which world to try it" in capsys.readouterr().err
+
+
+def test_check_notices_a_crisis_that_starts_after_the_run_ends(make):
+    fits = CREDIT.format("Flood") + f'fits = "{(SCENARIOS / "baseline.toml").as_posix()}"\n'
+    report = check(make("flood", fits + SHOCK.format("Flood", "mine")), seeds=1, days=4)
+    assert "Flood starts on day 5, but the run ends on day 4, so it never happens" in report.look
+
+
+def test_check_refuses_a_piece_that_adds_nothing(make, capsys):
+    fits = CREDIT.format("Air") + f'fits = "{(SCENARIOS / "baseline.toml").as_posix()}"\n'
+    assert main(["check", str(make("air", fits))]) == 2
+    assert "adds nothing" in capsys.readouterr().err
+
+
+def test_check_uses_the_pieces_own_name_when_the_world_already_credits_it(make):
+    bank = CREDIT.format("Bank") + 'fits = "world.toml"\n'
+    make("other", CREDIT.format("Bank") + BANK.format("other"))
+    make.world('["other.toml"]', '[credit]\nby = "Me"\nlicence = "MIT"\n')
+    report = check(make("bank", bank + BANK.format("bank")), seeds=1, days=3)
+    assert report.name == "Bank"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("[scenario]\nextends = 3\n", "expected the path of a file"),
+        ("[credit]\n", "isn't a whole world"),
+        ("x = " + "[" * 5000 + "]" * 5000, "could not read"),
+    ],
+)
+def test_unreadable_worlds_exit_with_a_message(make, capsys, text, message):
+    assert main(["credits", str(make("bad", text))]) == 2
+    assert message in capsys.readouterr().err
 
 
 def test_check_points_out_a_world_that_quietly_fails(make):

@@ -27,11 +27,12 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
+          git diff --name-only -z --diff-filter=d "origin/${BASE_REF}...HEAD" -- 'community/*.toml' > "$RUNNER_TEMP/files"
           failed=0
           while IFS= read -r -d '' file; do
             result=$(uv run questless check "$file" 2>&1) || failed=1
             printf '%s\n\n' "$file" "$result"
             # Indented text is shown as it is, so a file can't add formatting to the page.
             { printf '%s\n' "$file" "" "$result" | sed 's/^/    /'; echo; } >> "$GITHUB_STEP_SUMMARY"
-          done < <(git diff --name-only -z --diff-filter=d "origin/${BASE_REF}...HEAD" -- 'community/*.toml')
+          done < "$RUNNER_TEMP/files"
           exit "$failed"

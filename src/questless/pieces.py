@@ -28,17 +28,26 @@ from typing import Any
 
 from questless.config import ConfigError, ScenarioConfig, _deep_merge, _keys, read_toml
 
-# Tables whose entries are things with a name of their own. A piece may add one, not alter one.
-NAMED = ("goods", "sites", "professions", "guilds", "institutions", "outside")
+# Tables whose entries are things with a name of their own, and what each needs to be complete. A
+# piece may add one, not alter one. A world may adjust one a piece added, by setting part of it.
+NAMED: dict[str, frozenset[str]] = {
+    "goods": frozenset({"base_price", "price_floor", "price_ceiling"}),
+    "sites": frozenset(),
+    "professions": frozenset({"count", "site", "wallet", "tool_condition"}),
+    "guilds": frozenset({"name", "professions", "treasury", "dues_rate", "policy"}),
+    "institutions": frozenset({"name", "treasury", "staff", "if_it_fails"}),
+    "outside": frozenset(),
+}
 # Words for people to read. ``rename`` is for ids, so it leaves these alone.
 WORDS = frozenset({"name", "title", "description"})
 
 
 def add_pieces(
-    base: dict[str, Any], uses: Any, folder: Path, where: str
+    base: dict[str, Any], uses: Any, folder: Path, where: str, own: Mapping[str, Any]
 ) -> tuple[dict[str, Any], dict[str, list[Any]], list[dict[str, Any]]]:
     """``base`` with every piece's tables added; the lists (shocks) the pieces bring, side by
-    side; and the pieces' credits in order."""
+    side; and the pieces' credits in order. ``own`` is what the world's file itself says: it is
+    merged later, but a piece can't share a name with something the file defines."""
     if not isinstance(uses, list):
         raise ConfigError(f"{where}: scenario.uses: expected a list of pieces")
     out = base
@@ -53,11 +62,21 @@ def add_pieces(
                 f"{where}: {path} is a whole world, not a piece (it has [scenario]); "
                 "use extends for that"
             )
+        if "credits" in piece:
+            raise ConfigError(f"{path}: credits: the engine writes these; use [credit] in a file")
         credits += take_credit(piece, path)
         piece = _renamed(piece, rename, path)
-        for table in NAMED:
-            for name in _table(piece, table, path):
-                if name in _table(out, table, where):
+        for table, needs in NAMED.items():
+            for name, entry in _table(piece, table, path).items():
+                if needs and not (isinstance(entry, Mapping) and needs <= entry.keys()):
+                    raise ConfigError(
+                        f"{path}: {table}.{name} is only part of one (it needs "
+                        f"{', '.join(sorted(needs))}); a piece adds whole things and can't "
+                        "change the world's own"
+                    )
+                mine = _table(own, table, where).get(name)
+                defined = needs and isinstance(mine, Mapping) and needs <= mine.keys()
+                if name in _table(out, table, where) or defined:
                     raise ConfigError(
                         f"{where}: {path} adds {table}.{name}, but there already is one; "
                         f'give it another name with rename = {{ {name} = "..." }}'
@@ -70,6 +89,14 @@ def add_pieces(
             set_by[key] = path
         brought = {k: v for k, v in piece.items() if isinstance(v, list)}
         for table, entries in brought.items():
+            here = [*_list(out, table, where), *added.get(table, [])]
+            for entry in entries:
+                if entry in here:
+                    label = entry.get("name", table) if isinstance(entry, Mapping) else table
+                    raise ConfigError(
+                        f"{where}: {label!r} from {path} is in this world already; "
+                        "use each piece once"
+                    )
             added.setdefault(table, []).extend(entries)
         out = _deep_merge(out, {k: v for k, v in piece.items() if k not in brought})
     return out, added, credits
@@ -122,6 +149,13 @@ def _table(data: Mapping[str, Any], table: str, where: str) -> Mapping[str, Any]
     found = data.get(table, {})
     if not isinstance(found, Mapping):
         raise ConfigError(f"{where}: {table}: expected a table")
+    return found
+
+
+def _list(data: Mapping[str, Any], table: str, where: str) -> list[Any]:
+    found = data.get(table, [])
+    if not isinstance(found, list):
+        raise ConfigError(f"{where}: {table}: expected a list, written as [[{table}]]")
     return found
 
 

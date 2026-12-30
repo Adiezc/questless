@@ -26,7 +26,8 @@ uses = ["../crises/raiders.toml", "../institutions/trade_school.toml"]
 GitHub makes your copy of the project, and offers to open a pull request when you save. Paste in
 one of the examples and change it.
 
-**On your computer**, you can try it before you share it:
+**On your computer**, you can try it before you share it. [Install Questless](../README.md#quickstart),
+save your file in one of the folders here, and run:
 
 ```bash
 uv run questless check community/worlds/my_world.toml
@@ -42,9 +43,15 @@ Worth a look:
   - 13% of people went without water on an average day
 ```
 
-Only *Broken* stops a file from being added. The rest is advice: a famine may be the point.
+*Worth a look* is advice, and never stops a file from being added: a famine may be the point.
 
-**Every file needs** a comment at the top saying what is interesting about it, and a credit:
+**Every file needs:**
+
+- to load, and not come out as *Broken*;
+- a name in lowercase letters, digits and underscores, such as `last_wells.toml`;
+- a comment at the top saying what is interesting about it;
+- a credit. Everything in this project is shared under MIT, which lets anyone use it if they keep
+  the notice:
 
 ```toml
 [credit]
@@ -77,7 +84,7 @@ List it under `uses`. Paths start from your own file.
 
   Rename also lets one world have two credit unions.
 - **A piece can't change what your world already has**, such as a good or a bank of the same name,
-  and two pieces can't set the same value. You get an error that names both files.
+  and two pieces can't set the same value. Each piece can be used once. You get an error that names both files.
 
 ## Credit travels with the work
 

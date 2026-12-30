@@ -20,6 +20,7 @@ from pathlib import Path
 
 from questless.config import ConfigError, ScenarioConfig, load_scenario, merge_raw, parse_scenario
 from questless.config import read_toml as _read
+from questless.pieces import take_credit
 from questless.sim.world import World, build_world
 
 # Shares of the runs' days or people above which a sign is worth mentioning. Judged by eye on the
@@ -71,6 +72,8 @@ def load_piece(path: str | Path) -> tuple[ScenarioConfig, ScenarioConfig]:
             f"{path}: this file has no [scenario], so it is a piece. Say which world to try it "
             'in: [credit] fits = "../../scenarios/baseline.toml"'
         )
+    if not _read(path).keys() - {"credit"}:
+        raise ConfigError(f"{path}: this piece only has a [credit], so it adds nothing to a world")
     host = load_scenario(path.parent / fits)
     data = {"scenario": {"extends": fits, "uses": [path.name]}}
     return host, parse_scenario(merge_raw(data, path), source=str(path))
@@ -81,7 +84,7 @@ def check(path: str | Path, seeds: int = 5, days: int | None = None) -> Report:
     host = None
     if is_piece(path):
         host, cfg = load_piece(path)
-        title = cfg.credits[-1].name
+        title = take_credit(_read(Path(path)), str(path))[0]["name"]
         setting = f"Tried in {cfg.name}"
     else:
         cfg = load_scenario(path)
@@ -101,6 +104,7 @@ def check(path: str | Path, seeds: int = 5, days: int | None = None) -> Report:
     _hunger(cfg, worlds, without, report)
     _prices(cfg, worlds, report)
     _unused(cfg, worlds, report)
+    _shocks(cfg, length, report)
     _quests(cfg, worlds, report)
     _institutions(cfg, worlds, report)
     return report
@@ -164,6 +168,15 @@ def _unused(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:
             report.look.append(f"nobody ever uses {_words(good)}")
 
 
+def _shocks(cfg: ScenarioConfig, days: int, report: Report) -> None:
+    for s in cfg.shocks:
+        if s.start >= days:
+            report.look.append(
+                f"{s.name} starts on day {s.start}, but the run ends on day {days}, so it never "
+                "happens"
+            )
+
+
 def _quests(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:
     counts = [len(w.contracts.contracts) for w in worlds]
     goods = Counter(str(c.good) for w in worlds for c in w.contracts.contracts.values())
@@ -182,9 +195,11 @@ def _quests(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:
 
 
 def _institutions(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:
+    names = Counter(c.name for c in cfg.institutions.values())
     for inst_id, charter in cfg.institutions.items():
+        name = charter.name if names[charter.name] == 1 else f"{charter.name} ({inst_id})"
         failed = sum(not w.institutions[inst_id].is_open for w in worlds)
-        line = f"{charter.name} failed on {failed} of {_n(len(worlds), 'seed')}"
+        line = f"{name} failed on {failed} of {_n(len(worlds), 'seed')}"
         if failed > MOST_SEEDS * len(worlds) and not cfg.shocks:
             report.look.append(f"{line}, although nothing went wrong around it")
         else:

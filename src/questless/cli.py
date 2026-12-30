@@ -31,7 +31,15 @@ from questless.persistence import ReplayMismatch
 
 # What an unreadable, malformed or wrong kind of input file raises while it is loaded.
 # ConfigError and the JSON and TOML decoding errors are ValueErrors.
-BAD_INPUT = (OSError, ValueError, KeyError, TypeError, AttributeError)
+BAD_INPUT = (
+    OSError,
+    ValueError,
+    KeyError,
+    TypeError,
+    AttributeError,
+    OverflowError,  # a number with hundreds of digits
+    RecursionError,  # lists nested thousands deep
+)
 
 
 def _days(text: str) -> int:

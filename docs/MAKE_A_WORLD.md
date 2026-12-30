@@ -69,15 +69,18 @@ A world can use institutions and crises that other people have written, and keep
 
 ```toml
 [scenario]
-uses = ["../community/institutions/credit_union.toml", "../community/crises/raiders.toml"]
+uses = ["../institutions/credit_union.toml", "../crises/raiders.toml"]
 ```
+
+Paths start from the file they are written in. These are right for a world saved in
+`community/worlds/`.
 
 [community/README.md](../community/README.md) explains how to use, rename and adjust them.
 
 ## Getting the balance right
 
 Most new worlds fail quietly at first: people run out of money or the staple within a few weeks.
-`uv run questless check my_world.toml`
+`uv run questless check community/worlds/my_world.toml`
 runs several seeds and points out the usual signs. These habits prevent most of them.
 
 1. **Make slightly more staple than people use.** 100 people using 1 a day need about 105 to 110 of
