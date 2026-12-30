@@ -125,7 +125,7 @@ def _lines(world: World, quests: list[Contract], waited: Counter[str]) -> list[s
     )
     for good, n in sorted(traced.items()):
         which = (
-            "Every quest traces"
+            ("Every quest traces" if n > 1 else "The quest traces")
             if n == len(quests)
             else f"{n} of the {len(quests)} quests {'traces' if n == 1 else 'trace'}"
         )
@@ -179,8 +179,8 @@ def _ending(c: Contract) -> str:
         return "delivered in part" if c.outcome.get("hauled", c.qty) < c.qty else "delivered"
     return {
         Status.EXPIRED: "ran out of time",
-        # Not "no longer needed": the engine withdraws a quest once nobody is bidding in vain,
-        # and people who have run out of money don't bid.
+        # Not "no longer needed": the engine withdraws a quest once nobody it is for is both
+        # going without and bidding in vain, and people who have run out of money don't bid.
         Status.CANCELLED: "withdrawn",
         Status.ACCEPTED: "accepted but not delivered yet",
         Status.OPEN: "still open",

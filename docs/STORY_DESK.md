@@ -133,8 +133,9 @@ Every line comes from the records of the quests listed, so a writer can check it
 
 Three phrases are careful on purpose:
 
-- **"Withdrawn"** means nobody was bidding in vain any more. People may have got what they needed, or
-  run out of money.
+- **"Withdrawn"** means nobody the quest was for was still both going without and bidding in vain.
+  They may have got what they needed, or run out of money. A hauling quest is withdrawn when goods
+  stop piling up, or when buyers stop missing out on them.
 - **"Traces back to"** means the engine linked the quest to the latest one, within 60 days, for
   something it depends on. It's a lead worth following, not proof.
 - **"No outside cause is on record"** means the engine didn't trace one, not that there was none.

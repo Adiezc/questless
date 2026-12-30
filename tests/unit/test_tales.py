@@ -158,7 +158,8 @@ def test_how_many_quests_trace_back(sim):
         said = [x for x in t.lines if " back to trouble with " in x]
         assert len(said) == len(goods)
         for good, n in goods.items():
-            who = "Every quest traces" if n == len(quests) else f"{n} of the {len(quests)} quests"
+            all_of_them = "Every quest traces" if n > 1 else "The quest traces"
+            who = all_of_them if n == len(quests) else f"{n} of the {len(quests)} quests"
             what = good.replace("_", " ")
             assert any(x.startswith(who) and x.endswith(f" {what}.") for x in said)
 
