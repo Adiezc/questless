@@ -33,6 +33,7 @@ ends. The engine never imports the UI.
                   │ api.py          Simulation facade (the public API)        │
                   │ events.py       what happened, as a numbered list         │
                   │ server.py       the world over HTTP (questless serve)     │
+                  │ web/            the same, inside a web page, no server    │
                   │ starter/        what `questless new` copies               │
                   │ bundled.py      finds the built-in worlds and dashboard   │
                   │ cli.py          questless new | serve | run | replay ...  │
@@ -94,6 +95,8 @@ log. Replay re-applies the log at the same ticks, which is what makes save files
   unchanged.
 - **HTTP API:** `server.py` wraps `questless.api.Simulation` ([GAME_API.md](GAME_API.md)). A new
   player action in `player.ACTIONS` is available over HTTP without further work. The simulation
-  never imports the server.
+  never imports the server. `questless web` packs the engine's source into a page, where Pyodide
+  runs it and `web/page.py` answers the same requests through `server.respond`. So `server.py` and
+  the simulation must stay standard library only, and work without threads.
 - **New event:** add it in `events.py`, which reads the world after each day and action and never
   changes it. List it in GAME_API.md; its test compares the two.
