@@ -1,0 +1,45 @@
+# The baseline town with a story desk: what a storyteller may do to it, and how much of it.
+# Expect: nothing, until a storyteller acts. Play a story on it with
+#   questless run scenarios/storytellers_town.toml --story scenarios/stories/first_frost.toml
+# See docs/STORY_DESK.md for what each line does.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "baseline.toml"
+name = "The Storyteller's Town"
+description = "The baseline town, where a storyteller may add pressure from a published budget."
+days = 120
+
+# One point is one place at a standstill for one day.
+[story]
+budget = 20
+refill = 0.1        # points a day
+most_saved = 30
+at_once = 2
+
+[story.pressures.hard_winter]
+name = "Hard winter"
+effect = "site_output"
+site = "farms"
+factor = 0.4        # what is left of the harvest at full strength
+days = [10, 30]
+
+[story.pressures.flooded_mine]
+name = "Flooded mine"
+effect = "site_output"
+site = "mine"
+factor = 0.2
+days = [10, 30]
+
+[story.pressures.snowed_in]
+name = "Snow on the road"
+effect = "transport_capacity"
+factor = 0.3
+days = [5, 20]
+
+[story.pressures.good_harvest]
+name = "Good harvest"
+effect = "site_output"
+site = "farms"
+factor = 1.3        # above 1 is a gift, and costs points too
+days = [10, 30]

@@ -1,0 +1,323 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adrian Diez Cuadrado
+"""The story desk: a storyteller adds pressure to a world without deciding what comes of it.
+
+A world's ``[story]`` table publishes what a storyteller may do: a budget of points, and a list of
+pressures such as a hard winter. Using one (the ``press`` action) starts an ordinary shock, so it
+only changes how much a place produces or the roads carry. Coin, goods, prices, characters and
+quests are out of the storyteller's reach, and nobody can change or withdraw a pressure once it
+has begun. What follows is up to the world and its players.
+
+The price of a pressure is worked out, not chosen: one point is one place at a standstill for one
+day. Half a farm harvest lost for 20 days costs 10 points. The road counts once for every place
+whose goods travel on it.
+
+Every use is an entry in the action log, with the storyteller's reason, so a run with a storyteller
+replays exactly like any other. A *story plan* is a file of such uses, kept apart from the world so
+the same world can be played with another story or with none.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from questless.config import (
+    ConfigError,
+    ProfessionConfig,
+    ShockEffect,
+    _at_least,
+    _enum,
+    _int_range,
+    _keys,
+    _name,
+    _nonneg_int,
+    _number,
+    _one_of,
+    _pos_int,
+)
+from questless.sim.entities import Profession, Role, Site
+from questless.sim.shocks import STORYTELLER, Shock
+
+if TYPE_CHECKING:
+    from questless.sim.world import World
+
+LONGEST_REASON = 200  # characters
+
+
+@dataclass(frozen=True)
+class Pressure:
+    """Something a storyteller may do to this world, at full strength."""
+
+    name: str  # "Hard winter": what quests and reports call it
+    effect: ShockEffect
+    factor: float  # what is left of output or road capacity; above 1 is a boon
+    days: tuple[int, int]  # shortest and longest it may last
+    site: Site | None = None
+
+
+@dataclass(frozen=True)
+class StoryConfig:
+    budget: float  # points in hand on day 0
+    refill: float  # points gained a day
+    most_saved: float  # points never pile up past this
+    at_once: int  # pressures that may run at the same time
+    pressures: Mapping[str, Pressure]
+
+
+@dataclass(frozen=True, slots=True)
+class Pressed:
+    """One use of a pressure, as recorded."""
+
+    tick: int
+    pressure: str
+    days: int
+    strength: float
+    points: float
+    why: str
+    shock: int  # index in world.modifiers.shocks
+
+
+@dataclass(frozen=True)
+class PlannedPress:
+    day: int
+    pressure: str
+    days: int
+    strength: float
+    why: str
+
+
+@dataclass(frozen=True)
+class StoryPlan:
+    name: str
+    presses: tuple[PlannedPress, ...]  # in day order
+
+
+# --- reading ------------------------------------------------------------------------------------
+
+
+def parse_story(
+    table: Any, professions: Mapping[Profession, ProfessionConfig], sites: tuple[Site, ...]
+) -> StoryConfig:
+    _keys(
+        table,
+        "story",
+        required={"budget", "pressures"},
+        optional={"refill", "most_saved", "at_once"},
+    )
+    budget = _at_least(table["budget"], 0.0, "story.budget")
+    raw = table["pressures"]
+    if not isinstance(raw, Mapping) or not raw:
+        raise ConfigError("story.pressures: expected a table with at least one entry")
+    return StoryConfig(
+        budget=budget,
+        refill=_at_least(table.get("refill", 0.0), 0.0, "story.refill"),
+        most_saved=_at_least(table.get("most_saved", budget), budget, "story.most_saved"),
+        at_once=_pos_int(table.get("at_once", 1), "story.at_once"),
+        pressures={
+            _name(pid, "story.pressures"): _pressure(
+                p, f"story.pressures.{pid}", professions, sites
+            )
+            for pid, p in raw.items()
+        },
+    )
+
+
+def _pressure(
+    table: Any,
+    where: str,
+    professions: Mapping[Profession, ProfessionConfig],
+    sites: tuple[Site, ...],
+) -> Pressure:
+    _keys(table, where, required={"name", "effect", "factor", "days"}, optional={"site"})
+    effect = _enum(ShockEffect, table["effect"], f"{where}.effect")
+    factor = _at_least(table["factor"], 0.0, f"{where}.factor")
+    if factor == 1:
+        raise ConfigError(f"{where}.factor: 1 would change nothing")
+    site = None
+    if effect is ShockEffect.SITE_OUTPUT:
+        if "site" not in table:
+            raise ConfigError(f"{where}: site_output pressures need a site")
+        site = Site(_one_of(table["site"], sites, f"{where}.site"))
+        # A pressure nobody can feel would spend points and be reported as if it had mattered.
+        if not any(
+            pc.site is site and pc.count and (pc.output or pc.recipes or pc.role is Role.HAULER)
+            for pc in professions.values()
+        ):
+            raise ConfigError(f"{where}.site: nobody makes or hauls anything at {site}")
+    elif "site" in table:
+        raise ConfigError(f"{where}.site: a transport_capacity pressure affects every road")
+    elif not _road_sites(professions):
+        raise ConfigError(f"{where}: nothing in this world travels by road")
+    return Pressure(
+        name=_text(table["name"], f"{where}.name", 60),
+        effect=effect,
+        factor=factor,
+        days=_int_range(table["days"], f"{where}.days", 1),
+        site=site,
+    )
+
+
+def _text(value: Any, where: str, longest: int) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{where}: expected some text")
+    if len(value) > longest or not value.isprintable():  # it is printed in reports
+        raise ConfigError(f"{where}: one line of at most {longest} characters")
+    return value.strip()
+
+
+def story_dict(story: StoryConfig) -> dict[str, Any]:
+    """The TOML-shaped table for ``story``, for saves."""
+    pressures = {}
+    for pid, p in story.pressures.items():
+        d = {"name": p.name, "effect": str(p.effect), "factor": p.factor, "days": list(p.days)}
+        if p.site is not None:
+            d["site"] = str(p.site)
+        pressures[pid] = d
+    return {
+        "budget": story.budget,
+        "refill": story.refill,
+        "most_saved": story.most_saved,
+        "at_once": story.at_once,
+        "pressures": pressures,
+    }
+
+
+def load_plan(path: str | Path) -> StoryPlan:
+    """Read a story plan. It is checked against a world's rules only as it is played."""
+    path = Path(path)
+    with path.open("rb") as fh:
+        try:
+            data = tomllib.load(fh)
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"{path}: invalid TOML: {exc}") from exc
+    try:
+        return _plan(data)
+    except ConfigError as exc:
+        raise ConfigError(f"{path}: {exc}") from None
+
+
+def _plan(data: Mapping[str, Any]) -> StoryPlan:
+    _keys(data, "story plan", required={"name", "press"})
+    if not isinstance(data["press"], list):
+        raise ConfigError("press: expected an array of tables ([[press]])")
+    presses = []
+    for i, p in enumerate(data["press"]):
+        where = f"press[{i}]"
+        _keys(p, where, required={"day", "pressure", "days", "why"}, optional={"strength"})
+        presses.append(
+            PlannedPress(
+                day=_nonneg_int(p["day"], f"{where}.day"),
+                pressure=_name(p["pressure"], f"{where}.pressure"),
+                days=_pos_int(p["days"], f"{where}.days"),
+                strength=_strength(p.get("strength", 1.0), f"{where}.strength"),
+                why=_text(p["why"], f"{where}.why", LONGEST_REASON),
+            )
+        )
+    return StoryPlan(_text(data["name"], "name", 60), tuple(sorted(presses, key=lambda p: p.day)))
+
+
+# --- the desk -----------------------------------------------------------------------------------
+
+
+def press(world: World, pressure: str, days: int, why: str, strength: float = 1.0) -> Pressed:
+    """Start a pressure today. Raises ``ConfigError`` before changing anything when the world's
+    ``[story]`` rules don't allow it."""
+    story = world.config.story
+    if story is None:
+        raise ConfigError("this world has no story desk (its scenario needs a [story] table)")
+    if not isinstance(pressure, str) or pressure not in story.pressures:
+        raise ConfigError(f"{pressure!r} is not one of: {', '.join(sorted(story.pressures))}")
+    p = story.pressures[pressure]
+    days = _pos_int(days, "days")
+    shortest, longest = p.days
+    if not shortest <= days <= longest:
+        raise ConfigError(f"{p.name} may last {shortest} to {longest} days, not {days}")
+    strength = _strength(strength, "strength")
+    why = _text(why, "why", LONGEST_REASON)
+    running = [q for q in world.pressures if world.tick < q.tick + q.days]
+    if len(running) >= story.at_once:
+        raise ConfigError(
+            f"{len(running)} already running, the most this world allows at once "
+            f"(the next place is free on day {min(q.tick + q.days for q in running)})"
+        )
+    points = cost(world, p, days, strength)
+    if points <= 0:
+        raise ConfigError("that is too weak to change anything")
+    if points > (left := balance(world)) + 1e-9:
+        raise ConfigError(f"that costs {points:g} points and {left:g} are left")
+    factor = round(1 - strength * (1 - p.factor), 6)
+    index = len(world.modifiers.shocks)
+    end = world.tick + days
+    world.modifiers.add(Shock(p.name, p.effect, world.tick, end, factor, p.site, STORYTELLER))
+    pressed = Pressed(world.tick, pressure, days, strength, points, why, index)
+    world.pressures.append(pressed)
+    return pressed
+
+
+def cost(world: World, p: Pressure, days: int, strength: float = 1.0) -> float:
+    """Points: the share of output lost (or gained), times days, times the places affected."""
+    road = p.effect is ShockEffect.TRANSPORT_CAPACITY
+    places = len(_road_sites(world.config.professions)) if road else 1
+    return round(strength * abs(1 - p.factor) * days * places, 2)
+
+
+def balance(world: World) -> float:
+    """Points in hand today, worked out from the published rules and the recorded uses."""
+    story = world.config.story
+    if story is None:
+        return 0.0
+    points, day = story.budget, 0
+    for used in world.pressures:
+        points = min(points + story.refill * (used.tick - day), story.most_saved) - used.points
+        day = used.tick
+    return round(min(points + story.refill * (world.tick - day), story.most_saved), 2)
+
+
+def public_record(world: World) -> list[dict[str, Any]]:
+    """What everyone in the world may know: each pressure so far, that a storyteller chose it, and
+    why. As with any shock, how long a running one will last isn't announced, and neither is its
+    price, which would give that away."""
+    out = []
+    for used in world.pressures:
+        shock = world.modifiers.shocks[used.shock]
+        over = shock.end <= world.tick
+        out.append(
+            {
+                "name": shock.name,
+                "pressure": used.pressure,
+                "started": used.tick,
+                "ended": shock.end if over else None,
+                "points": used.points if over else None,
+                "why": used.why,
+                "quests": quests_naming(world, used),
+            }
+        )
+    return out
+
+
+def quests_naming(world: World, used: Pressed) -> list[str]:
+    """Ids of the quests whose evidence names this pressure."""
+    from questless.audit import cited_shock_indexes
+
+    contracts = world.contracts.contracts
+    return [i for i in sorted(contracts) if used.shock in cited_shock_indexes(world, contracts[i])]
+
+
+def _strength(value: Any, where: str) -> float:
+    strength = _number(value, where)
+    if not 0 < strength <= 1:
+        raise ConfigError(f"{where}: must be above 0 and at most 1")
+    return strength
+
+
+def _road_sites(professions: Mapping[Profession, ProfessionConfig]) -> set[Site]:
+    """Places whose goods have to be hauled to market."""
+    return {
+        pc.site
+        for pc in professions.values()
+        if pc.count and pc.output and pc.site is not Site.MARKET
+    }

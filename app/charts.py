@@ -337,7 +337,7 @@ def default_step(chain, steps: list[int]) -> int | None:
         for i in steps:
             if chain[i].kind == kind:
                 return i
-    effects = [i for i in steps if chain[i].kind != "shock"]
+    effects = [i for i in steps if chain[i].kind not in ("shock", "pressure")]
     return (effects or steps or [None])[0]
 
 

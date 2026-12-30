@@ -1,0 +1,109 @@
+# Tell a story without writing the ending
+
+A storyteller can make life harder for a world: a hard winter, a flooded mine, a solar storm. They
+can't decide what happens because of it. The engine works out who goes short, what prices do and
+which quests appear, and players decide the rest.
+
+This is a first version of idea W17 in [WORLDS.md](WORLDS.md). There are two worked examples, a
+fantasy town and a space station:
+
+```bash
+uv run questless run scenarios/storytellers_town.toml --story scenarios/stories/first_frost.toml
+uv run questless run scenarios/storytellers_station.toml --story scenarios/stories/long_dark.toml
+```
+
+## The world says what a storyteller may do
+
+Whoever makes the world adds a `[story]` table. It's part of the world's public rules.
+
+```toml
+[story]
+budget = 20          # points on day 0
+refill = 0.1         # points gained a day
+most_saved = 30      # points never pile up past this
+at_once = 2          # pressures that may run at the same time
+
+[story.pressures.hard_winter]
+name = "Hard winter"
+effect = "site_output"
+site = "farms"
+factor = 0.4         # what is left of the harvest at full strength
+days = [10, 30]      # shortest and longest it may last
+```
+
+`effect` is `site_output`, for what one place produces, or `transport_capacity`, for how much the
+roads (or shuttles, or canals) carry. A `factor` above 1 is a gift, such as a good harvest. The
+defaults are `refill = 0`, `most_saved` equal to the budget, and `at_once = 1`.
+
+**One point is one place at a standstill for one day.** The engine works out the price, so nobody can
+call a disaster cheap. A winter that takes 60% of the harvest for 20 days costs 0.6 × 20 = 12
+points. The road counts once for every place whose goods travel on it. Gifts cost points too.
+
+## The storyteller writes a plan
+
+A plan is its own file, so one world can be played with many stories, or with none.
+
+```toml
+name = "First Frost"
+
+[[press]]
+day = 20
+pressure = "hard_winter"
+days = 25
+strength = 0.8       # optional: from just above 0 to 1, which is full strength
+why = "The harvest came in thin, and I want to see who shares."
+```
+
+`why` is required, and everyone in the world can read it. A plan that breaks the world's rules
+stops with a message saying which day and which rule.
+
+A game can do the same live, in Python:
+
+```python
+sim.story_desk()                    # the storyteller's view: points left and what things cost
+sim.press("hard_winter", days=25, strength=0.8, why="I want to see who shares.")
+sim.story()                         # what players may see
+sim.story_effect()                  # the same run with and without the story
+```
+
+## What the engine guarantees
+
+- **A pressure changes one rate and nothing else.** It moves no coin or goods, sets no price and
+  posts no quest.
+- **It can't be changed or withdrawn** once it has begun.
+- **It's always on the record.** Quests that follow from it say "by the storyteller" in their
+  evidence, so players can tell what was authored.
+- **There's no way around the budget during play.** In a world with a story desk, the engine's
+  free-form `shock` action is refused. Shocks the creator wrote in the world file still happen, and are
+  reported as the world's own.
+- **Runs replay exactly.** Each use is saved with the run.
+- **No spoilers.** Players see a pressure when it starts. Its length and price stay hidden until it
+  ends, because either would tell a trader when to sell.
+
+The engine doesn't know who is calling. A game server has to decide who may use `press` and who may
+see `story_desk()`.
+
+## What was the story's doing?
+
+The evidence behind a quest names a pressure only when the engine can trace the link. Trouble that
+arrives much later, by a long route, isn't traced. So the report also replays the same world without
+the story and shows both. These are averages over seeds 1 to 10, for 120 days:
+
+| World and story | Quests | Quests that name a pressure | Days people spent without the staple |
+|---|---|---|---|
+| Town, *First Frost* | 6.8, against 0.2 without it | 3.1 | 355, against 107 |
+| Station, *The Long Dark* | 30.6, against 0.3 without it | 5.5 | 1,299, against 52 |
+
+The two pressures in *First Frost* were the same in every run, but it led to anything from 3 to 14
+quests. The station did far worse: a 20-day fault still left it with shortages months later.
+
+It's one pair of runs per seed, and tiny changes move quests around, so read large differences and
+not small ones. If a player acted on a quest the story caused, that action has nothing to act on
+without the story, and `player_actions_lost` counts it.
+
+## What this version doesn't do
+
+- Pressures change output and transport only. A stranger with a claim, or a rumour, needs new rules.
+- Storytellers can't yet search a world's history for its best true stories.
+- There's one budget per world, not one per storyteller, and no vote on who holds it.
+- The dashboard has no story controls yet.

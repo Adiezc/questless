@@ -1,0 +1,37 @@
+# Meridian Station with a story desk. The same rules as storytellers_town.toml in a different genre.
+# Expect: nothing, until a storyteller acts. Play a story on it with
+#   questless run scenarios/storytellers_station.toml --story scenarios/stories/long_dark.toml
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "station.toml"
+name = "The Storyteller's Station"
+description = "Meridian Station, where a storyteller may add pressure from a published budget."
+days = 120
+
+# One point is one place at a standstill for one day.
+[story]
+budget = 20
+refill = 0.1
+most_saved = 30
+at_once = 2
+
+[story.pressures.reactor_fault]
+name = "Reactor fault"
+effect = "site_output"
+site = "reactor_deck"
+factor = 0.4
+days = [5, 25]
+
+[story.pressures.solar_storm]
+name = "Solar storm"
+effect = "transport_capacity"
+factor = 0.4
+days = [3, 15]
+
+[story.pressures.rich_seam]
+name = "Rich seam"
+effect = "site_output"
+site = "asteroid"
+factor = 1.5
+days = [10, 30]
