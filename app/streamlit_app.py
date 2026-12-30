@@ -65,6 +65,7 @@ KIND_LABEL = {
 }
 EVIDENCE_GROUP = {
     "shock": ("root", "Root cause"),
+    "pressure": ("root", "Storyteller"),
     "shock_aftermath": ("cause", "Aftermath"),
     "production_drop": ("cause", "Effect"),
     "equipment_shortage": ("cause", "Effect"),

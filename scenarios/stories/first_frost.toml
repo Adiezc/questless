@@ -1,0 +1,16 @@
+# A story for scenarios/storytellers_town.toml.
+# SPDX-License-Identifier: MIT
+name = "First Frost"
+
+[[press]]
+day = 20
+pressure = "hard_winter"
+days = 25
+strength = 0.8
+why = "The harvest came in thin, and I want to see who shares."
+
+[[press]]
+day = 35
+pressure = "snowed_in"
+days = 5
+why = "The pass closes just as the granaries run low."

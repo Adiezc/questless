@@ -254,8 +254,9 @@ and must survive a change of mayor.
 near misses, each with its evidence. They can also add **pressure**: a hard winter, a stranger with
 a claim, a rumour. They can't decide the **outcome**. Every pressure comes from a published budget
 and is recorded, so players know what was authored and what happened by itself. It takes the backlog's
-drama director and puts a person in the chair. *First version:* a
-report listing the ten most dramatic causal chains in a run.
+drama director and puts a person in the chair. *First version, built:* pressure from a published
+budget ([STORY_DESK.md](STORY_DESK.md)). *Next:* a report listing the ten most dramatic causal
+chains in a run.
 
 **W18. The travelling museum.** Objects keep their history: who made this blade and which famine
 paid for it. Museums can lend exhibitions to other worlds, where the object arrives as a story

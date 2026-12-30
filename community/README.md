@@ -7,7 +7,7 @@ file in this folder is tested automatically.
 |---|---|---|
 | [`worlds/`](worlds) | A whole world: its goods, jobs, places and people | [`last_wells.toml`](worlds/last_wells.toml), a settlement after the collapse |
 | [`institutions/`](institutions) | A bank, court, school or mixture that any world can use | [`credit_union.toml`](institutions/credit_union.toml), [`trade_school.toml`](institutions/trade_school.toml) |
-| [`crises/`](crises) | Something that goes wrong | [`raiders.toml`](crises/raiders.toml), [`failing_seam.toml`](crises/failing_seam.toml) |
+| [`crises/`](crises) | Something that goes wrong, or that a [storyteller](../docs/STORY_DESK.md) can make go wrong | [`raiders.toml`](crises/raiders.toml), [`failing_seam.toml`](crises/failing_seam.toml) |
 
 Worlds are made of pieces. *The Last Wells* gets its raiders and its school from two of the files
 above with one line:

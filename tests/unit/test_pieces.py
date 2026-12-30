@@ -97,6 +97,19 @@ def test_a_world_that_defines_its_own_bank_does_not_get_half_of_a_pieces(make):
         load_scenario(make.world('["bank.toml"]', BANK.format("bank").replace("300", "900")))
 
 
+def test_a_piece_can_give_a_storyteller_another_pressure_but_not_change_one(make):
+    pressure = (
+        '[story.pressures.{0}]\nname = "Fog"\neffect = "transport_capacity"\n'
+        "factor = 0.5\ndays = [2, 9]\n"
+    )
+    make("p", pressure.format("fog"))
+    cfg = load_scenario(make.world('["p.toml"]', extends="storytellers_town"))
+    assert cfg.story is not None and {"fog", "hard_winter"} <= set(cfg.story.pressures)
+    make("p", pressure.format("hard_winter"))
+    with pytest.raises(ConfigError, match="already is one"):
+        load_scenario(make.world('["p.toml"]', extends="storytellers_town"))
+
+
 def test_rename_fits_a_piece_to_another_setting(make):
     make("flood", SHOCK.format("mine", "mine") + BANK.format("bank"))
     use = '{ piece = "flood.toml", rename = { mine = "ice_field", bank = "vault" } }'

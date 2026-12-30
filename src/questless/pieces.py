@@ -37,6 +37,7 @@ NAMED: dict[str, frozenset[str]] = {
     "guilds": frozenset({"name", "professions", "treasury", "dues_rate", "policy"}),
     "institutions": frozenset({"name", "treasury", "staff", "if_it_fails"}),
     "outside": frozenset(),
+    "story.pressures": frozenset({"name", "effect", "factor", "days"}),
 }
 # Words for people to read. ``rename`` is for ids, so it leaves these alone.
 WORDS = frozenset({"name", "title", "description"})
@@ -146,9 +147,11 @@ def _use(use: Any, where: str) -> tuple[str, dict[str, str]]:
 
 
 def _table(data: Mapping[str, Any], table: str, where: str) -> Mapping[str, Any]:
-    found = data.get(table, {})
-    if not isinstance(found, Mapping):
-        raise ConfigError(f"{where}: {table}: expected a table")
+    found: Any = data
+    for part in table.split("."):
+        found = found.get(part, {})
+        if not isinstance(found, Mapping):
+            raise ConfigError(f"{where}: {table}: expected a table")
     return found
 
 
