@@ -298,8 +298,8 @@ def post_panel(inst_id: str, inst: dict) -> None:
     )
     if hearings := s.world.institutions[inst_id].charter.hearings:
         st.caption(
-            f"This court hears {hearings.per_day * inst['seats']} a day, the ones you decide first. "
-            "Whatever a borrower hasn't paid when their days run out is written off, so fewer days "
+            f"This court hears {hearings.per_day * inst['seats']} a day, the ones you decide "
+            "first. Whatever a borrower hasn't paid when their days run out is written off, so fewer days "
             "are easier on the borrower and harder on the lender."
         )
     for q in waiting[:12]:

@@ -210,7 +210,7 @@ def test_leaving_the_numbers_out_means_the_usual_ruling_even_if_the_borrower_ear
     assert sim.world.institutions["bank"].loans["l"].owed == 30
 
 
-def test_a_judge_sees_almost_every_case_before_ruling():
+def test_a_judge_sees_every_case_before_ruling():
     sim = Simulation.from_scenario(SCENARIOS / "chartered_town.toml", seed=0)
     sim.take_post("court")
     seen = ruled = 0
