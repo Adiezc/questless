@@ -158,7 +158,7 @@ The reward is escrowed before the contract is posted.
 - **caravan:** from outside stock at 1.25 × base price; arrives after 3 days.
 - **accept / deliver / abandon:** abandoning reopens the contract and costs reputation.
 - **shock:** starts today.
-- **found / support / rescue / close:** institutions ([INSTITUTIONS.md](INSTITUTIONS.md)).
+- **found / support / rescue / close / take_post / leave_post / decide:** institutions ([INSTITUTIONS.md](INSTITUTIONS.md)).
 - Every action is validated and logged. Invalid actions change nothing.
 
 ## Changes from the original plan (PLAN.md section C)

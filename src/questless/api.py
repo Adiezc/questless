@@ -41,6 +41,7 @@ from questless.events import EventLog
 from questless.metrics import timeseries
 from questless.player import ActionError, Quote, apply_action, quote_contract
 from questless.sim import institutions as inst_kit
+from questless.sim import posts
 from questless.sim.appeals import Appeal, AppealStatus
 from questless.sim.entities import PLAYER
 from questless.sim.ledger import Asset
@@ -337,12 +338,52 @@ class Simulation:
                 "founder": inst.founder,
                 "standing": str(inst.standing),
                 "staff": [self.world.npcs[n].name for n in inst.staff],
+                "title": inst.charter.staff.title,
+                "seats": inst.charter.staff.seats,
+                "player_has_post": inst.desk is not None and inst.desk.holder == PLAYER,
                 "cash": inst_kit.cash(self.world, inst),
                 "owed_to_customers": inst.owed,
                 "lent_out": inst.lent_out,
                 "books": dataclasses.asdict(books) if books else None,
             }
         return out
+
+    def take_post(self, institution_id: str) -> str:
+        """Take a seat at an institution, such as judge. Returns the job's title."""
+        return self.act("take_post", institution_id=institution_id)
+
+    def leave_post(self) -> str:
+        """Give the seat back to the deputy."""
+        return self.act("leave_post")
+
+    def agenda(self) -> list[dict[str, Any]]:
+        """What is waiting today in the post the player holds: the facts, the choices and what the
+        usual rule would do, and what the player has ``decided`` so far. Empty without a post."""
+        inst = posts.held_by(self.world, PLAYER)
+        if inst is None:
+            return []
+        assert inst.desk is not None
+        made = inst.desk.decisions
+        return [
+            {
+                **dataclasses.asdict(q),
+                "name": self.world.npcs[q.person].name if q.person else None,
+                "decided": dataclasses.asdict(made[q.id]) if q.id in made else None,
+            }
+            for q in posts.agenda(self.world, inst)
+        ]
+
+    def decide(
+        self, question: str, choice: str, pay_now: int | None = None, days: int | None = None
+    ) -> str:
+        """Decide something on today's ``agenda``. Anything left is done by the usual rule."""
+        return self.act("decide", question=question, choice=choice, pay_now=pay_now, days=days)
+
+    def post_record(self, institution_id: str) -> checks.PostRecord:
+        """How the player's decisions there turned out, beside a replay where the usual rule
+        decided. It's one pair of runs, so it shows what happened, not how good a rule is."""
+        self._institution(institution_id)
+        return checks.without_decisions(self.world, institution_id)
 
     def institution_news(self, institution_id: str | None = None) -> list[str]:
         """What happened at the institutions, oldest first, as sentences."""

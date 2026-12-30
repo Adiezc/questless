@@ -117,6 +117,7 @@ class CharteringConfig:
     """The world's law on institutions, and how careful its people are with their own money."""
 
     players_may_found: bool = True
+    players_may_work: bool = True  # hold a post, such as judge
     max_per_player: int = 3  # institutions one player may have running at once
     min_treasury: int = 100  # least coin a player must put in
     min_wage: int = 1  # least any institution may pay its staff a day
@@ -266,10 +267,12 @@ def parse_chartering(table: Any) -> CharteringConfig:
     default = asdict(CharteringConfig())
     _keys(table, "chartering", required=set(), optional=set(default))
     v = {**default, **table}
-    if not isinstance(v["players_may_found"], bool):
-        raise ConfigError("chartering.players_may_found: expected true or false")
+    for k in ("players_may_found", "players_may_work"):
+        if not isinstance(v[k], bool):
+            raise ConfigError(f"chartering.{k}: expected true or false")
     law = CharteringConfig(
         players_may_found=v["players_may_found"],
+        players_may_work=v["players_may_work"],
         max_loan_fee=_fraction(v["max_loan_fee"], "chartering.max_loan_fee"),
         max_learning=_at_least(v["max_learning"], 0.0, "chartering.max_learning"),
         rescue_premium=_fraction(v["rescue_premium"], "chartering.rescue_premium"),

@@ -40,6 +40,8 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/contracts/C-0001` | One job, with `why` (the reasons it exists, root cause first), a one-paragraph `summary`, and the jobs it came from (`ancestors`) or led to (`children`) |
 | `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs |
 | `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
+| `GET /v1/appeals` | Every institution that has asked for help: how much is `left` to give, when it expects to fail, and `why` ([INSTITUTIONS.md](INSTITUTIONS.md)) |
+| `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do, and what they have `decided` so far. Empty without a post |
 | `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |
 | `GET /v1/events?since=14` | What happened after event 14 (see below) |
 
@@ -67,7 +69,11 @@ day 0, so give a surprise crisis a neutral credit name.
 | `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused |
 | `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
 | `support` | `institution_id`, `coin` | Its id |
+| `rescue` | `appeal_id`, `coin` | The coin it still needs |
 | `close` | `institution_id` | Its id |
+| `take_post` | `institution_id` | The job's title |
+| `leave_post` | none | The institution's id |
+| `decide` | `question` (an `id` from the agenda), `choice`, and for a case optionally `pay_now` and `days` | The choice |
 
 `shock` is how your game reaches into the world. If players lose a battle at the mine, cut its
 output, and the shortage and the jobs follow:
@@ -128,7 +134,7 @@ and ask for what came after it:
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
-| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling`, `failed` and others |
+| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling` (`ruling_by` when a player was the judge), `failed` and others |
 
 When people are `hoarding`, the shock's `data` also has a `good`.
 
