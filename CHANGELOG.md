@@ -8,7 +8,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 - Jobs for players. `take_post` gives the player a seat as judge, lender or teacher,
   `Simulation.agenda()` lists what is waiting with the facts and the usual rule, and `decide` acts
-  on it inside the charter. They're paid only for days they decide something. `post_record()`
+  on it inside the charter. They're paid only for days when a decision
+  was carried out. `post_record()`
   compares their decisions with a replay by the usual rule. On the dashboard and over HTTP
   (`/v1/agenda`), along with appeals (`/v1/appeals`). Existing state hashes are unchanged.
 - Appeals. An institution in trouble asks for help before it fails, with re-measurable reasons. A

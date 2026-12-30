@@ -330,6 +330,7 @@ class Simulation:
                 "standing": str(inst.standing),
                 "staff": [self.world.npcs[n].name for n in inst.staff],
                 "title": inst.charter.staff.title,
+                "seats": inst.charter.staff.seats,
                 "player_has_post": inst.desk is not None and inst.desk.holder == PLAYER,
                 "cash": inst_kit.cash(self.world, inst),
                 "owed_to_customers": inst.owed,
@@ -348,12 +349,18 @@ class Simulation:
 
     def agenda(self) -> list[dict[str, Any]]:
         """What is waiting today in the post the player holds: the facts, the choices and what the
-        usual rule would do. Empty without a post."""
+        usual rule would do, and what the player has ``decided`` so far. Empty without a post."""
         inst = posts.held_by(self.world, PLAYER)
         if inst is None:
             return []
+        assert inst.desk is not None
+        made = inst.desk.decisions
         return [
-            {**dataclasses.asdict(q), "name": self.world.npcs[q.person].name}
+            {
+                **dataclasses.asdict(q),
+                "name": self.world.npcs[q.person].name if q.person else None,
+                "decided": dataclasses.asdict(made[q.id]) if q.id in made else None,
+            }
             for q in posts.agenda(self.world, inst)
         ]
 

@@ -410,7 +410,7 @@ class PostRecord:
     blame or thank the player for luck."""
 
     institution: str
-    decisions: int
+    decisions: int  # carried out
     days_worked: int
     earned: int
     now: dict[str, Any]
@@ -421,14 +421,12 @@ class PostRecord:
 
 def without_decisions(world: World, inst_id: str) -> PostRecord:
     """Replay the run with every decision the player made at ``inst_id`` left to its deputy."""
-    kept, made, at = [], 0, None
+    kept, at = [], None
     for e in world.actions:
         if e["action"] == "take_post":
             at = e["args"]["institution_id"]
         # Closing an institution ends the post too, and then nothing can be decided there.
-        if e["action"] == "decide" and at == inst_id:
-            made += 1
-        else:
+        if e["action"] != "decide" or at != inst_id:
             kept.append(e)
     twin, dropped, rejected = _replay_lenient(world, world.config, kept, world.tick)
 
@@ -447,7 +445,7 @@ def without_decisions(world: World, inst_id: str) -> PostRecord:
     inst = world.institutions[inst_id]
     return PostRecord(
         inst_id,
-        made,
+        inst.player_decisions,
         inst.player_days,
         inst.player_pay,
         outcome(world),

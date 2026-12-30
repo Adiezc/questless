@@ -11,6 +11,7 @@ can only show what the engine computed. The simulation lives in ``st.session_sta
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
 import charts
@@ -261,6 +262,11 @@ def appeal_card(appeal) -> None:
         )
 
 
+def plain(text: str) -> str:
+    """Text from a charter, with Markdown switched off."""
+    return re.sub(r"([\\`*_{}\[\]()#+!|<>~:$-])", r"\\\1", text)
+
+
 def rule(question_id: str, pay_box: str, days_box: str) -> None:
     now, days = int(st.session_state[pay_box]), int(st.session_state[days_box])
     act(
@@ -276,7 +282,7 @@ def post_panel(inst_id: str, inst: dict) -> None:
         elsewhere = any(i["player_has_post"] for i in s.institutions().values())
         if not elsewhere and s.config.law.players_may_work:
             st.button(
-                f"Work here as {inst['title']}",
+                f"Work here as {plain(inst['title'])}",
                 key=f"take-{inst_id}",
                 icon=":material/badge:",
                 on_click=act,
@@ -285,19 +291,28 @@ def post_panel(inst_id: str, inst: dict) -> None:
             )
         return
     waiting = s.agenda()
-    decided = s.world.institutions[inst_id].desk.decisions
-    st.markdown(f"**You work here as {inst['title']}.** {len(waiting)} waiting today.")
+    st.markdown(f"**You work here as {plain(inst['title'])}.**")
     st.caption(
-        "You're paid for days you decide something. Your deputy does the rest by the usual rule."
+        "You're paid for days when something you decided was carried out. Your deputy does the "
+        "rest by the usual rule."
     )
+    if hearings := s.world.institutions[inst_id].charter.hearings:
+        st.caption(
+            f"This court hears {hearings.per_day * inst['seats']} a day, the ones you decide first. "
+            "Whatever a borrower hasn't paid when their days run out is written off, so fewer days "
+            "are easier on the borrower and harder on the lender."
+        )
     for q in waiting[:12]:
         f, qid = q["facts"], q["id"]
         with st.container(border=True):
             if q["kind"] == "case":
+                late = f"{f['days_late']} days late" if f["filed"] else "in court tonight if unpaid"
                 st.text(
-                    f"{q['name']} owes {f['owed']} coin, {f['days_late']} days late, and holds "
-                    f"{f['held']}. You must leave them {f['protects']}."
+                    f"{q['name']} owes {f['owed']} coin, {late}, and holds {f['held']}. You must "
+                    f"leave them {f['protects']}."
                 )
+            elif not q["person"]:
+                st.text("Anyone else who asks for a loan today")
             elif q["kind"] == "loan":
                 st.text(
                     f"{q['name']} ({f['job']}) asks to borrow {f['asks_for']} coin. They hold "
@@ -311,14 +326,23 @@ def post_panel(inst_id: str, inst: dict) -> None:
             if q["barred"]:
                 st.caption(f"Not yours to decide: {q['barred']}.")
                 continue
-            if qid in decided:
-                st.caption(f"Decided for today: {charts.label(decided[qid].choice)}.")
+            if done := q["decided"]:
+                terms = f", at most {done['pay_now']} coin now, {done['days']} days for the rest"
+                st.caption(
+                    f"Decided for today: {charts.label(done['choice'])}"
+                    f"{terms if q['kind'] == 'case' else ''}."
+                )
             with st.container(horizontal=True, vertical_alignment="bottom"):
                 if q["kind"] == "case":
                     usual = q["usual"]
                     pay_box, days_box = f"pay-{qid}-{s.day}", f"days-{qid}-{s.day}"
                     st.number_input(
-                        "Pay now", 0, usual["pay_now"], usual["pay_now"], key=pay_box, width=130
+                        "Pay now, at most",
+                        0,
+                        usual["pay_now"],
+                        usual["pay_now"],
+                        key=pay_box,
+                        width=150,
                     )
                     st.number_input(
                         "Days for the rest",
@@ -339,6 +363,8 @@ def post_panel(inst_id: str, inst: dict) -> None:
                         on_click=act,
                         args=(s.decide, qid, choice),
                     )
+    if len(waiting) > 12:
+        st.caption(f"And {len(waiting) - 12} more, which your deputy will handle.")
     st.button("Leave the job", key=f"leave-{inst_id}", on_click=act, args=(s.leave_post,))
 
 

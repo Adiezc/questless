@@ -81,7 +81,7 @@ def test_a_player_can_take_a_job_and_decide_from_the_dashboard():
     app.run()
     app.button(key="take-bank").click().run()
     assert sim.institutions()["bank"]["player_has_post"]
-    while not (waiting := sim.agenda()):
+    while not (waiting := [q for q in sim.agenda() if q["person"]]):
         sim.step()
     app.run()
     app.button(key=f"refuse-{waiting[0]['id']}").click().run()

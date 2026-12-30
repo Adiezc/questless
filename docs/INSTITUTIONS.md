@@ -140,26 +140,32 @@ A player can hold a seat at an institution and make its decisions, inside its ch
 
 ```python
 sim.take_post("court")             # returns the job's title, "judge"
-for q in sim.agenda():             # what is waiting today, with the facts and the usual rule
+for q in sim.agenda():             # today's questions, with the facts and the usual rule
     print(q["id"], q["name"], q["facts"], q["usual"])
-sim.decide("case:bank-0004", "rule", pay_now=20, days=14)
+sim.decide("case:bank-0004", "rule", pay_now=20, days=14)   # at most 20 now
 sim.step()
 sim.post_record("court")           # beside a replay where the usual rule decided
 ```
 
 | Duty | What you decide | Limits |
 |---|---|---|
-| `hearings` | What the borrower pays now, and how many days they get for the rest | Never more than the usual rule would take, or longer than the charter gives |
-| `loans` | Who is turned down | You can refuse a loan, but not make one the charter wouldn't |
+| `hearings` | The most a borrower pays now, and how many days until the rest is written off | Never more than the usual rule would take, or longer than the charter gives |
+| `loans` | Who is turned down, by name or everyone else who asks (`loan:others`) | You can refuse a loan, but not make one the charter wouldn't |
 | `courses` | Who gets the free places | Only people who want one and can pay |
 
-- **You're paid for days you decide something.** The person whose seat you took stays on as your
-  deputy. On any other day the deputy does the work by the usual rule and gets the wage, so a seat
-  you never use changes nothing.
+- **You're paid for days when something you decided was carried out.** The person whose seat you
+  took stays on as your deputy. On any other day the deputy does the work by the usual rule and
+  keeps the wage, so a seat you never use changes nothing.
+- **The agenda is a morning view.** People may pay, borrow elsewhere or change their minds before
+  evening. It includes loans that will be in court tonight if they aren't paid first (`filed` is
+  false), because most cases are filed and heard the same evening.
+- **Fewer days is the gentler ruling.** What a borrower hasn't paid by then is written off, and the
+  lender loses it.
 - **You can't judge a case you have a stake in**, from a bank you founded or one that owes you coin
   for a rescue. The deputy hears it.
 - **One post at a time.** You lose it if the institution closes.
-- **Decisions last one day.** A judge still hears only `per_day` cases, the ones you decided first.
+- **Decisions last one day.** A judge still hears only `per_day` cases, in the order you
+  decided them.
 
 `post_record` compares only the institution's own work, such as coin never repaid. It leaves out
 hunger and other town-wide figures, because in our tests they swung both ways by more than any

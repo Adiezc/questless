@@ -29,7 +29,7 @@ def town(**changes) -> Simulation:
 def until_waiting(sim: Simulation, kind: str) -> dict:
     for _ in range(200):
         for q in sim.agenda():
-            if q["kind"] == kind and not q["barred"]:
+            if q["kind"] == kind and q["person"] and not q["barred"]:
                 return q
         sim.step()
     raise AssertionError(f"no {kind} to decide")
@@ -59,7 +59,7 @@ def test_a_seat_that_is_never_used_changes_nothing():
     assert idle.institutions()["bank"]["books"] == plain.institutions()["bank"]["books"]
 
 
-def test_the_player_is_paid_only_on_days_they_decide_something():
+def test_the_player_is_paid_only_on_days_a_decision_is_carried_out():
     sim = town()
     sim.take_post("bank")
     q = until_waiting(sim, "loan")
@@ -95,6 +95,7 @@ def test_a_judge_can_be_gentler_than_the_usual_rule_but_not_harsher():
     sim.take_post("court")
     (q,) = sim.agenda()
     assert q["usual"] == {"choice": "rule", "pay_now": 50, "days": 10}
+    assert q["facts"]["could_pay_now"] == 50 and q["facts"]["filed"]
     for pay_now, days in ((51, 5), (-1, 5), (10, 0), (10, 11), (True, 5), (1.5, 5)):
         with pytest.raises(ActionError, match="whole number"):
             sim.decide(q["id"], "rule", pay_now=pay_now, days=days)
@@ -116,7 +117,7 @@ def test_a_judge_with_a_stake_must_leave_it_to_the_deputy(stake):
     else:
         bank.rescues.append(kit.Rescue(PLAYER, 10, 10, 2, 30))
     sim.take_post("court")
-    (q,) = sim.agenda()
+    q = next(q for q in sim.agenda() if q["kind"] == "case")
     assert q["barred"]
     with pytest.raises(ActionError, match="can't decide this one"):
         sim.decide(q["id"], "rule")
@@ -172,3 +173,78 @@ def test_a_world_can_keep_its_jobs_for_its_own_people():
     sim = town(chartering={"players_may_work": False})
     with pytest.raises(ActionError, match="doesn't let players hold posts"):
         sim.take_post("bank")
+
+
+def test_a_stake_that_comes_up_after_deciding_voids_the_decision():
+    sim = town()
+    in_court(sim)
+    sim.take_post("court")
+    before = sim.player()["coin"]
+    sim.decide("case:l", "rule", pay_now=0)
+    sim.world.institutions["bank"].rescues.append(kit.Rescue(PLAYER, 10, 10, 2, 30))
+    sim.step()
+    assert not any("The player, judging" in line for line in sim.institution_news("court"))
+    assert any("ruled that" in line for line in sim.institution_news("court"))
+    assert sim.player()["coin"] == before
+
+
+def test_a_gentle_ruling_never_moves_the_lenders_coin_to_the_court():
+    sim = town()
+    borrower = in_court(sim, held=60, owed=100)
+    sim.take_post("court")
+    sim.decide("case:l", "rule", pay_now=0)
+    court = sim.world.institutions["court"]
+    before = kit.cash(sim.world, court)
+    kit._hear(sim.world, court)
+    assert kit.cash(sim.world, court) == before
+    assert wallet(sim.world, borrower) == 60
+
+
+def test_leaving_the_numbers_out_means_the_usual_ruling_even_if_the_borrower_earns_more():
+    sim = town()
+    borrower = in_court(sim, held=40, owed=100)
+    sim.take_post("court")
+    sim.decide("case:l", "rule")
+    kit.pay(sim.world, sim.world.npcs_in_order()[1].id, borrower, 60, "test")
+    kit._hear(sim.world, sim.world.institutions["court"])
+    assert sim.world.institutions["bank"].loans["l"].owed == 30
+
+
+def test_a_judge_sees_almost_every_case_before_ruling():
+    sim = Simulation.from_scenario(SCENARIOS / "chartered_town.toml", seed=0)
+    sim.take_post("court")
+    seen = ruled = 0
+    for _ in range(200):
+        names = {q["person"] for q in sim.agenda()}
+        old = len(sim.world.institution_events)
+        sim.step()
+        for e in sim.world.institution_events[old:]:
+            if e.kind == "ruling":
+                ruled += 1
+                seen += e.facts["borrower"] in names
+    assert ruled > 5
+    assert seen == ruled
+
+
+def test_refusing_everyone_else_stops_loans_nobody_listed():
+    sim = town()
+    sim.take_post("bank")
+    for _ in range(60):
+        for q in sim.agenda():
+            sim.decide(q["id"], "refuse")
+        sim.step()
+    assert sim.world.institutions["bank"].lent == 0
+    assert 0 < sim.post_record("bank").days_worked < 60  # no pay for days when nobody asked
+
+
+def test_turning_away_someone_with_no_chance_of_a_place_earns_nothing():
+    sim = town()
+    sim.take_post("school")
+    until_waiting(sim, "place")
+    last = [q for q in sim.agenda() if q["kind"] == "place"][-1]
+    assert last["usual"]["choice"] == "turn_away"
+    before = sim.player()["coin"]
+    sim.decide(last["id"], "turn_away")
+    assert next(q for q in sim.agenda() if q["id"] == last["id"])["decided"]
+    sim.step()
+    assert sim.player()["coin"] == before

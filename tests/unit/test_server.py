@@ -104,7 +104,7 @@ def test_a_job_and_an_appeal_over_http():
     with serving("bank_run") as c:
         assert c.get("/v1/agenda")[1] == {"agenda": []}
         assert c.act("take_post", institution_id="bank")[1]["result"] == "teller"
-        while not (waiting := c.get("/v1/agenda")[1]["agenda"]):
+        while not (waiting := [q for q in c.get("/v1/agenda")[1]["agenda"] if q["person"]]):
             c.post("/v1/step", {})
         question = waiting[0]
         assert question["facts"]["asks_for"] > 0

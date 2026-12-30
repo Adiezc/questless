@@ -41,7 +41,7 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs |
 | `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
 | `GET /v1/appeals` | Every institution that has asked for help: how much is `left` to give, when it expects to fail, and `why` ([INSTITUTIONS.md](INSTITUTIONS.md)) |
-| `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do. Empty without a post |
+| `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do, and what they have `decided` so far. Empty without a post |
 | `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |
 | `GET /v1/events?since=14` | What happened after event 14 (see below) |
 
@@ -134,7 +134,7 @@ and ask for what came after it:
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
-| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling`, `failed` and others |
+| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling` (`ruling_by` when a player was the judge), `failed` and others |
 
 In Python, `Simulation.events()` gives the same list without a server.
 

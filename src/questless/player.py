@@ -310,8 +310,9 @@ def decide(
     pay_now: int | None = None,
     days: int | None = None,
 ) -> str:
-    """Decide something on today's agenda. For a case, ``pay_now`` and ``days`` default to what
-    the usual rule would order, and can't go beyond it. Deciding again replaces the decision."""
+    """Decide something on today's agenda. For a case, ``pay_now`` is the most to take today and
+    ``days`` how long the borrower has before the rest is written off. Both default to the usual
+    rule and can't go beyond it. Deciding again replaces the decision."""
     inst = _post(world)
     q = next((q for q in posts.agenda(world, inst) if q.id == question), None)
     if q is None:

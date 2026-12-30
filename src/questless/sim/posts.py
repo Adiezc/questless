@@ -6,9 +6,10 @@ A judge rules on cases, a lender turns loans down and a teacher picks students. 
 what is waiting today, with the facts and what the usual rule would do. The player's decisions stay
 inside the charter, so holding a post gives no power the institution didn't already have.
 
-The member of staff whose seat the player took stays on as a deputy. On a day the player decides
-nothing, the deputy does the work by the usual rule and gets the day's wage. So a player who takes
-a seat and never turns up changes nothing, and can't be paid for being away.
+The member of staff whose seat the player took stays on as a deputy. On a day when none of the
+player's decisions was carried out, the deputy did the work by the usual rule and keeps the day's
+wage. So a player who takes a seat and never turns up changes nothing, and can't be paid for being
+away.
 
 Nobody rules on a case they have a stake in: one brought by an institution they founded, or one
 that owes them coin for a rescue. The deputy hears those.
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from questless.sim import institutions as kit
-from questless.sim.institutions import Decision, Desk, Institution
+from questless.sim.institutions import Decision, Desk, Institution, LoanStatus
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -34,9 +35,9 @@ RULE = "rule"
 class Question:
     """Something waiting for whoever holds the post."""
 
-    id: str  # "case:bank-0004", "loan:npc-0012" or "place:npc-0007"
+    id: str  # "case:bank-0004", "loan:npc-0012", "loan:others" or "place:npc-0007"
     kind: str  # "case", "loan" or "place"
-    person: str  # NPC id
+    person: str | None  # NPC id; None for "loan:others"
     choices: tuple[str, ...]
     usual: dict[str, Any]  # what happens if the player leaves it to the deputy
     facts: dict[str, Any]
@@ -68,41 +69,44 @@ def agenda(world: World, inst: Institution) -> list[Question]:
 
 
 def _cases(world: World, court: Institution) -> list[Question]:
+    """Cases already waiting, then loans that will be overdue tonight unless they're paid first.
+    Most cases are filed and heard the same evening, so without those a judge would miss them."""
     terms = court.charter.hearings
     if terms is None:
         return []
+    waiting = [(lender, loan) for _, _, lender, loan in kit.docket(world, court)]
+    coming = [
+        (lender, loan)
+        for lender in world.institutions.values()
+        for loan in lender.loans.values()
+        if lender is not court
+        and world.tick >= loan.due
+        and loan.status in (LoanStatus.RUNNING, LoanStatus.OVERDUE)
+    ]
+    coming.sort(key=lambda case: (case[1].due, case[1].id))
     out = []
-    for _, _, lender, loan in kit.docket(world, court):
+    for filed, (lender, loan) in [*((True, c) for c in waiting), *((False, c) for c in coming)]:
         held = kit.coin_of(world, loan.borrower)
-        most = min(max(held - terms.protects, 0), loan.owed)
         out.append(
             Question(
                 id=f"case:{loan.id}",
                 kind="case",
                 person=loan.borrower,
                 choices=(RULE,),
-                usual={"choice": RULE, "pay_now": most, "days": terms.order_days},
+                usual={"choice": RULE, "pay_now": loan.owed, "days": terms.order_days},
                 facts={
                     "lender": lender.id,
                     "owed": loan.owed,
                     "held": held,
                     "protects": terms.protects,
+                    "could_pay_now": min(max(held - terms.protects, 0), loan.owed),
                     "days_late": world.tick - loan.due,
+                    "filed": filed,  # False: it comes to court tonight if it isn't paid
                 },
-                barred=_stake(court, lender),
+                barred=kit.stake(court, lender),
             )
         )
     return out
-
-
-def _stake(court: Institution, lender: Institution) -> str | None:
-    if court.desk is None:
-        return None
-    if lender.founder == court.desk.holder:
-        return "you founded the lender"
-    if any(r.giver == court.desk.holder for r in lender.rescues):
-        return "the lender owes you coin"
-    return None
 
 
 def _loans(world: World, inst: Institution) -> list[Question]:
@@ -110,12 +114,14 @@ def _loans(world: World, inst: Institution) -> list[Question]:
     if terms is None or not kit.may_lend(world, inst):
         return []
     in_debt = kit.debtors(world)
+    promised = 0
     out = []
     for npc in world.npcs_in_order():
         if npc.id in in_debt or not (short := kit.short_of(world, npc.id)):
             continue
-        if not kit.can_lend(world, inst, terms, npc.id, short):
+        if not kit.can_lend(world, inst, terms, npc.id, short, promised):
             continue
+        promised += short
         out.append(
             Question(
                 id=f"loan:{npc.id}",
@@ -131,6 +137,8 @@ def _loans(world: World, inst: Institution) -> list[Question]:
                 },
             )
         )
+    # Loans are made later in the day, when others may be short too.
+    out.append(Question("loan:others", "loan", None, (LEND, REFUSE), {"choice": LEND}, {}))
     return out
 
 
