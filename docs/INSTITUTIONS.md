@@ -150,14 +150,14 @@ sim.post_record("court")           # beside a replay where the usual rule decide
 | Duty | What you decide | Limits |
 |---|---|---|
 | `hearings` | The most a borrower pays now, and how many days until the rest is written off | Never more than the usual rule would take, or longer than the charter gives |
-| `loans` | Who is turned down, by name or everyone else who asks (`loan:others`) | You can refuse a loan, but not make one the charter wouldn't |
+| `loans` | Who is turned down, by name, or anyone you haven't decided on (`loan:others`) | You can refuse a loan, but not make one the charter wouldn't |
 | `courses` | Who gets the free places | Only people who want one and can pay |
 
 - **You're paid for days when something you decided was carried out.** The person whose seat you
   took stays on as your deputy. On any other day the deputy does the work by the usual rule and
   keeps the wage, so a seat you never use changes nothing.
 - **The agenda is a morning view.** People may pay, borrow elsewhere or change their minds before
-  evening. It includes loans that will be in court tonight if they aren't paid first (`filed` is
+  evening. It includes loans that may come to court tonight if they aren't paid first (`filed` is
   false), because most cases are filed and heard the same evening.
 - **Fewer days is the gentler ruling.** What a borrower hasn't paid by then is written off, and the
   lender loses it.

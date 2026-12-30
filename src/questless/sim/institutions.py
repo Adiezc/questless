@@ -641,6 +641,7 @@ def _pay_staff(world: World, inst: Institution) -> None:
         else:
             inst.today["wages_unpaid"] += wage
             if inst.desk and npc_id == inst.staff[-1]:  # unpaid staff don't work
+                inst.player_decisions += inst.desk.done  # this morning's loans, already settled
                 inst.desk.decisions.clear()
                 inst.desk.done = 0
 
@@ -660,6 +661,14 @@ def _pay_player(world: World, inst: Institution) -> None:
         inst.player_pay += wage
     desk.decisions.clear()
     desk.done = 0
+
+
+def _promised_wage(world: World, npc_id: str) -> int:
+    """A wage ``npc_id`` was paid today as a player's deputy and may have to hand over."""
+    for inst in world.institutions.values():
+        if inst.desk and inst.desk.decisions and inst.staff[-1] == npc_id:
+            return inst.charter.staff.wage
+    return 0
 
 
 def stake(court: Institution, lender: Institution) -> str | None:
@@ -722,7 +731,7 @@ def _hear(world: World, court: Institution) -> None:
     for _, _, lender, loan in cases[: terms.per_day * court.working]:
         decision = decided.get(loan.id)
         owed = loan.owed
-        held = world.ledger.balance(loan.borrower, Asset.COIN)
+        held = max(coin_of(world, loan.borrower) - _promised_wage(world, loan.borrower), 0)
         most = max(held - terms.protects, 0)
         paid = _repay(world, lender, loan, min(most, decision.pay_now) if decision else most)
         # Costs are what the usual ruling would leave for them, so being gentle on the debt never
@@ -782,9 +791,12 @@ def _enrol(world: World, inst: Institution) -> None:
     wanting = applicants(world, inst)
     if inst.desk:
         chosen = {n: d.choice for _, n in wanting if (d := _decision(inst, f"place:{n}"))}
-        for rank, (_, n) in enumerate(wanting):
+        ahead = 0
+        for _, n in wanting:
             # Turning away someone who wouldn't have got a place changes nothing.
-            if chosen.get(n) == "turn_away" and rank < free:
+            if chosen.get(n) != "turn_away":
+                ahead += 1
+            elif ahead < free:
                 inst.desk.done += 1
                 tell(world, inst, "turned_away", holder=inst.desk.holder, student=n)
         wanting = [a for a in wanting if chosen.get(a[1]) != "turn_away"]

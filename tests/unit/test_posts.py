@@ -248,3 +248,17 @@ def test_turning_away_someone_with_no_chance_of_a_place_earns_nothing():
     assert next(q for q in sim.agenda() if q["id"] == last["id"])["decided"]
     sim.step()
     assert sim.player()["coin"] == before
+
+
+def test_a_deputy_in_court_keeps_the_protected_coin_after_handing_over_the_wage():
+    sim = town()
+    borrower = in_court(sim, held=30, owed=100)
+    court = sim.world.institutions["court"]
+    court.staff = [borrower]
+    sim.take_post("court")
+    sim.decide("case:l", "rule")
+    kit._pay_staff(sim.world, court)
+    kit._hear(sim.world, court)
+    kit._pay_player(sim.world, court)
+    assert wallet(sim.world, borrower) == 30
+    assert court.player_pay == 1

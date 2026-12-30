@@ -101,7 +101,7 @@ def _cases(world: World, court: Institution) -> list[Question]:
                     "protects": terms.protects,
                     "could_pay_now": min(max(held - terms.protects, 0), loan.owed),
                     "days_late": world.tick - loan.due,
-                    "filed": filed,  # False: it comes to court tonight if it isn't paid
+                    "filed": filed,  # False: it may come here tonight if it isn't paid
                 },
                 barred=kit.stake(court, lender),
             )

@@ -290,7 +290,7 @@ def post_panel(inst_id: str, inst: dict) -> None:
                 kwargs={"success": "You have the seat. Your deputy covers any day you're away"},
             )
         return
-    waiting = s.agenda()
+    waiting = sorted(s.agenda(), key=lambda q: q["person"] is not None)  # "anyone else" first
     st.markdown(f"**You work here as {plain(inst['title'])}.**")
     st.caption(
         "You're paid for days when something you decided was carried out. Your deputy does the "
@@ -299,20 +299,20 @@ def post_panel(inst_id: str, inst: dict) -> None:
     if hearings := s.world.institutions[inst_id].charter.hearings:
         st.caption(
             f"This court hears {hearings.per_day * inst['seats']} a day, the ones you decide "
-            "first. Whatever a borrower hasn't paid when their days run out is written off, so fewer days "
-            "are easier on the borrower and harder on the lender."
+            "first. Whatever a borrower hasn't paid when their days run out is written off, so "
+            "fewer days are easier on the borrower and harder on the lender."
         )
     for q in waiting[:12]:
         f, qid = q["facts"], q["id"]
         with st.container(border=True):
             if q["kind"] == "case":
-                late = f"{f['days_late']} days late" if f["filed"] else "in court tonight if unpaid"
+                late = f"{f['days_late']} days late" if f["filed"] else "may come here tonight"
                 st.text(
                     f"{q['name']} owes {f['owed']} coin, {late}, and holds {f['held']}. You must "
                     f"leave them {f['protects']}."
                 )
             elif not q["person"]:
-                st.text("Anyone else who asks for a loan today")
+                st.text("Anyone who asks for a loan today and you haven't decided on")
             elif q["kind"] == "loan":
                 st.text(
                     f"{q['name']} ({f['job']}) asks to borrow {f['asks_for']} coin. They hold "
