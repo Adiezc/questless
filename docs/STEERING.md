@@ -26,8 +26,9 @@ Add `[steering]` to a world that has a `[story]` table. Use one of these, or sev
 | `[steering.anyone]` | Anybody, who then waits before their next one | `wait_days` |
 | `[steering.chance]` | Nobody. The world rolls every day | `a_day`, from just above 0 to 1 |
 
-Every table also takes `first_day` and `last_day`. That lets a world change hands on a date players
-knew from the start:
+Every table also takes `first_day` and `last_day`. For votes these are the days people can propose,
+so a proposal made on the last day is still voted on and can start. That lets a world change hands
+on a date players knew from the start:
 
 ```toml
 [steering.studio]
@@ -77,8 +78,9 @@ which works out the modifier. See [Using published game rules](#using-published-
 Any player can propose a pressure, with a reason. Votes are taken for `voting_days`, people can change
 their vote until then, and a proposal that carries starts by itself.
 
-**One person, one vote.** `majority` is the share of votes cast (0.55 unless you change it), and
-`quorum` is how many must vote for the result to count.
+**One person, one vote.** `majority` is the share of votes cast. It's 0.55 unless you change it, and
+it has to be above one half: 0.501 is close to "more than half". `quorum` is how many must vote for
+the result to count.
 
 **Qualified majority.** Add `members`, each with the number of people it speaks for: guilds, towns,
 factions. It then takes two majorities at once, the way the
@@ -111,17 +113,29 @@ If the budget has run out by the time a vote is counted, nothing starts, and the
 ## Chance
 
 Each day has an `a_day` chance of a pressure, picked evenly from the list, with a random length and
-strength. If the world can't afford it that day, nothing happens. The dice come from the world's seed,
-so a run can be replayed, and anyone who knows the seed can work out what is coming. Keep it to
-yourself in a live world.
+a strength from 0.25 to 1. If the world can't afford it that day, nothing happens. The dice come
+from the world's seed, so a run can be replayed, and anyone who knows the seed can work out what is
+coming. In a live world, use a long random `seed` and keep it to yourself. A short one can be
+guessed from a few public events.
+
+## Mixing them
+
+Everyone spends the same budget. If chance or the players have used it up, a written campaign's next
+chapter is refused and `--story` stops there. Leave room in the budget, or keep chance to days the
+campaign doesn't use.
 
 ## In code
 
 ```python
+# In campaign_town
 sim.press("hard_winter", 20, "Chapter one.", by="maren",
           check={"attempt": "They dig.", "difficulty": 14, "modifier": 5})
+
+# In council_station, from day 40
 p = sim.propose("dockers", "solar_storm", 5, "A drill.")
 sim.vote("ice_miners", p, True)
+
+# In any of them
 sim.steering()      # who decides, the rules, and every proposal: safe to show players
 sim.story()         # what has happened, who decided it, and any roll
 ```
@@ -135,6 +149,9 @@ Over HTTP, use the actions `press`, `propose` and `vote`, and `GET /v1/steering`
   the studio, votes twice under two names or takes extra turns as "anyone".
 - **Use made-up ids, not real names.** The names given in `by` are shown to everyone. How each person
   voted isn't shown, but it is in the save file. Members' votes are shown, because they speak for others.
+- **Expect hidden things to leak where anyone can act.** Players aren't told how long a pressure will
+  last or how many points are left. In a world open to anyone, a refusal still says the world can't
+  afford something, and somebody patient can narrow it down from that.
 - **Expect people to plan ahead.** A proposal says how long its pressure would last, so in a world
   that votes, traders know what's coming.
 

@@ -25,9 +25,9 @@ person can't vote under two names.
 
 from __future__ import annotations
 
-import random
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 from questless.config import (
@@ -41,6 +41,7 @@ from questless.config import (
     _pos_int,
 )
 from questless.sim import shocks
+from questless.sim.rng import once
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -401,8 +402,7 @@ def _roll(world: World, rules: Campaign, pressure: str, check: Any) -> Roll:
     modifier = _int(check.get("modifier", 0), "check.modifier")
     if difficulty > 100 or abs(modifier) > 100:
         raise ConfigError("check: difficulty and modifier can be at most 100")
-    seed = f"questless:{world.config.seed}:check:{world.tick}:{pressure}"
-    die = random.Random(seed).randint(1, 20)
+    die = once(world.config.seed, f"check:{world.tick}:{pressure}").randint(1, 20)
     return Roll(attempt, die, modifier, difficulty, outcome(rules.dice, die, modifier, difficulty))
 
 
@@ -434,7 +434,7 @@ def dice(world: World) -> tuple[str, int, float, str] | None:
         return None
     if not steering.chance.window.open(world.tick):
         return None
-    rng = random.Random(f"questless:{world.config.seed}:chance:{world.tick}")
+    rng = once(world.config.seed, f"chance:{world.tick}")
     if rng.random() >= steering.chance.a_day:
         return None
     pressure = rng.choice(sorted(story.pressures))
@@ -508,7 +508,8 @@ def passed(world: World, p: Proposal) -> bool:
 
 
 def _reaches(part: int, share: float, whole: int) -> bool:
-    return whole > 0 and part >= share * whole - 1e-9
+    # Exactly the share as written: 0.55 as a float is a little more than 55%.
+    return whole > 0 and part >= Fraction(str(share)) * whole
 
 
 def _voting(world: World) -> Vote:
@@ -581,7 +582,7 @@ def describe(world: World) -> list[str]:
         "anyone": lambda r: (
             f"Anyone may start a pressure, then waits {_days(r.wait_days)} for their next."
         ),
-        "chance": lambda r: f"Chance: a {r.a_day:.0%} chance of a pressure each day.",
+        "chance": lambda r: f"Chance: a {_percent(r.a_day)} chance of a pressure each day.",
     }
     return [says[way](rules) + _when(rules.window) for way, rules in _ways(world)]
 
@@ -597,11 +598,13 @@ def _say_campaign(r: Campaign) -> str:
 
 def _say_vote(r: Vote) -> str:
     if not r.members:
-        text = f"Players vote for {_days(r.voting_days)}. It takes {r.majority:.0%} of the votes"
+        text = (
+            f"Players vote for {_days(r.voting_days)}. It takes {_percent(r.majority)} of the votes"
+        )
         return text + (f", and at least {r.quorum} of them." if r.quorum > 1 else ".")
     text = (
-        f"{len(r.members)} members vote for {_days(r.voting_days)}. It takes {r.majority:.0%} of "
-        f"them, speaking for {r.majority_of_people:.0%} of the people"
+        f"{len(r.members)} members vote for {_days(r.voting_days)}. "
+        f"It takes {_percent(r.majority)} of them, speaking for {_percent(r.majority_of_people)} of the people"
     )
     if r.block_at_least > 1:
         text += f", unless fewer than {r.block_at_least} hold out"
@@ -612,6 +615,10 @@ def _when(window: Window) -> str:
     if window.last_day is not None:
         return f" Day {window.first_day} to {window.last_day}."
     return f" From day {window.first_day}." if window.first_day else ""
+
+
+def _percent(share: float) -> str:
+    return f"{share * 100:.12g}%"  # unrounded: 50.1% must not read as 50%
 
 
 def _days(n: int) -> str:

@@ -85,8 +85,8 @@ sim.story_effect()                  # the same run with and without the story
 
 A world can say who decides: a studio, a game master with dice, its players by vote, anyone or
 chance. See [Who steers the world](STEERING.md). The engine doesn't know who is calling, though. A
-game server has to decide who may use `press` and who may see `story_desk()`. Keep the messages from a refused `press` away from players too, because they say how
-many points are left.
+game server has to decide who may use `press` and who may see `story_desk()`. Keep the messages from
+a refused `press` away from players too, because they say how many points are left.
 
 ## What was the story's doing?
 

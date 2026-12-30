@@ -286,9 +286,11 @@ def press(
         raise ConfigError(f"{len(running)} already running, the most this world allows at once")
     points = cost(world, p, days, strength)
     if points > (left := balance(world)) + 1e-9:
+        if grant.how == "anyone":  # a player is asking; the points left give away hidden lengths
+            raise ConfigError("this world can't afford that today")
         raise ConfigError(f"that costs {points:g} points and {left:g} are left")
     strength = grant.strength
-    points = cost(world, p, days, strength)
+    points = max(cost(world, p, days, strength), 0.01)  # softened, but never free
     factor = round(1 - strength * (1 - p.factor), 6)
     index = len(world.modifiers.shocks)
     end = world.tick + days

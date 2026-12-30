@@ -320,6 +320,8 @@ def test_an_exact_share_is_enough():
     assert not steering.passed(sim.world, sim.world.proposals[0])
     sim.vote("m10", p, True)
     assert steering.passed(sim.world, sim.world.proposals[0])
+    assert steering._reaches(23_212_046, 0.55, 42_203_720)  # exactly 55%, which floats miss
+    assert not steering._reaches(23_212_045, 0.55, 42_203_720)
 
 
 def test_a_vote_cannot_spend_what_the_world_does_not_have():
@@ -424,6 +426,90 @@ def test_the_check_tries_what_chance_starts():
     report = check(WILD, seeds=3, days=60)
     assert report.ok
     assert any(line.startswith("chance started") for line in report.facts)
+
+
+def test_a_refused_player_is_not_told_what_is_left():
+    sim = steered(anyone={"wait_days": 1})
+    sim.press("flooded_mine", 20, "Mine!", by="ana")
+    with pytest.raises(ActionError) as refused:
+        sim.press("hard_winter", 30, "And this!", by="bo")
+    assert str(refused.value) == "this world can't afford that today"
+
+
+def test_causes_of_a_rolled_quest_are_tested_without_rolling_again():
+    from questless.attribution import _replay
+
+    sim = steered(3, chance={"a_day": 0.3, "first_day": 10})
+    sim.step(90)
+    n = len(sim.world.modifiers.shocks)
+    assert n > 1
+    twin = _replay(sim.world, frozenset(range(n)), None, sim.day)
+    assert twin.modifiers.shocks == sim.world.modifiers.shocks
+
+
+@pytest.mark.parametrize(
+    "ways",
+    [
+        {"campaign": {"game_masters": ["ana"], "dice": "pass_or_fail", "last_day": 4}},
+        {"anyone": {"wait_days": 1, "last_day": 4}},
+        {"studio": {"who": ["ana"], "last_day": 4}},
+    ],
+)
+def test_power_ends_on_the_last_day(ways):
+    sim = steered(**ways)
+    sim.step(4)
+    sim.press("snowed_in", 5, "Just in time.", by="ana")
+    sim.step(1)
+    with pytest.raises(ActionError, match="ana can't start a pressure today"):
+        sim.press("good_harvest", 10, "Too late.", by="ana")
+
+
+def test_a_game_master_may_leave_the_dice_alone():
+    sim = steered(campaign={"game_masters": ["maren"], "dice": "four_degrees"})
+    sim.press("hard_winter", 10, "It just snows.", by="maren")
+    (told,) = sim.story()
+    assert told["how"] == "campaign" and told["roll"] is None
+
+
+def test_a_softened_pressure_is_never_free():
+    sim = steered(campaign={"game_masters": ["maren"], "dice": "four_degrees"})
+    check = {"attempt": "Easy.", "difficulty": 1, "modifier": 50}
+    sim.press("hard_winter", 10, "A flurry.", strength=0.002, by="maren", check=check)
+    assert sim.world.pressures[0].points == 0.01
+
+
+def test_a_carried_vote_cannot_be_started_later():
+    sim = steered(vote={"voting_days": 1})
+    first = sim.propose("ana", "flooded_mine", 25, "All the points.")
+    second = sim.propose("bo", "hard_winter", 10, "Later, then.")
+    ballot(sim, first, ana=True)
+    ballot(sim, second, ana=True)
+    sim.step(2)
+    assert sim.steering()["proposals"][1]["status"] == "passed_not_started"
+    with pytest.raises(ActionError, match="no result to carry out"):
+        sim.act("press", pressure="hard_winter", days=10, why="Later, then.", proposal=second)
+
+
+def test_what_the_world_could_never_afford_is_not_put_to_a_vote():
+    raw = load_raw(SCENARIOS / "storytellers_town.toml")
+    raw["story"].update(budget=5, most_saved=5)
+    raw["steering"] = {"vote": {"voting_days": 1}}
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    with pytest.raises(ActionError, match="never has more than 5"):
+        sim.propose("ana", "hard_winter", 10, "Six points.")
+
+
+def test_votes_are_part_of_the_state_a_save_checks():
+    a, b = (steered(vote={"voting_days": 3}) for _ in range(2))
+    for sim, yes in ((a, True), (b, False)):
+        sim.vote("ana", sim.propose("ana", "hard_winter", 10, "Well?"), yes)
+    assert a.world.state_hash() != b.world.state_hash()
+
+
+def test_published_shares_are_not_rounded():
+    sim = steered(vote={"voting_days": 1, "majority": 0.501}, chance={"a_day": 0.004})
+    text = " ".join(sim.steering()["who"])
+    assert "50.1% of the votes" in text and "a 0.4% chance" in text
 
 
 # --- files and the command line -----------------------------------------------------------------
