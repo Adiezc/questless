@@ -113,7 +113,7 @@ def check(path: str | Path, seeds: int = 5, days: int | None = None) -> Report:
     _unused(cfg, worlds, report)
     _shocks(cfg, length, report)
     _pressures(cfg, host, report)
-    _quests(cfg, worlds, report)
+    _quests(cfg, worlds, length, report)
     _institutions(cfg, worlds, report)
     return report
 
@@ -196,16 +196,18 @@ def _pressures(cfg: ScenarioConfig, host: ScenarioConfig | None, report: Report)
         (report.facts if host is None else report.look).append(line)
 
 
-def _quests(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:
+def _quests(cfg: ScenarioConfig, worlds: list[World], days: int, report: Report) -> None:
     counts = [len(w.contracts.contracts) for w in worlds]
+    low, high = min(counts), max(counts)
+    line = f"{low} quests a run" if low == high else f"{low} to {high} quests a run"
     goods = Counter(str(c.good) for w in worlds for c in w.contracts.contracts.values())
-    line = f"{min(counts)} to {max(counts)} quests a run"
     if goods:
         line += ", mostly for " + " and ".join(_words(g) for g, _ in goods.most_common(2))
-    if not cfg.shocks:
-        report.facts.append(line + (" (a calm world posts few)" if not max(counts) else ""))
+    happened = [s for s in cfg.shocks if s.start < days]
+    if not happened:
+        report.facts.append(line + (" (a calm world posts few)" if not high else ""))
     elif sum(c > 0 for c in counts) <= MOST_SEEDS * len(counts):
-        names = ", ".join(s.name for s in cfg.shocks)
+        names = ", ".join(s.name for s in happened)
         report.look.append(
             f"most runs post no quest at all, although something goes wrong: {names}"
         )

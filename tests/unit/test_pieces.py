@@ -297,3 +297,16 @@ def test_credits_command_lists_the_engine_first(make, capsys):
 def test_json_saves_stay_plain(make, tmp_path):
     sim = Simulation.from_scenario(SCENARIOS / "baseline.toml")
     assert "credits" not in json.loads(sim.save(tmp_path / "s.json").read_text())["scenario"]
+
+
+def test_check_quests_ignores_future_shocks_in_look(make):
+    fits = CREDIT.format("Flood") + f'fits = "{(SCENARIOS / "baseline.toml").as_posix()}"\n'
+    report = check(make("flood", fits + SHOCK.format("Flood", "mine")), seeds=1, days=4)
+    assert not any("something goes wrong" in line for line in report.look)
+
+
+def test_check_quests_tidies_equal_zero_counts(make):
+    report = check(SCENARIOS / "baseline.toml", seeds=2, days=1)
+    rendered = report.render()
+    assert "0 to 0 quests a run" not in rendered
+    assert "0 quests a run" in rendered
