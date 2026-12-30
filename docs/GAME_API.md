@@ -1,0 +1,159 @@
+# Connect a game
+
+`questless serve` runs one world and lets a game talk to it with ordinary web requests and JSON.
+Anything that can make a web request can use it: a web page, Godot, Unity, Unreal, or a script.
+
+```bash
+questless new my-world && cd my-world
+questless serve                          # http://localhost:8777
+```
+
+The starter's [`game.js`](../src/questless/starter/game/game.js) is a complete example in about 300
+lines. It is a trading game: you take jobs, find the goods and get paid.
+
+**What it's for:** a prototype, a jam game, or a single-player game. There is one player account.
+Whoever can call the server controls the world, time included, so it isn't something to put on the
+internet for players to call. In an online game, your own server would sit in between.
+
+## Five requests make a game
+
+```bash
+W=http://localhost:8777/v1
+J='Content-Type: application/json'
+
+curl $W/world                                                 # the day, prices, people in need
+curl -X POST -H "$J" -d '{"days": 10}' $W/step                # let ten days pass
+curl "$W/contracts?status=open"                               # who needs help, and what they pay
+curl -X POST -H "$J" -d '{"action": "accept", "args": {"contract_id": "C-0001"}}' $W/actions
+curl $W/events                                                # everything that has happened
+```
+
+The words "contract", "job" and "quest" all mean the same thing here.
+
+## Asking
+
+| Address | Answer |
+|---|---|
+| `GET /v1/world` | Name, day, goods and prices, places, guilds, institutions, troubles so far, how many people go without, whose work it's built from (`credits`), and the words this world uses (`labels`) |
+| `GET /v1/player` | Coin, goods, caravans on the way, accepted jobs, reputation with each guild, and the coin they `started_with` |
+| `GET /v1/contracts` | Every job. `?status=` narrows it to `open`, `accepted`, `fulfilled`, `expired` or `cancelled` |
+| `GET /v1/contracts/C-0001` | One job, with `why` (the reasons it exists, root cause first), a one-paragraph `summary`, and the jobs it came from (`ancestors`) or led to (`children`) |
+| `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs |
+| `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
+| `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |
+| `GET /v1/events?since=14` | What happened after event 14 (see below) |
+
+A job's `quote` is the cheapest way to fill it today and the profit that leaves, or `null` if there's
+no way to do it in time. A job can be delivered on any day before its `deadline`, not on that day.
+
+`days` in `/v1/world` is how long the author meant the world to last. It doesn't stop then.
+
+Troubles are listed only once they've started, and nothing says how long they'll last. The world
+file's `description` and `seed` aren't given out either, because they can give the plot away. The world's `name` is shown, so don't call it
+"Mine Disaster" if that's meant to be a surprise. `credits` also names every piece a world uses from
+day 0, so give a surprise crisis a neutral credit name.
+
+## Doing
+
+`POST /v1/actions` with `{"action": ..., "args": {...}}`. The answer has the action's `result`, the
+`day` and the `player` afterwards.
+
+| Action | Arguments | Result |
+|---|---|---|
+| `accept`, `deliver`, `abandon` | `contract_id` | The job's id |
+| `buy`, `sell` | `good`, `qty` | How many changed hands, which can be fewer than you asked |
+| `caravan` | `good`, `qty` | The day it arrives |
+| `shock` | `effect`, `factor`, `duration`, `name`, and `site` for `site_output`. `factor` is from 0 to 1,000,000 | Its name |
+| `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused |
+| `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
+| `support` | `institution_id`, `coin` | Its id |
+| `close` | `institution_id` | Its id |
+
+`shock` is how your game reaches into the world. If players lose a battle at the mine, cut its
+output, and the shortage and the jobs follow:
+
+```json
+{"action": "shock", "args": {"effect": "site_output", "site": "mine", "factor": 0.3,
+                             "duration": 10, "name": "Dragon at the mine"}}
+```
+
+| Address | What it does |
+|---|---|
+| `POST /v1/step` with `{"days": 1}` | Lets days pass, up to 365 at once. Answers with the new `day` and the ids of jobs `posted` |
+| `POST /v1/restart` with `{}` | Starts the same world again from day 0. With `--save`, the old save is kept beside it, ending in `.old` |
+
+## When something is refused
+
+The answer has a 4xx status and says why, in words you can show a player (except a refused `press`, which can say how
+many points the storyteller has left):
+
+```json
+{"error": {"code": "not_allowed", "message": "C-0001 needs 31 iron_ore; you have 0"}}
+```
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 409 | `not_allowed` | The world's rules say no. Nothing changed. |
+| 400, 411, 413, 415 | `bad_request` | The request is malformed. A POST needs `Content-Type: application/json`. |
+| 401, 403 | `unauthorized`, `forbidden` | Wrong token, or a wrong host name |
+| 404 | `not_found` | No such address, job, person or good |
+| 501 | none | Only GET and POST are understood |
+| 500 | `internal` | A bug in Questless. The terminal running it says more; please report it. |
+
+## Events
+
+Events are the way to notice things without comparing answers. Remember the last `seq` you've seen
+and ask for what came after it:
+
+```json
+{"format": "questless-events/1", "run": "15f5100d", "events": [
+  {"seq": 14, "day": 9, "type": "contract.posted", "subject": "C-0001",
+   "text": "Blacksmiths Guild: 8 of 8 members who use iron ore cannot get it; deliver 31 iron ore.",
+   "data": {"kind": "guild_supply", "good": "iron_ore", "qty": 31, "reward": 403, "deadline": 19}}
+]}
+```
+
+- `seq` counts up from 1 with no gaps, and `day` never goes down.
+- `run` changes when numbering starts again: after a restart, or when `questless serve` is started
+  again. If it isn't the one you remember, ask again from 0. A world resumed from a save has the same
+  events with the same numbers.
+- `text` is a sentence for people, and its wording may change. Use `type` and `data` in code.
+
+| `type` | `subject` | `data` |
+|---|---|---|
+| `day.ended` | none | `prices`, `hungry` (how many people go without) |
+| `contract.posted`, `contract.accepted`, `contract.abandoned`, `contract.expired`, `contract.withdrawn` | the job | `kind`, `good`, `qty`, `reward`, `deadline` |
+| `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job |
+| `shock.started`, `shock.ended` | the place, or none for the roads | `name`, `effect`, `factor` |
+| `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
+| `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
+| `caravan.arrived` | the good | `qty` |
+| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling`, `failed` and others |
+
+In Python, `Simulation.events()` gives the same list without a server.
+
+**What stays the same.** Within `questless-events/1` and `questless-api/1`, fields and event types
+may be added but not removed, renamed or given another meaning. So ignore what you don't recognise.
+A change that breaks this gets a new number.
+
+## Running it
+
+| Option | What it does |
+|---|---|
+| `questless serve station` | A built-in world by name, or a path. The default is `world.toml` in this folder. |
+| `--save my-save.json` | Writes the world after every change and resumes from it. A save keeps the rules it started with, so later changes to the world file don't reach it. Saves load by replaying from day 0, so a very long game takes a while to open: about 2 seconds for each simulated year. |
+| `--day-every 60` | A day passes every 60 seconds, and `/v1/step` is refused. |
+| `--game folder` | Serves a web game from that folder. The default is `game/` beside the world file. |
+| `--allow-origin http://localhost:5173` | Lets a web game served from another address connect, such as a development server. |
+| `--port`, `--host` | Where to listen. The default is port 8777 on this computer only. |
+
+**Other devices.** To play on a phone in the same house, set a token first, then open the page with
+it:
+
+```bash
+QUESTLESS_TOKEN=pick-something-long questless serve --host 0.0.0.0
+# on the phone: http://<this computer's address>:8777/#token=pick-something-long
+```
+
+Use only letters, digits and hyphens in it. Other clients send it as `Authorization: Bearer pick-something-long`. The connection isn't encrypted,
+so do this only on a network you trust.

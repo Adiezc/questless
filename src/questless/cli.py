@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Command-line entry point.
 
-questless run scenarios/iron_shortage.toml            # contracts and why they exist
+questless new my-world                                # start your own world and game
+questless serve                                       # let a game connect to it
+questless run iron_shortage                           # contracts and why they exist
 questless run scenarios/drought.toml --days 60 --json
 questless run scenarios/drought.toml --tales          # its most dramatic true stories
 questless run scenarios/drought.toml --causes         # and which shocks each one needed
@@ -20,14 +22,17 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import io
 import json
 import math
+import os
+import shlex
 import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from questless import __version__, bugreport
+from questless import __version__, bugreport, bundled, starter
 from questless.api import Simulation
 from questless.persistence import ReplayMismatch
 from questless.player import ActionError
@@ -52,6 +57,12 @@ def _days(text: str) -> int:
     return days
 
 
+def _seconds(text: str) -> float:
+    if not 0.1 <= (seconds := float(text)) <= 86_400 * 7:
+        raise argparse.ArgumentTypeError("must be from 0.1 seconds to a week")
+    return seconds
+
+
 def _count(text: str) -> int:
     if (n := int(text)) < 1:
         raise argparse.ArgumentTypeError("must be >= 1")
@@ -72,7 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     run = sub.add_parser("run", help="run a scenario headless and list its contracts")
-    run.add_argument("scenario", help="path to a scenario .toml")
+    run.add_argument("scenario", help="a built-in world's name, or a path to a .toml")
     run.add_argument("--days", type=_days, help="days to simulate (default: the scenario's)")
     run.add_argument("--seed", type=int, help="override the scenario seed")
     run.add_argument("--json", action="store_true", help="machine-readable output")
@@ -119,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     exp = sub.add_parser(
         "export", help="run a scenario and its policy arms over many seeds, as CSV for research"
     )
-    exp.add_argument("scenario", help="path to a scenario .toml (the `base` arm)")
+    exp.add_argument("scenario", help="a built-in world or a .toml (the `base` arm)")
     exp.add_argument(
         "--policy",
         action="append",
@@ -143,6 +154,49 @@ def build_parser() -> argparse.ArgumentParser:
     )
     exp.add_argument("--out", default="export", help="directory for the tables (default export/)")
 
+    new = sub.add_parser("new", help="start your own world, with a small game that runs on it")
+    new.add_argument("directory", help="folder to create, such as my-world")
+    new.add_argument(
+        "--template",
+        choices=sorted(starter.TEMPLATES),
+        default="town",
+        help="what to start from: a fantasy town or a space station (default town)",
+    )
+    new.add_argument("--name", help="what to call the world (default: from the folder's name)")
+
+    srv = sub.add_parser("serve", help="run a world that a game can connect to over HTTP")
+    srv.add_argument(
+        "scenario",
+        nargs="?",
+        default="world.toml",
+        help="a built-in world's name, or a path to a .toml (default world.toml)",
+    )
+    srv.add_argument(
+        "--game",
+        metavar="DIR",
+        help="folder with a web game to serve (default: the 'game' folder beside the world)",
+    )
+    srv.add_argument("--save", metavar="FILE", help="keep the world in FILE and resume from it")
+    srv.add_argument(
+        "--day-every",
+        type=_seconds,
+        metavar="SECONDS",
+        help="let a day pass every SECONDS (default: days pass when the game says so)",
+    )
+    srv.add_argument("--port", type=int, default=8777, help="default 8777")
+    srv.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to listen on; anything but this computer needs QUESTLESS_TOKEN set",
+    )
+    srv.add_argument(
+        "--allow-origin",
+        action="append",
+        default=[],
+        metavar="URL",
+        help="let a web game served from another address connect (repeatable)",
+    )
+
     chk = sub.add_parser(
         "check",
         help="run a world or a piece on several seeds and say in plain words whether it holds up "
@@ -163,6 +217,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    for stream in (sys.stdout, sys.stderr):  # a name this terminal can't show isn't an error
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
     if args.command == "run":
         return _run(args)
     if args.command == "replay":
@@ -173,6 +230,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _diff(args)
     if args.command == "export":
         return _export(args)
+    if args.command == "new":
+        return _new(args)
+    if args.command == "serve":
+        return _serve(args)
     if args.command == "check":
         return _check(args)
     if args.command == "credits":
@@ -187,7 +248,6 @@ def _diff(args: argparse.Namespace) -> int:
     """Run the scenario × seed grid on ``--base`` (in a temporary git worktree, with that commit's
     own engine) and on the working tree, then report what changed. Only scenarios present in both
     are compared."""
-    import os
     import shutil
     import subprocess
     import tempfile
@@ -292,7 +352,7 @@ def _export(args: argparse.Namespace) -> int:
     started = time.perf_counter()
     try:
         counts = export.export(
-            args.scenario,
+            bundled.find_scenario(args.scenario),
             args.out,
             seeds=seeds,
             policies=args.policy,
@@ -316,7 +376,7 @@ def _check(args: argparse.Namespace) -> int:
     from questless.check import check
 
     try:
-        report = check(args.file, seeds=args.seeds, days=args.days)
+        report = check(bundled.find_scenario(args.file), seeds=args.seeds, days=args.days)
     except BAD_INPUT as exc:
         return _bad_input(args.file, exc)
     print(report.render())
@@ -328,7 +388,7 @@ def _credits(args: argparse.Namespace) -> int:
     from questless.config import load_scenario
 
     try:
-        cfg = load_scenario(args.scenario)
+        cfg = load_scenario(bundled.find_scenario(args.scenario))
     except BAD_INPUT as exc:
         return _bad_input(args.scenario, exc)
     for c in pieces.credits(cfg):
@@ -445,6 +505,78 @@ def _print_tales(sim: Simulation) -> int:
     return 0
 
 
+def _new(args: argparse.Namespace) -> int:
+    try:
+        folder = starter.create(args.directory, template=args.template, name=args.name)
+    except (OSError, ValueError) as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    print(f"Made {folder}{os.sep}")
+    print("  world.toml   your world: its goods, jobs, places and troubles")
+    print("  game/        a small game that runs on it, in plain HTML and JavaScript")
+    print("  README.md    what to change first")
+    quoted = f'"{folder}"' if os.name == "nt" else shlex.quote(str(folder))
+    print(f"\nPlay it:\n  cd {quoted}\n  questless serve")
+    return 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    from questless.config import load_scenario
+    from questless.server import Game, Server
+
+    try:
+        path = bundled.find_scenario(args.scenario)
+        config = load_scenario(path)
+    except BAD_INPUT as exc:
+        return _bad_input(args.scenario, exc)
+    game_dir: Path | None = Path(args.game) if args.game else path.parent / "game"
+    if game_dir and not (game_dir / "index.html").is_file():
+        if args.game:
+            print(f"no index.html in {game_dir}", file=sys.stderr)
+            return 2
+        game_dir = None
+    try:
+        game = Game(config, save=args.save, clock=args.day_every)
+    except ReplayMismatch as exc:
+        print(f"could not resume {args.save}: {exc}", file=sys.stderr)
+        return 2
+    except BAD_INPUT as exc:
+        return _bad_input(args.save, exc)
+    try:
+        server = Server(
+            game,
+            host=args.host,
+            port=args.port,
+            game_dir=game_dir,
+            token=os.environ.get("QUESTLESS_TOKEN"),
+            origins=tuple(args.allow_origin),
+        )
+    except (OSError, OverflowError, ValueError) as exc:
+        print(f"could not start on {args.host}:{args.port}: {exc}", file=sys.stderr)
+        return 2
+    try:
+        game.write_save()  # find out now, and only once no other server has the port
+    except OSError as exc:
+        print(f"could not save to {args.save}: {exc}", file=sys.stderr)
+        server.server_close()
+        return 2
+    print(f"{game.config.name} is running, on day {game.sim.day}.")
+    if game.resumed and game.config != config:
+        print(f"{args.save} keeps the rules it started with, so {path.name}'s changes don't apply.")
+    if game_dir:
+        print(f"  Play:     {server.url}")
+    print(f"  For code: {server.url}/v1/world")
+    print("Press Ctrl+C to stop." + ("" if args.save else " Nothing is saved without --save FILE."))
+    sys.stdout.flush()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        server.server_close()
+    return 0
+
+
 def _print_story(sim: Simulation) -> None:
     """What a storyteller chose, and which quests can be traced to it."""
     told = sim.story()
@@ -467,15 +599,15 @@ def _print_story(sim: Simulation) -> None:
 def _demo(args: argparse.Namespace) -> int:
     import importlib.util
     import subprocess
-    from pathlib import Path
 
     if importlib.util.find_spec("streamlit") is None:
-        print("The demo needs Streamlit: uv sync --extra demo", file=sys.stderr)
+        print(
+            "The dashboard needs Streamlit. In a source checkout: uv sync --extra demo. "
+            'Otherwise install the extra: "questless[demo]".',
+            file=sys.stderr,
+        )
         return 1
-    app = Path(__file__).resolve().parents[2] / "app" / "streamlit_app.py"
-    if not app.exists():
-        print(f"Dashboard not found at {app}; run from a source checkout.", file=sys.stderr)
-        return 1
+    app = bundled.root() / "app" / "streamlit_app.py"
     cmd = [sys.executable, "-m", "streamlit", "run", str(app), "--server.port", str(args.port)]
     return subprocess.call(cmd, cwd=app.parents[1])
 

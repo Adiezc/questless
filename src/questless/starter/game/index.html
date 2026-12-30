@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT. Copyright (c) 2026 Adrian Diez Cuadrado -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questless</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="name">Connecting…</h1>
+      <p id="situation"></p>
+    </div>
+    <dl id="purse"></dl>
+    <button id="next" class="main" type="button" hidden>Next day</button>
+  </header>
+
+  <p id="message" role="status"></p>
+
+  <section id="ending" hidden></section>
+
+  <main>
+    <section aria-labelledby="board-title">
+      <h2 id="board-title">Who needs help</h2>
+      <div id="board"></div>
+    </section>
+    <div>
+      <section aria-labelledby="market-title">
+        <h2 id="market-title">Market</h2>
+        <div id="market"></div>
+      </section>
+      <section aria-labelledby="news-title">
+        <h2 id="news-title">News</h2>
+        <ol id="news"></ol>
+      </section>
+    </div>
+  </main>
+
+  <footer id="credits" class="soft"></footer>
+
+  <noscript>This game needs JavaScript.</noscript>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -6,9 +6,18 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
-  stories, ranked by the days people had a quest open for them and told from the quests' own records.
-  Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
+- A way in for game makers. `questless new my-world` makes a folder with a world of your own (from
+  the town or the space station) and a small browser game that runs on it. `questless serve` runs
+  a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on
+  their own (`--day-every`). It answers only this computer unless a token is set. Guide:
+  [docs/GAME_API.md](docs/GAME_API.md). For one player, and not a production game server.
+- `Simulation.events()`: what happened in a world as a numbered list, in a documented format
+  (`questless-events/1`). It only reads the world, so state hashes and saves are unchanged.
+- Built-in worlds by name, such as `questless run iron_shortage`, in the CLI and in
+  `Simulation.from_scenario()`. The package now includes the scenarios and the dashboard, so an
+  installed copy works without the repository. The build backend is now hatchling.
+- A shock's `factor` can be at most 1,000,000. Far larger ones stopped a world for good. A save that
+  used one no longer loads.
 - Worlds and pieces anyone can add with one file (`community/`). `[scenario] uses` builds a world
   from other people's institutions and crises, `rename` fits a piece to another setting, and a
   piece can't alter what the world already has. `[credit]` names a file's author, and
@@ -28,6 +37,9 @@ All notable changes to this project are documented here. The format follows
   `storytellers_town.toml` and `storytellers_station.toml`. Guide:
   [docs/STORY_DESK.md](docs/STORY_DESK.md). Off unless used: existing
   scenarios keep their state hashes.
+- Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
+  stories, ranked by the days people had a quest open for them and told from the quests' own records.
+  Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

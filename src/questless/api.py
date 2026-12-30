@@ -21,6 +21,7 @@ don't mutate them.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 from collections import Counter
 from pathlib import Path
@@ -30,11 +31,13 @@ from questless import audit as checks
 from questless import bugreport, persistence, pieces
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
+from questless.bundled import find_scenario
 from questless.config import ScenarioConfig, load_scenario
 from questless.contracts import causes
 from questless.contracts.model import Contract, Status
 from questless.contracts.provenance import series, verify, verify_chain
 from questless.contracts.summary import summarise
+from questless.events import EventLog
 from questless.metrics import timeseries
 from questless.player import ActionError, Quote, apply_action, quote_contract
 from questless.sim import institutions as inst_kit
@@ -53,6 +56,7 @@ class Simulation:
     def __init__(self, world: World) -> None:
         self.world = world
         self._twin: tuple[str, World] | None = None  # (state hash, replay) cache for verify()
+        self._log: EventLog | None = None  # follows the world once events() has been called
         self._tester: tuple[str, CauseTester] | None = None  # the same, for tested_causes()
 
     # --- construction ---------------------------------------------------------------------------
@@ -61,7 +65,13 @@ class Simulation:
     def from_scenario(
         cls, scenario: str | Path | ScenarioConfig, *, seed: int | None = None
     ) -> Simulation:
-        cfg = scenario if isinstance(scenario, ScenarioConfig) else load_scenario(scenario)
+        """``scenario`` is a path to a TOML file, a built-in world's name such as
+        ``"iron_shortage"``, or a parsed config."""
+        cfg = (
+            scenario
+            if isinstance(scenario, ScenarioConfig)
+            else load_scenario(find_scenario(scenario))
+        )
         if seed is not None:
             cfg = dataclasses.replace(cfg, seed=seed)
         return cls(build_world(cfg))
@@ -114,7 +124,10 @@ class Simulation:
             raise ValueError("Days must be non-negative")
 
         for _ in range(days):
+            log = self._following()
             self.world.step()
+            if log is not None:
+                log.observe(self.world)
             report = self.world.stats[-1].contracts
             if report is not None:
                 created += report.created
@@ -127,31 +140,76 @@ class Simulation:
                 return created[0]
         return None
 
+    def events(self, since: int = 0) -> list[dict[str, Any]]:
+        """What happened in this world, oldest first, after event number ``since``. The format is
+        stable and documented in docs/GAME_API.md. The first call on a world already under way
+        replays it once to collect the past; after that it costs nothing extra. Raises
+        ``NotReplayable`` if that replay doesn't reach this world."""
+        return copy.deepcopy(self._events()[max(since, 0) :])
+
+    def event_count(self) -> int:
+        """The number of the latest event, 0 if there are none."""
+        return len(self._events())
+
+    def _events(self) -> list[dict[str, Any]]:
+        log = self._following()
+        if log is None:
+            log = self._log = self._replayed_log()
+        return log.events
+
+    def _following(self) -> EventLog | None:
+        """The event log, or ``None`` if there is none or the world moved without it (someone
+        called ``world.step()`` directly); ``events()`` then builds a fresh one."""
+        if self._log is not None and not self._log.in_step(self.world):
+            self._log = None
+        return self._log
+
+    def _replayed_log(self) -> EventLog:
+        if self.world.tick == 0 and not self.world.actions:
+            return EventLog(self.world)
+        logs: list[EventLog] = []
+
+        def watch(world: World) -> None:
+            if logs:
+                logs[0].observe(world)
+            else:
+                logs.append(EventLog(world))
+
+        checks.rebuild(self.world, watch)
+        return logs[0]
+
     # --- player actions -------------------------------------------------------------------------
 
+    def act(self, action: str, **args: Any) -> Any:
+        """Take a player action by name. The methods below are the same thing, one per action."""
+        log = self._following()
+        result = apply_action(self.world, action, **args)
+        if log is not None:
+            log.observe(self.world)
+        return result
+
     def accept(self, contract_id: str) -> str:
-        return apply_action(self.world, "accept", contract_id=contract_id)
+        return self.act("accept", contract_id=contract_id)
 
     def buy(self, good: str, qty: int) -> int:
-        return apply_action(self.world, "buy", good=good, qty=qty)
+        return self.act("buy", good=good, qty=qty)
 
     def sell(self, good: str, qty: int) -> int:
-        return apply_action(self.world, "sell", good=good, qty=qty)
+        return self.act("sell", good=good, qty=qty)
 
     def caravan(self, good: str, qty: int) -> int:
-        return apply_action(self.world, "caravan", good=good, qty=qty)
+        return self.act("caravan", good=good, qty=qty)
 
     def deliver(self, contract_id: str) -> str:
-        return apply_action(self.world, "deliver", contract_id=contract_id)
+        return self.act("deliver", contract_id=contract_id)
 
     def abandon(self, contract_id: str) -> str:
-        return apply_action(self.world, "abandon", contract_id=contract_id)
+        return self.act("abandon", contract_id=contract_id)
 
     def shock(
         self, effect: str, factor: float, duration: int, name: str, site: str | None = None
     ) -> str:
-        return apply_action(
-            self.world,
+        return self.act(
             "shock",
             effect=effect,
             factor=factor,
@@ -162,23 +220,19 @@ class Simulation:
 
     def found(self, institution_id: str, charter: dict[str, Any]) -> str:
         """Start a bank, court, university or mixture of them (docs/INSTITUTIONS.md)."""
-        return apply_action(
-            self.world, "found", institution_id=institution_id, charter=dict(charter)
-        )
+        return self.act("found", institution_id=institution_id, charter=dict(charter))
 
     def support(self, institution_id: str, coin: int) -> str:
-        return apply_action(self.world, "support", institution_id=institution_id, coin=coin)
+        return self.act("support", institution_id=institution_id, coin=coin)
 
     def close(self, institution_id: str) -> str:
-        return apply_action(self.world, "close", institution_id=institution_id)
+        return self.act("close", institution_id=institution_id)
 
     # --- the story desk -------------------------------------------------------------------------
 
     def press(self, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
         """As the storyteller, start a pressure today (docs/STORY_DESK.md)."""
-        return apply_action(
-            self.world, "press", pressure=pressure, days=days, why=why, strength=strength
-        )
+        return self.act("press", pressure=pressure, days=days, why=why, strength=strength)
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:
         """Run ``days`` days, starting each of ``plan``'s pressures on its day (counted from the
