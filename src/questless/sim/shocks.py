@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from questless.config import ShockConfig, ShockEffect
 from questless.sim.entities import Site
 
+STORYTELLER = "storyteller"  # the source of a shock started from the story desk
+
 
 @dataclass(frozen=True, slots=True)
 class Shock:
@@ -19,7 +21,7 @@ class Shock:
     end: int  # exclusive
     factor: float
     site: Site | None = None
-    source: str = "scenario"  # "scenario" | "user"
+    source: str = "scenario"  # "scenario" | "user" | STORYTELLER
 
     def active(self, tick: int) -> bool:
         return self.start <= tick < self.end

@@ -16,6 +16,15 @@ All notable changes to this project are documented here. The format follows
 - Built-in worlds by name, such as `questless run iron_shortage`, in the CLI and in
   `Simulation.from_scenario()`. The package now includes the scenarios and the dashboard, so an
   installed copy works without the repository. The build backend is now hatchling.
+- The story desk, first version (W17 in [docs/WORLDS.md](docs/WORLDS.md)). A `[story]` table gives a
+  world a published budget and a list of pressures, such as a hard winter. A storyteller starts
+  them with the `press` action, or with a plan file (`questless run --story`), and gives a reason.
+  A pressure is an ordinary shock, so it only changes how much gets made or moved. Quests name it in their
+  evidence with a new kind, `pressure`. `Simulation.story_effect()` replays the run without the
+  story. In a world with a story desk the `shock` action is refused. New scenarios:
+  `storytellers_town.toml` and `storytellers_station.toml`. Guide:
+  [docs/STORY_DESK.md](docs/STORY_DESK.md). Off unless used: existing
+  scenarios keep their state hashes.
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

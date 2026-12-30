@@ -173,6 +173,10 @@ class Game:
         with self.lock:
             return self.sim.npc(npc_id)
 
+    def story(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return self.sim.story()
+
     def quote(self, good: str, qty: int) -> dict[str, Any]:
         """What ``qty`` would cost today at the market and by caravan; null if it can't be had."""
         with self.lock:
@@ -331,6 +335,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"people": game.people()})
             case ["people", npc_id]:
                 self._json(game.person(npc_id))
+            case ["story"]:
+                self._json({"story": game.story()})
             case ["quote"]:
                 self._json(game.quote(query.get("good", [""])[-1], number("qty", 1)))
             case ["events"]:

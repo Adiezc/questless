@@ -83,6 +83,7 @@ Workflow: `uv sync --extra demo`, `uv run pytest`, `uv run ruff check .`,
 src/questless/
   config.py            strict TOML loader: dataclasses, _parse(), to_dict() round trip, `extends`
   charter.py           what an institution is, as data, and the world's limits on it
+  story.py             the story desk: pressures, their budget, and story plans
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)
     entities.py        NPC, Guild, Site, Profession, account naming helpers

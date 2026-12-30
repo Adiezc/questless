@@ -24,6 +24,7 @@ uv run questless run scenarios/reactor_failure.toml --days 40     # the same sta
 | `[professions.<name>]` | A job: how many people do it, where, what they start with and what they make. |
 | `[guilds.<name>]` | A group of professions that pools money and posts quests for its members. |
 | `[institutions.<name>]` | A bank, court, university or mixture, built from a charter: see [INSTITUTIONS.md](INSTITUTIONS.md). |
+| `[story]` | What a storyteller may do to this world, and how much of it: see [STORY_DESK.md](STORY_DESK.md). |
 | `[[shocks]]` | Something going wrong (or right) at a site, or on the roads between them. |
 
 Names use lowercase letters, digits and underscores, and start with a letter. A name used but never

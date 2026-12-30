@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from questless import story
 from questless.charter import parse_charter
 from questless.config import ConfigError, ShockEffect, _name
 from questless.contracts.engine import adjust_reputation
@@ -174,7 +175,10 @@ def abandon(world: World, contract_id: str) -> str:
 def shock(
     world: World, effect: str, factor: float, duration: int, name: str, site: str | None = None
 ) -> str:
-    """Introduce an economic shock starting today."""
+    """Introduce an economic shock starting today. Not in a world with a story desk: there, every
+    pressure from outside comes out of the published budget (``press``)."""
+    if world.config.story is not None:
+        raise ActionError("this world has a story desk, so use its pressures instead (press)")
     try:
         eff = ShockEffect(effect)
     except ValueError as exc:
@@ -189,14 +193,24 @@ def shock(
         raise ActionError("a shock needs a name")
     if isinstance(factor, bool) or not isinstance(factor, int | float):
         raise ActionError("factor must be a number")
-    if factor > MAX_FACTOR:  # before isfinite, which can't take an integer this large
-        raise ActionError(f"factor must be at most {MAX_FACTOR:,}")
-    if not math.isfinite(factor):
+    if isinstance(factor, float) and not math.isfinite(factor):
         raise ActionError("factor must be a finite number")
+    if factor > MAX_FACTOR:
+        raise ActionError(f"factor must be at most {MAX_FACTOR:,}")
     if factor < 0:
         raise ActionError("factor must be >= 0")
     world.modifiers.add(Shock(name, eff, world.tick, world.tick + duration, factor, where, "user"))
     return name
+
+
+def press(world: World, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
+    """As the storyteller, start one of the world's published pressures today (docs/STORY_DESK.md).
+    It costs points from the world's budget and can't be changed or withdrawn afterwards."""
+    try:
+        story.press(world, pressure, days, why, strength)
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+    return pressure
 
 
 def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
@@ -263,6 +277,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "deliver": deliver,
     "abandon": abandon,
     "shock": shock,
+    "press": press,
     "found": found,
     "support": support,
     "close": close,

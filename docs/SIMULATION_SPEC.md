@@ -64,6 +64,12 @@ the original design; the differences are listed at the end.
 - **Institutions** (off unless a scenario or player founds one): banks, courts and universities run
   from charters. Rules in [INSTITUTIONS.md](INSTITUTIONS.md).
 
+## Story desk
+
+Off unless a scenario has a `[story]` table. The `press` action starts one of the listed pressures as
+an ordinary shock, and costs `strength × |1 - factor| × days × places` points. Rules in
+[STORY_DESK.md](STORY_DESK.md).
+
 ## Needs
 
 - **Scarcity day:** the NPC could not do something it needed (`unmet > 0`) *and* bid at market,

@@ -89,6 +89,16 @@ def test_a_whole_job_over_http(client):
     assert answer["format"] == "questless-events/1" and answer["events"] == sim.events()
 
 
+def test_a_storyteller_over_http():
+    with serving("storytellers_town") as c:
+        why = "The harvest came in thin."
+        assert c.act("press", pressure="hard_winter", days=12, why=why)[0] == 200
+        news = c.get("/v1/events")[1]["events"][-1]
+        assert (news["type"], news["data"]["name"]) == ("shock.started", "Hard winter")
+        assert c.get("/v1/story")[1]["story"][0]["why"] == why
+        assert "12" not in json.dumps(c.get("/v1/story")[1])  # how long it lasts isn't told
+
+
 def test_events_after_a_number(client):
     client.post("/v1/step", {"days": 20})
     everything = client.get("/v1/events")[1]["events"]
@@ -302,6 +312,7 @@ def test_nothing_happens_while_another_request_is_at_work():
         game.contracts,
         lambda: game.contract("C-0001"),
         game.people,
+        game.story,
         lambda: game.person("npc_000"),
         lambda: game.quote("food", 1),
         game.events,
