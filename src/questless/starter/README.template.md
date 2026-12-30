@@ -27,7 +27,8 @@ Then open http://localhost:8777. Stop it with Ctrl+C.
 Try the balance of your world without playing it:
 
 ```bash
-questless run world.toml --brief
+questless check world.toml                # does it hold up, on several seeds?
+questless run world.toml --brief          # every job it would post
 ```
 
 ## Keep a world going

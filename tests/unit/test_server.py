@@ -65,6 +65,7 @@ def test_a_whole_job_over_http(client):
     """Everything docs/GAME_API.md's walkthrough does, and the same result as in Python."""
     status, world = client.get("/v1/world")
     assert status == 200 and world["format"] == "questless-api/1" and world["day"] == 0
+    assert world["credits"][0]["name"] == "Questless"
     posted = []
     while not posted:
         posted = client.post("/v1/step", {})[1]["posted"]

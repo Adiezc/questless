@@ -36,6 +36,12 @@ description = {description}
 seed = 42                         # change this for a different town with the same rules
 days = {days}                         # how long the game lasts
 guilds = true
+
+# Take the marks off these lines to sign your work: the game lists everyone in it.
+# [credit]
+# name = {name}
+# by = "Your name"
+# licence = "MIT"
 """
 
 

@@ -1,0 +1,19 @@
+# A lender that puts its members first: small, cheap loans, and most of the fee goes back to the
+# people whose savings paid for them. It keeps more coin in hand than a bank would, so it lends
+# less and is harder to break.
+# SPDX-License-Identifier: MIT
+
+[credit]
+name = "Credit Union"
+by = "Adrian Diez Cuadrado"
+licence = "MIT"
+about = "Small, cheap loans from members' own savings"
+fits = "../../scenarios/baseline.toml"
+
+[institutions.credit_union]
+name = "Neighbours Credit Union"
+treasury = 700
+staff = { title = "clerk", seats = 1, wage = 1 }
+deposits = { fee_share = 0.6 }
+loans = { limit = 80, fee = 0.08, days = 40, repay_share = 0.3, keep_share = 0.6 }
+if_it_fails = { grace_days = 10, pay_first = ["savers"], remainder = "town" }

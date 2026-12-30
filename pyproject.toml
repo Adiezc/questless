@@ -56,11 +56,12 @@ packages = ["src/questless"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "scenarios" = "questless/_bundled/scenarios"
+"community" = "questless/_bundled/community"  # beside scenarios/, which its files point to
 "app" = "questless/_bundled/app"
 ".streamlit" = "questless/_bundled/.streamlit"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/scenarios", "/app", "/.streamlit", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
+include = ["/src", "/scenarios", "/community", "/app", "/.streamlit", "/tests", "/CHANGELOG.md", "/CITATION.cff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import re
 import tomllib
+import unicodedata
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
@@ -239,6 +240,16 @@ class LabelsConfig:
 
 
 @dataclass(frozen=True)
+class Credit:
+    """Who made a file this world was built from. It never changes what happens."""
+
+    name: str
+    by: str
+    licence: str
+    url: str | None = None
+
+
+@dataclass(frozen=True)
 class ScenarioConfig:
     name: str
     description: str
@@ -272,6 +283,7 @@ class ScenarioConfig:
     # the defaults (questless.charter.CharteringConfig).
     institutions: Mapping[str, Charter] = field(default_factory=dict)
     chartering: CharteringConfig | None = None
+    credits: tuple[Credit, ...] = ()
     # What a storyteller may do to this world (questless.story). ``None``: no story desk.
     story: StoryConfig | None = None
 
@@ -297,25 +309,62 @@ class ScenarioConfig:
 
 def load_scenario(path: str | Path) -> ScenarioConfig:
     """Load a scenario file. ``[scenario] extends = "other.toml"`` deep-merges this file over
-    another (tables merge key by key; arrays such as ``shocks`` replace)."""
+    another (tables merge key by key; arrays such as ``shocks`` replace), and ``uses`` adds
+    reusable pieces to it (see ``questless.pieces``)."""
     return parse_scenario(load_raw(path), source=str(path))
 
 
-def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
-    path = Path(path).resolve()
-    if path in _seen:
-        raise ConfigError(f"{path}: circular 'extends'")
+def read_toml(path: Path) -> dict[str, Any]:
     try:
         with path.open("rb") as fh:
-            data = tomllib.load(fh)
-    except tomllib.TOMLDecodeError as exc:
+            return tomllib.load(fh)
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
         raise ConfigError(f"{path}: invalid TOML: {exc}") from exc
     except FileNotFoundError:
         raise ConfigError(f"{path}: file not found") from None
-    parent = data.get("scenario", {}).pop("extends", None)
-    if parent is None:
-        return data
-    return _deep_merge(load_raw(path.parent / parent, (*_seen, path)), data)
+    except IsADirectoryError:
+        raise ConfigError(f"{path}: this is a folder, not a file") from None
+
+
+def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """The world's data with every file it is built from merged in, as ``parse_scenario`` takes
+    it. ``credits`` lists who made those files."""
+    path = Path(path).resolve()
+    if path in _seen:
+        raise ConfigError(f"{path}: circular 'extends'")
+    data = read_toml(path)
+    if "scenario" not in data:
+        raise ConfigError(
+            f"{path}: this isn't a whole world, because it has no [scenario]. If it is a piece, "
+            "list it under uses in a world, or try it with `questless check`"
+        )
+    return merge_raw(data, path, (*_seen, path))
+
+
+def merge_raw(data: dict[str, Any], path: Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
+    """``load_raw`` for a file already read; ``path`` is where its relative paths start from."""
+    from questless.pieces import _list, add_pieces, take_credit  # it uses our helpers
+
+    scenario = data.get("scenario", {})
+    if not isinstance(scenario, dict):
+        raise ConfigError(f"{path}: scenario: expected a table")
+    parent, uses = scenario.pop("extends", None), scenario.pop("uses", [])
+    if parent is not None and not isinstance(parent, str):
+        raise ConfigError(f"{path}: scenario.extends: expected the path of a file, got {parent!r}")
+    if "credits" in data:
+        raise ConfigError(f"{path}: credits: the engine writes these; use [credit] in a file")
+    own = take_credit(data, str(path))
+    base = {} if parent is None else load_raw(path.parent / parent, _seen)
+    credits = base.pop("credits", [])
+    base, added, theirs = add_pieces(base, uses, path.parent, str(path), data)
+    out = _deep_merge(base, data)
+    for key, entries in added.items():
+        # Shocks and other lists add up: this file's replace its parent's, as without pieces, and
+        # the pieces' own come after.
+        out[key] = [*_list(out, key, str(path)), *entries]
+    if credits := [*credits, *theirs, *own]:
+        out["credits"] = [c for i, c in enumerate(credits) if c not in credits[:i]]
+    return out
 
 
 def _deep_merge(base: dict[str, Any], override: Mapping[str, Any]) -> dict[str, Any]:
@@ -366,6 +415,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "sites",
             "institutions",
             "chartering",
+            "credits",
             "story",
         },
     )
@@ -527,6 +577,8 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         raise ConfigError("contracts.town_max_share: must be between 0 and 1")
 
     shocks = []
+    if not isinstance(data.get("shocks", []), list | tuple):
+        raise ConfigError("shocks: expected a list, written as [[shocks]]")
     for i, sh in enumerate(data.get("shocks", [])):
         where = f"shocks[{i}]"
         _keys(
@@ -650,6 +702,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             _nonneg_int(town["treasury"], "town.treasury"),
         ),
         chartering=chartering,
+        credits=_credits(data.get("credits", [])),
         story=parse_story(data["story"], professions, sites) if "story" in data else None,
     )
     if cfg.mobility.enabled and cfg.claims.enabled:
@@ -838,6 +891,29 @@ def _labels(table: Any) -> LabelsConfig:
         if not isinstance(text, str) or not text.strip():
             raise ConfigError(f"labels.{key}: expected some text, got {text!r}")
     return LabelsConfig(**table)
+
+
+def one_line(text: str) -> str:
+    """``text`` without line breaks, control characters and the marks that reverse the writing
+    direction, so it can't pass itself off as other output. Every script and emoji is kept."""
+    hidden = {"Cc", "Zl", "Zp"}
+    reversing = "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+    return "".join(c for c in text if unicodedata.category(c) not in hidden and c not in reversing)
+
+
+def _credits(entries: Any) -> tuple[Credit, ...]:
+    if not isinstance(entries, list | tuple):
+        raise ConfigError("credits: expected a list")
+    out = []
+    for entry in entries:
+        _keys(entry, "credit", required={"name", "by", "licence"}, optional={"url"})
+        for key, value in entry.items():
+            if not isinstance(value, str) or not value.strip() or one_line(value) != value:
+                raise ConfigError(f"credit.{key}: expected one line of text, got {value!r}")
+        if not entry.get("url", "https://").startswith("https://"):
+            raise ConfigError(f"credit.url: must start with https://, got {entry['url']!r}")
+        out.append(Credit(**entry))
+    return tuple(out)
 
 
 def _claims(table: Any) -> ClaimsConfig:
@@ -1110,6 +1186,11 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         ),
         **({"chartering": asdict(cfg.chartering)} if cfg.chartering else {}),
         **({"story": story_dict(cfg.story)} if cfg.story else {}),
+        **(
+            {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
+            if cfg.credits
+            else {}
+        ),
         **(
             {"founding": {"bounds": {k: [lo, hi] for k, lo, hi in cfg.founding_bounds}}}
             if cfg.founding_bounds

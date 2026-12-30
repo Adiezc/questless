@@ -34,7 +34,7 @@ The words "contract", "job" and "quest" all mean the same thing here.
 
 | Address | Answer |
 |---|---|
-| `GET /v1/world` | Name, day, goods and prices, places, guilds, institutions, troubles so far, how many people go without, and the words this world uses (`labels`) |
+| `GET /v1/world` | Name, day, goods and prices, places, guilds, institutions, troubles so far, how many people go without, whose work it's built from (`credits`), and the words this world uses (`labels`) |
 | `GET /v1/player` | Coin, goods, caravans on the way, accepted jobs, reputation with each guild, and the coin they `started_with` |
 | `GET /v1/contracts` | Every job. `?status=` narrows it to `open`, `accepted`, `fulfilled`, `expired` or `cancelled` |
 | `GET /v1/contracts/C-0001` | One job, with `why` (the reasons it exists, root cause first), a one-paragraph `summary`, and the jobs it came from (`ancestors`) or led to (`children`) |

@@ -82,6 +82,9 @@ input { width: 5rem; min-height: 2.75rem; padding: .3rem .5rem; border: 1px soli
 #news li { padding: .5rem 0; border-top: 1px solid var(--line); }
 #news time { font-weight: 600; margin-right: .4rem; }
 
+footer { margin-top: 2.5rem; font-size: .9rem; }
+footer a { color: inherit; }
+
 #ending { margin: 0 0 1.5rem; padding: 1.2rem; background: var(--card); border: 2px solid var(--ink); border-radius: 6px; }
 
 @media (max-width: 46rem) {

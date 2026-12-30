@@ -118,6 +118,7 @@ class Game:
                 "shocks": sim.shocks(),
                 "people": len(sim.world.npcs),
                 "hungry": sim.world.stats[-1].hungry_npcs if sim.world.stats else 0,
+                "credits": sim.credits(),
                 "caravan_days": cfg.contracts.caravan_days,
             }
 

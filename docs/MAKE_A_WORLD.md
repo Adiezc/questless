@@ -67,10 +67,25 @@ hungry = "without oxygen"      # "40% of ice miners went without oxygen"
 
 A few words are still fixed: money is "coin", imports are "caravans" and the market is "market".
 
+## Building from pieces
+
+A world can use institutions and crises that other people have written, and keeps their credit:
+
+```toml
+[scenario]
+uses = ["../institutions/credit_union.toml", "../crises/raiders.toml"]
+```
+
+Paths start from the file they are written in. These are right for a world saved in
+`community/worlds/`.
+
+[community/README.md](../community/README.md) explains how to use, rename and adjust them.
+
 ## Getting the balance right
 
 Most new worlds fail quietly at first: people run out of money or the staple within a few weeks.
-These checks catch most of it.
+`uv run questless check community/worlds/my_world.toml`
+runs several seeds and points out the usual signs. These habits prevent most of them.
 
 1. **Make slightly more staple than people use.** 100 people using 1 a day need about 105 to 110 of
    capacity, because equipment breaks and skill varies.
@@ -88,6 +103,5 @@ Then add a shock in a second file that `extends` the first, as
 
 ## Sharing a world
 
-World files are a good first contribution. Open a pull request that adds the file to `scenarios/`
-with a comment at the top saying what is interesting about it, and follow
-[recipe R7](BUILD_GUIDE.md#r7-add-a-scenario) for the tests it needs.
+World files are a good first contribution, and need no tests: add yours to
+[community/worlds/](../community/README.md).

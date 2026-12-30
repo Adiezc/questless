@@ -163,6 +163,12 @@ function draw() {
   drawBoard();
   drawMarket();
   drawNews();
+  fill("credits", "Built from ", ...world.credits.flatMap((c, i) => [i ? ", " : "", credit(c)]), ".");
+}
+
+function credit(c) {
+  const name = /^https?:/.test(c.url ?? "") ? el("a", { href: c.url }, c.name) : c.name;
+  return el("span", {}, name, ` by ${c.by} (${c.licence})`);
 }
 
 function drawBoard() {

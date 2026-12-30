@@ -1,0 +1,34 @@
+# A place slowly gives out: output falls in three steps over two months, then recovers. Nobody
+# gets one bad day to react to. In a world with no mine, rename it to whatever place should suffer.
+# SPDX-License-Identifier: MIT
+
+[credit]
+name = "Failing Seam"
+by = "Adrian Diez Cuadrado"
+licence = "MIT"
+about = "One place gives out in three steps, with no single bad day"
+fits = "../../scenarios/baseline.toml"
+
+[[shocks]]
+name = "The seam thins"
+effect = "site_output"
+site = "mine"
+start = 20
+duration = 20
+factor = 0.7
+
+[[shocks]]
+name = "The seam is nearly gone"
+effect = "site_output"
+site = "mine"
+start = 40
+duration = 20
+factor = 0.4
+
+[[shocks]]
+name = "Scraping the walls"
+effect = "site_output"
+site = "mine"
+start = 60
+duration = 20
+factor = 0.2
