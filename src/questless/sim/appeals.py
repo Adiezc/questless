@@ -160,13 +160,13 @@ def _close(world: World, appeal: Appeal, status: AppealStatus) -> None:
 
 def _repay(world: World, inst: Institution) -> None:
     """Oldest rescue first, only from coin savers aren't owed, and always leaving a month of wages
-    whether or not the town is paying a grant."""
+    after grants, and ten days of them even if the grant covers it all."""
     if inst.trouble_days:
         return
     for r in list(inst.rescues):
         if world.tick < r.ready:
             break
-        reserve = inst.doubtful + kit.MONTH * inst.wage_bill
+        reserve = inst.doubtful + max(kit.month_of_wages(world, inst), SOON * inst.wage_bill)
         spare = min(kit.own_money(world, inst) - reserve, kit.free_cash(world, inst))
         coin = min(spare, r.principal + r.bonus)
         if coin <= 0:

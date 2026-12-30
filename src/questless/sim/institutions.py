@@ -230,16 +230,20 @@ def own_money(world: World, inst: Institution) -> int:
     return cash(world, inst) + inst.lent_out - inst.owed
 
 
-def spare_money(world: World, inst: Institution) -> int:
-    """Its own money beyond every doubtful loan and a month of wages, less the grant at the rate
-    it has really come in lately. Below zero, this is the hole it needs filled."""
+def month_of_wages(world: World, inst: Institution) -> int:
+    """Less the grant, at the rate it has really come in lately."""
     grant: float = inst.charter.town_grant
     if grant:
         days = [s.institutions.get(inst.id) for s in world.stats[-GRANT_WINDOW:]]
         paid = [d.grant_paid for d in days if d is not None]
         grant = sum(paid) / len(paid) if paid else grant
-    month = math.ceil(MONTH * max(inst.wage_bill - grant, 0))
-    return own_money(world, inst) - inst.doubtful - month
+    return math.ceil(MONTH * max(inst.wage_bill - grant, 0))
+
+
+def spare_money(world: World, inst: Institution) -> int:
+    """Its own money beyond every doubtful loan and a month of wages. Below zero, this is the hole
+    it needs filled."""
+    return own_money(world, inst) - inst.doubtful - month_of_wages(world, inst)
 
 
 def free_cash(world: World, inst: Institution) -> int:

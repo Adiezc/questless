@@ -144,13 +144,13 @@ def test_an_appeal_ends_once_the_books_are_sound_even_with_rescuers_unpaid(sim):
         sim.rescue("bank-1", 1)
 
 
-def test_repaying_a_rescuer_leaves_a_court_with_a_grant_a_month_of_wages():
+def test_a_court_with_a_grant_repays_but_keeps_ten_days_of_wages():
     sim = world_with({"court": charter(COURT, treasury=60, town_grant=5, staff__wage=5)})
     court = sim.world.institutions["court"]
     court.rescues.append(kit.Rescue(PLAYER, 105, 105, 21, 0))
     sim.step(30)
-    assert court.rescues
-    assert kit.own_money(sim.world, court) >= 60
+    assert court.rescues[0].principal < 105
+    assert kit.own_money(sim.world, court) >= 45
 
 
 def test_without_help_knows_a_closed_institution_from_an_open_one():

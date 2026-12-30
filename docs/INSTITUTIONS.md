@@ -116,8 +116,8 @@ Answering is a risk, because an institution that is out of money can't lock a re
 - **If it recovers,** the rescuer gets the coin back and 20% on top, after 30 days at the soonest
   and only from money it can spare.
 - **If it fails,** customers are paid first and rescuers get what is left.
-- **A bank that asked for help makes no new loans** until its books are sound, and it keeps at least
-  80% of savings in the vault until its rescuers are paid. Without that, a rescue mostly paid for
+- **A bank that asked for help makes no new loans** until its books are sound. After that, and
+  until its rescuers are paid, it makes no loan that would leave less than 80% of savings in the vault. Without that, a rescue mostly paid for
   the next round of bad loans and savers lost about half as much again.
 
 The amount asked for covers the hole in its books plus ten days of wages. It's read again every day,

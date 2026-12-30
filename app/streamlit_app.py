@@ -234,8 +234,9 @@ def appeal_card(appeal) -> None:
     with st.container(key=f"quest-{appeal.id}"):
         st.markdown(
             f'<div class="ql-card-title">Save {html.escape(name)}</div>'
-            f'<div class="ql-card-reason">It needs {appeal.left} more coin, and expects to fail '
-            f"around day {appeal.expected_failure} without it. If it recovers you get your coin "
+            f'<div class="ql-card-reason">It asks for {appeal.left} coin, enough to mend '
+            f"its books and pay ten days of wages. It expects to fail around "
+            f"day {appeal.expected_failure} without it. If it recovers you get your coin "
             f"back and {law.rescue_premium:.0%} on top, after {law.rescue_days} days at the "
             "soonest and only from coin it can spare, so you may never see it all. If it "
             "fails, its customers are paid before you.</div>",

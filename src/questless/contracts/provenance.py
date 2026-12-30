@@ -53,6 +53,8 @@ class Evidence:
         """One sentence. ``names`` maps subjects to what this world calls them
         (``world.display_names()``)."""
         text = TEMPLATES.get(self.kind, "{subject} {metric} = {value}")
+        if self.threshold == 1:
+            text = text.replace("{threshold} days", "{threshold} day")
         return f"Day {self.tick}: " + text.format(
             subject=(names or {}).get(self.subject) or _label(self.subject),
             metric=self.metric.replace("_", " "),
