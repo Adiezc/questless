@@ -87,6 +87,7 @@ src/questless/
   charter.py           what an institution is, as data, and the world's limits on it
   story.py             the story desk: pressures, their budget, and story plans
   steering.py          who decides on pressures: studio, campaign dice, votes, anyone, chance
+  tales.py             the most dramatic true stories in a run, told from quest records
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)
     entities.py        NPC, Guild, Site, Profession, account naming helpers
@@ -96,6 +97,7 @@ src/questless/
     transport.py       hauling from sites to market
     guilds.py          dues, relief, treasury reports
     institutions.py    banks, courts, universities: run from charters, and how they fail
+    appeals.py         institutions in trouble asking for help, and paying rescuers back
     shocks.py          time-windowed modifiers on sites and transport
     alloc.py           seeded fair splitting and rationing
     rng.py             named, seeded RNG streams

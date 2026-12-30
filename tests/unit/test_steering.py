@@ -259,6 +259,7 @@ def test_quests_name_the_vote_not_a_storyteller():
     assert quests
     text = " ".join(sim.explain(quests[0]))
     assert "by a vote" in text and "storyteller" not in text
+    assert any("A vote chose this." in line for t in sim.tales() for line in t.lines)
     assert any(b.holds for b in sim.but_for(quests[0]))
     # Voting isn't trading, so it doesn't make causes untestable.
     assert all(

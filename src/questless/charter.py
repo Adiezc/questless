@@ -30,6 +30,7 @@ from questless.config import (
 SAVERS = "savers"
 STUDENTS = "students"
 TOWN_GETS = "town"
+LARGEST = 10**9  # no number in a charter may be larger
 FOUNDER_GETS = "founder"
 
 
@@ -120,10 +121,15 @@ class CharteringConfig:
     min_treasury: int = 100  # least coin a player must put in
     min_wage: int = 1  # least any institution may pay its staff a day
     max_loan_fee: float = 0.25
+    max_court_fee: int = 20
+    max_days: int = 365  # longest any term in a charter may run
     max_learning: float = 0.02  # most skill a full day of study can add
     max_class: int = 10  # most students one member of staff can teach at once
     min_protected: int = 20  # least coin any court must leave a borrower
     max_skill: float = 1.5  # teaching never takes anyone past this
+    rescue_premium: float = 0.2  # thanks a rescuer gets on top, if the institution recovers
+    rescue_days: int = 30  # soonest a rescuer is paid back
+    rescued_keep: float = 0.8  # least share of savings a bank keeps until its rescuers are paid
     untaxed: int = 1000  # an institution's own money above this pays the town's upkeep_rate
     save_above: int = 150  # people put coin above this into savings...
     save_share: float = 0.1  # ...this share of it a day...
@@ -138,6 +144,7 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
         required={"name", "treasury", "staff", "if_it_fails"},
         optional={"town_grant", *DUTIES},
     )
+    _limit(table, where, law)
     name = _text(table["name"], f"{where}.name")
     duties = [d for d in DUTIES if d in table]
     if not duties:
@@ -187,6 +194,8 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
             protects=_nonneg_int(d["protects"], f"{at}.protects"),
             order_days=_pos_int(d["order_days"], f"{at}.order_days"),
         )
+        if hearings.fee > law.max_court_fee:
+            raise ConfigError(f"{at}.fee: this world allows at most {law.max_court_fee}")
         if hearings.protects < law.min_protected:
             raise ConfigError(f"{at}.protects: this world requires at least {law.min_protected}")
     if "courses" in table:
@@ -263,17 +272,22 @@ def parse_chartering(table: Any) -> CharteringConfig:
         players_may_found=v["players_may_found"],
         max_loan_fee=_fraction(v["max_loan_fee"], "chartering.max_loan_fee"),
         max_learning=_at_least(v["max_learning"], 0.0, "chartering.max_learning"),
+        rescue_premium=_fraction(v["rescue_premium"], "chartering.rescue_premium"),
+        rescued_keep=_fraction(v["rescued_keep"], "chartering.rescued_keep"),
         max_skill=_at_least(v["max_skill"], 0.0, "chartering.max_skill"),
         save_share=_fraction(v["save_share"], "chartering.save_share"),
         **{
             k: _nonneg_int(v[k], f"chartering.{k}")
             for k in (
+                "max_court_fee",
+                "max_days",
                 "max_per_player",
                 "min_treasury",
                 "min_protected",
                 "min_wage",
                 "max_class",
                 "untaxed",
+                "rescue_days",
                 "save_above",
                 "withdraw_below",
                 "payback_days",
@@ -292,9 +306,23 @@ def charter_dict(charter: Charter) -> dict[str, Any]:
     return d
 
 
+def _limit(table: Mapping[str, Any], where: str, law: CharteringConfig) -> None:
+    """Cap every number, so a charter can't run forever or hold one too big to work with."""
+    for key, value in table.items():
+        if isinstance(value, Mapping):
+            _limit(value, f"{where}.{key}", law)
+        elif isinstance(value, int | float):
+            days = key == "days" or str(key).endswith("_days")
+            most = law.max_days if days else LARGEST
+            if value > most:
+                raise ConfigError(f"{where}.{key}: at most {most}")
+
+
 def _text(value: Any, where: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{where}: expected some text, got {value!r}")
     if len(value) > 80:
         raise ConfigError(f"{where}: keep it to 80 characters")
+    if not value.isprintable():
+        raise ConfigError(f"{where}: use one line of ordinary characters")
     return value.strip()

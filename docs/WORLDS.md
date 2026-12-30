@@ -255,8 +255,8 @@ near misses, each with its evidence. They can also add **pressure**: a hard wint
 a claim, a rumour. They can't decide the **outcome**. Every pressure comes from a published budget
 and is recorded, so players know what was authored and what happened by itself. It takes the backlog's
 drama director and puts a person in the chair. *First version, built:* pressure from a published
-budget ([STORY_DESK.md](STORY_DESK.md)). *Next:* a report listing the ten most dramatic causal
-chains in a run.
+budget ([STORY_DESK.md](STORY_DESK.md)), and a report of the ten most dramatic true stories in a run.
+*Next:* rumours, and strangers with a claim.
 
 **W18. The travelling museum.** Objects keep their history: who made this blade and which famine
 paid for it. Museums can lend exhibitions to other worlds, where the object arrives as a story

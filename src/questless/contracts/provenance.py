@@ -38,7 +38,7 @@ class Evidence:
     #       | "input_shortage" | "hunger"
     #       | "price_spike" | "unfilled_demand" | "need_persisted" | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
-    #       | "insolvent" | "institution_failed" (why an institution failed)
+    #       | "insolvent" | "institution_failed" | "appeal" (institutions)
     #       | "town_emergency" | "transport_backlog" | "partial_funding" | "funding_decision"
     kind: str
     subject: str  # "site:mine", "npc_031", "market:iron_ore", "guild:blacksmiths"
@@ -54,6 +54,8 @@ class Evidence:
         """One sentence. ``names`` maps subjects to what this world calls them
         (``world.display_names()``)."""
         text = TEMPLATES.get(self.kind, "{subject} {metric} = {value}")
+        if self.threshold == 1:
+            text = text.replace("{threshold} days", "{threshold} day")
         return f"Day {self.tick}: " + text.format(
             subject=(names or {}).get(self.subject) or _label(self.subject),
             metric=self.metric.replace("_", " "),
@@ -112,8 +114,9 @@ TEMPLATES = {
         "{subject} earned {value} coin in {threshold} days and paid {baseline} in wages."
     ),
     "savers_refused": "{subject} had to turn savers away, {value} coin short.",
-    "staff_unpaid": "{subject} couldn't pay {value} coin of wages over {threshold} days.",
+    "staff_unpaid": "{subject} couldn't pay {value} coin of wages in the last {threshold} days.",
     "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
+    "appeal": "{subject} needs {value} coin to get back on its feet.",
     "institution_failed": "{subject} failed after {value} days in a row of missed obligations.",
 }
 

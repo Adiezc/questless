@@ -13,6 +13,13 @@ All notable changes to this project are documented here. The format follows
   and `GET /v1/steering`. New scenarios: `campaign_town.toml`, `council_station.toml` and
   `wild_town.toml`. Guide: [docs/STEERING.md](docs/STEERING.md). Off unless used: existing scenarios
   and saves keep their state hashes.
+- Appeals. An institution in trouble asks for help before it fails, with re-measurable reasons. A
+  player can `rescue` it, in full or in part, and is paid back with 20% on top if it recovers, or
+  after its customers if it fails. A bank that asked for help stops lending until it's sound.
+  `[chartering]` also limits court fees and how long any term in a charter may run.
+  `Simulation.without_help()` replays the run without the player's coin. The dashboard shows
+  appeals on the quest board and has an Institutions tab, and offers `bank_run` and
+  `chartered_town`. State hashes change only in worlds with institutions.
 - A way in for game makers. `questless new my-world` makes a folder with a world of your own (from
   the town or the space station) and a small browser game that runs on it. `questless serve` runs
   a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on
@@ -44,6 +51,9 @@ All notable changes to this project are documented here. The format follows
   `storytellers_town.toml` and `storytellers_station.toml`. Guide:
   [docs/STORY_DESK.md](docs/STORY_DESK.md). Off unless used: existing
   scenarios keep their state hashes.
+- Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
+  stories, ranked by the days people had a quest open for them and told from the quests' own records.
+  Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it
