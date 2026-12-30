@@ -28,7 +28,7 @@ def summarise(world: World, contract: Contract) -> str:
     chain = contract.provenance.chain
     good = str(contract.good).replace("_", " ")
     parts = []
-    root = next((e for e in chain if e.kind == "shock"), None)
+    root = next((e for e in chain if e.kind in ("shock", "pressure")), None)
     if root is not None:
         name = root.metric.removesuffix("_factor").replace("_", " ")
         parts.append(f"{name.capitalize()} struck on day {root.tick}.")

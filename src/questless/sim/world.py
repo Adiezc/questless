@@ -7,7 +7,8 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from typing import TYPE_CHECKING
 
 from questless.config import ScenarioConfig
 from questless.contracts.engine import ContractBoard, ContractTickReport
@@ -46,6 +47,9 @@ from questless.sim.names import make_name
 from questless.sim.rng import RngStreams
 from questless.sim.shocks import Modifiers, Shock
 from questless.sim.transport import TransportReport, ship
+
+if TYPE_CHECKING:
+    from questless.story import Pressed
 
 
 @dataclass
@@ -99,6 +103,7 @@ class World:
     claims: dict[str, claims.Claim] = field(default_factory=dict)  # M60; empty while off
     institutions: dict[str, Institution] = field(default_factory=dict)
     institution_events: list[Event] = field(default_factory=list)
+    pressures: list[Pressed] = field(default_factory=list)  # what a storyteller started, in order
     check_every_tick: bool = True  # conservation check per tick; cheap at prototype scale
     # npcs_in_order() is called dozens of times a tick; the NPC set never changes after
     # genesis, so sort once and re-sort only if an NPC is ever added or removed.
@@ -329,6 +334,7 @@ class World:
             # Only when on, so worlds without the feature keep their hashes.
             **({"legitimacy": round(self.legitimacy, 9)} if self.config.legitimacy.enabled else {}),
             **({"institutions": institutions.state(self)} if self.institutions else {}),
+            **({"pressures": [asdict(p) for p in self.pressures]} if self.pressures else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
         }
 

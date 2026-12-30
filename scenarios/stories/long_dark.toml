@@ -1,0 +1,15 @@
+# A story for scenarios/storytellers_station.toml.
+# SPDX-License-Identifier: MIT
+name = "The Long Dark"
+
+[[press]]
+day = 20
+pressure = "reactor_fault"
+days = 20
+why = "The deck crew warned about that coolant line for a year."
+
+[[press]]
+day = 50
+pressure = "rich_seam"
+days = 15
+why = "Good news at a bad time: does anyone still have the strength to dig?"

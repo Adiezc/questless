@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from itertools import combinations
 
-from questless.audit import cited_shock_indexes, rebuild
+from questless.audit import STARTS_A_SHOCK, cited_shock_indexes, rebuild
 from questless.config import ScenarioConfig, ShockEffect
 from questless.contracts.model import Contract
 from questless.sim.entities import Site
@@ -133,7 +133,7 @@ class CauseTester:
         self._until = world.tick + WINDOW  # the newest quest is from world.tick - 1
         self._runs: dict[tuple[frozenset[int], int], list[_Posting]] = {}
         self._player_from = min(
-            (a["tick"] for a in world.actions if a["action"] != "shock"), default=None
+            (a["tick"] for a in world.actions if a["action"] not in STARTS_A_SHOCK), default=None
         )
 
     def test(self, contract: Contract | str) -> list[TestedCause]:
