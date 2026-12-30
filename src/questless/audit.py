@@ -34,6 +34,9 @@ from questless.persistence import replay
 from questless.player import ActionError, apply_action
 from questless.sim.world import World, build_world
 
+# Actions that add one shock each, at the end of the world's list.
+STARTS_A_SHOCK = frozenset({"shock", "press"})
+
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
 LIFECYCLE = frozenset({"status", "accepted_by", "closed_tick", "outcome"})
@@ -236,12 +239,20 @@ def _live_at(candidate: Contract, original: Contract) -> bool:
 def cited_shock_indexes(world: World, contract: Contract) -> list[int]:
     indexes = set()
     for ev in contract.provenance.chain:
-        if ev.kind == "shock" and ev.measure and ev.measure[0][0] == "shock_factor":
+        if ev.kind in ("shock", "pressure") and ev.measure and ev.measure[0][0] == "shock_factor":
             index = int(ev.measure[0][1])
             if not 0 <= index < len(world.modifiers.shocks):
                 raise ValueError(f"{contract.id} cites shock #{index}, which this world lacks")
             indexes.add(index)
     return sorted(indexes)
+
+
+def without_story(world: World) -> tuple[World, int]:
+    """The same run with none of the storyteller's pressures, and how many of the player's actions
+    no longer applied in it. With any, the two differ by more than the story."""
+    pressed = frozenset(p.shock for p in world.pressures)
+    twin, dropped, rejected = _counterfactual(world, pressed, world.tick)
+    return twin, len(dropped) + len(rejected)
 
 
 def _counterfactual(
@@ -255,13 +266,13 @@ def _without_shocks(
     world: World, removed: frozenset[int]
 ) -> tuple[ScenarioConfig, list[dict[str, Any]]]:
     """The scenario and action log without the shocks at ``removed``. The world's shocks are the
-    scenario's, in order, followed by those the player added with the ``shock`` action."""
+    scenario's, in order, followed by one for each action that starts one."""
     config = world.config
     n = len(config.shocks)
     kept = tuple(sh for i, sh in enumerate(config.shocks) if i not in removed)
     actions, seen = [], 0
     for entry in world.actions:
-        if entry["action"] == "shock":
+        if entry["action"] in STARTS_A_SHOCK:
             seen += 1
             if n + seen - 1 in removed:
                 continue

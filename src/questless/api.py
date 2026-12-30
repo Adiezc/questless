@@ -28,6 +28,7 @@ from typing import Any
 
 from questless import audit as checks
 from questless import bugreport, persistence
+from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.config import ScenarioConfig, load_scenario
 from questless.contracts import causes
@@ -35,7 +36,7 @@ from questless.contracts.model import Contract, Status
 from questless.contracts.provenance import series, verify, verify_chain
 from questless.contracts.summary import summarise
 from questless.metrics import timeseries
-from questless.player import Quote, apply_action, quote_contract
+from questless.player import ActionError, Quote, apply_action, quote_contract
 from questless.sim import institutions as inst_kit
 from questless.sim.appeals import Appeal, AppealStatus
 from questless.sim.entities import PLAYER
@@ -172,6 +173,83 @@ class Simulation:
 
     def close(self, institution_id: str) -> str:
         return apply_action(self.world, "close", institution_id=institution_id)
+
+    # --- the story desk -------------------------------------------------------------------------
+
+    def press(self, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
+        """As the storyteller, start a pressure today (docs/STORY_DESK.md)."""
+        return apply_action(
+            self.world, "press", pressure=pressure, days=days, why=why, strength=strength
+        )
+
+    def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:
+        """Run ``days`` days, starting each of ``plan``'s pressures on its day (counted from the
+        start of the world). Returns the ones the run didn't reach; to carry on later, play a
+        ``StoryPlan`` made of those."""
+        end = self.day + days
+        if plan.presses and plan.presses[0].day < self.day:
+            raise ValueError(f"the plan starts on day {plan.presses[0].day}, which has passed")
+        for p in plan.presses:
+            if p.day >= end:
+                break
+            self.step(p.day - self.day)
+            try:
+                self.press(p.pressure, p.days, p.why, p.strength)
+            except ActionError as exc:
+                raise ActionError(f"{plan.name}, day {p.day}: {exc}") from exc
+        self.step(end - self.day)
+        return [p for p in plan.presses if p.day >= end]
+
+    def story(self) -> list[dict[str, Any]]:
+        """Every pressure a storyteller has started, with the reason and the quests that name it.
+        Safe to show players: a running one has no end date or price."""
+        return desk.public_record(self.world)
+
+    def story_effect(self) -> dict[str, Any]:
+        """This run beside the same run with none of the storyteller's pressures: quests posted and
+        days people spent hungry. It covers what evidence chains can't, such as trouble long after
+        a pressure ended. It's one pair of runs, and small changes move quests around, so read
+        large differences, not small ones. Raises ``NotReplayable`` like ``verify``."""
+        self._replayed()
+        twin, lost_actions = checks.without_story(self.world)
+
+        def count(world: World) -> dict[str, int]:
+            return {
+                "quests": len(world.contracts.contracts),
+                "hungry_days": sum(s.hungry_npcs for s in world.stats),
+            }
+
+        return {
+            "with": count(self.world),
+            "without": count(twin),
+            "player_actions_lost": lost_actions,
+        }
+
+    def story_desk(self) -> dict[str, Any]:
+        """The storyteller's own view: points in hand and what each pressure would cost. Don't show
+        it to players while a pressure is running, because the points spent give away its length."""
+        rules = self.world.config.story
+        if rules is None:
+            raise ValueError("this world has no story desk (its scenario needs a [story] table)")
+        return {
+            "points": desk.balance(self.world),
+            "refill": rules.refill,
+            "most_saved": rules.most_saved,
+            "running": [
+                {"pressure": p.pressure, "until": p.tick + p.days}
+                for p in self.world.pressures
+                if self.day < p.tick + p.days
+            ],
+            "at_once": rules.at_once,
+            "pressures": {
+                pid: {
+                    "name": p.name,
+                    "days": list(p.days),
+                    "points_a_day": desk.cost(self.world, p, 1),
+                }
+                for pid, p in rules.pressures.items()
+            },
+        }
 
     # --- institutions ---------------------------------------------------------------------------
 

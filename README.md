@@ -47,7 +47,9 @@ are the ones Questless works on:
 The setting is data: a world file names its own goods, jobs and places, so the same engine runs a
 fantasy mining town or [a space station that makes its own air](scenarios/station.toml). See
 [Make your own world](docs/MAKE_A_WORLD.md). Worlds can also have banks, courts and universities
-that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md).
+that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md). And a
+storyteller can add a hard winter without deciding how it ends: see
+[Tell a story without writing the ending](docs/STORY_DESK.md).
 
 ## In 30 seconds
 

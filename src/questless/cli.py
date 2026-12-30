@@ -5,6 +5,7 @@
 questless run scenarios/iron_shortage.toml            # contracts and why they exist
 questless run scenarios/drought.toml --days 60 --json
 questless run scenarios/drought.toml --causes         # and which shocks each one needed
+questless run scenarios/storytellers_town.toml --story scenarios/stories/first_frost.toml
 questless run scenarios/baseline.toml --save saves/base.json
 questless replay saves/base.json                      # rebuild and verify a save
 questless diff --base origin/main                     # economy impact of your changes
@@ -26,6 +27,8 @@ from pathlib import Path
 from questless import __version__, bugreport
 from questless.api import Simulation
 from questless.persistence import ReplayMismatch
+from questless.player import ActionError
+from questless.story import PlannedPress, StoryPlan, load_plan
 
 # What an unreadable, malformed or wrong kind of input file raises while it is loaded.
 # ConfigError and the JSON and TOML decoding errors are ValueErrors.
@@ -63,6 +66,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--seed", type=int, help="override the scenario seed")
     run.add_argument("--json", action="store_true", help="machine-readable output")
     run.add_argument("--save", metavar="PATH", help="write a save file at the end")
+    run.add_argument(
+        "--story",
+        metavar="TOML",
+        help="play a storyteller's plan of pressures on the world (docs/STORY_DESK.md)",
+    )
     run.add_argument("--brief", action="store_true", help="omit provenance chains")
     run.add_argument(
         "--causes",
@@ -290,19 +298,41 @@ def _run(args: argparse.Namespace) -> int:
     except BAD_INPUT as exc:
         return _bad_input(args.scenario, exc)
     days = args.days if args.days is not None else sim.config.days
+    plan = None
+    if args.story:
+        try:
+            plan = load_plan(args.story)
+        except BAD_INPUT as exc:
+            return _bad_input(args.story, exc)
     started = time.perf_counter()
-    sim.step(days)
+    unreached: list[PlannedPress] = []
+    if plan is None:
+        sim.step(days)
+    else:
+        try:
+            unreached = sim.play(plan, days)
+        except ActionError as exc:
+            print(f"{args.story} breaks this world's story rules: {exc}", file=sys.stderr)
+            return 2
     elapsed = time.perf_counter() - started
     if args.save:
         sim.save(args.save)
     if args.json:
-        print(json.dumps(_as_json(sim, elapsed, causes=args.causes), indent=2))
+        print(
+            json.dumps(
+                _as_json(sim, elapsed, causes=args.causes, plan=plan, unreached=unreached), indent=2
+            )
+        )
         return 0
 
     cfg = sim.config
     print(f"Questless · {cfg.name} · seed {cfg.seed} · {days} days in {elapsed:.2f}s")
     if cfg.description:
         print(cfg.description)
+    if plan is not None:
+        print(f"  story: {plan.name}")
+    for p in unreached:
+        print(f"  not reached: {p.pressure} on day {p.day}")
     for shock in sim.world.modifiers.shocks:
         print(f"  shock: {shock.name}, day {shock.start}-{shock.end - 1}, x{shock.factor}")
     contracts = sim.contracts()
@@ -327,6 +357,8 @@ def _run(args: argparse.Namespace) -> int:
         for line in sim.explain_appeal(a.id):
             print(f"          · {line}")
         print()
+    if sim.world.config.story is not None:
+        _print_story(sim)
     for inst_id, inst in sim.institutions().items():
         print(
             f"{inst['name']}: {inst['standing'].replace('_', ' ')}, {inst['cash']} coin in cash, "
@@ -344,6 +376,25 @@ def _run(args: argparse.Namespace) -> int:
     if args.save:
         print("saved:", args.save)
     return 0
+
+
+def _print_story(sim: Simulation) -> None:
+    """What a storyteller chose, and which quests can be traced to it."""
+    told = sim.story()
+    print(f"Story desk: {len(told)} pressures used, {sim.story_desk()['points']:g} points left")
+    for p in told:
+        until = f"ended day {p['ended']}, {p['points']:g} points" if p["ended"] else "still running"
+        print(f"  Day {p['started']}: {p['name']} ({until}). {p['why']}")
+        print(f"        quests that name it: {', '.join(p['quests']) or 'none'}")
+    authored = {c for p in told for c in p["quests"]}
+    print(f"  {len(authored)} of {len(sim.contracts())} quests name a storyteller's pressure.")
+    if told:
+        effect = sim.story_effect()
+        hungry = sim.config.labels.hungry
+        for label, key in (("With the story", "with"), ("Without it", "without")):
+            seen = effect[key]
+            print(f"  {label}: {seen['quests']} quests, {seen['hungry_days']} days spent {hungry}.")
+    print()
 
 
 def _demo(args: argparse.Namespace) -> int:
@@ -379,7 +430,14 @@ def _replay(args: argparse.Namespace) -> int:
     return 0
 
 
-def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
+def _as_json(
+    sim: Simulation,
+    elapsed: float,
+    *,
+    causes: bool = False,
+    plan: StoryPlan | None = None,
+    unreached: Sequence[PlannedPress] = (),
+) -> dict:
     return {
         "scenario": sim.config.name,
         "seed": sim.config.seed,
@@ -406,6 +464,21 @@ def _as_json(sim: Simulation, elapsed: float, *, causes: bool = False) -> dict:
                 ],
             }
             if sim.world.institutions
+            else {}
+        ),
+        **(
+            {"story": sim.story(), "story_effect": sim.story_effect()}
+            if sim.world.config.story is not None
+            else {}
+        ),
+        **(
+            {
+                "story_plan": {
+                    "name": plan.name,
+                    "not_reached": [dataclasses.asdict(p) for p in unreached],
+                }
+            }
+            if plan is not None
             else {}
         ),
         "contracts": [
