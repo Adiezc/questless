@@ -167,7 +167,7 @@ function draw() {
 }
 
 function credit(c) {
-  const name = /^https?:/.test(c.url ?? "") ? el("a", { href: c.url }, c.name) : c.name;
+  const name = /^https?:/.test(c.url ?? "") ? el("a", { href: c.url, "data-key": `credit ${c.url}` }, c.name) : c.name;
   return el("span", {}, name, ` by ${c.by} (${c.licence})`);
 }
 

@@ -50,7 +50,8 @@ no way to do it in time. A job can be delivered on any day before its `deadline`
 
 Troubles are listed only once they've started, and nothing says how long they'll last. The world
 file's `description` and `seed` aren't given out either, because they can give the plot away. The world's `name` is shown, so don't call it
-"Mine Disaster" if that's meant to be a surprise.
+"Mine Disaster" if that's meant to be a surprise. `credits` also names every piece a world uses from
+day 0, so give a surprise crisis a neutral credit name.
 
 ## Doing
 

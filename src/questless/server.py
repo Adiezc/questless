@@ -244,8 +244,9 @@ class Game:
         if self.save is None:
             return
         part = self.save.with_name(self.save.name + ".part")
-        persistence.save(self.sim.world, part)
-        os.replace(part, self.save)
+        with self.lock:  # the clock may be running already
+            persistence.save(self.sim.world, part)
+            os.replace(part, self.save)
 
     def _changed(self) -> None:
         try:
