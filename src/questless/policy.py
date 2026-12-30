@@ -55,7 +55,8 @@ def load(path: str | Path) -> tuple[ScenarioConfig, ScenarioConfig]:
     if parent is None:
         raise PolicyError(f"{path}: a policy must extend a scenario ([scenario] extends = ...)")
     base, policy = load_scenario(path.parent / parent), load_scenario(path)
-    outside = [k for k in diff(base, policy) if not _is_rule(k)]
+    # Naming its author doesn't change the world.
+    outside = [k for k in diff(base, policy) if not _is_rule(k) and k != "credits"]
     if outside:
         raise PolicyError(f"{path}: a policy may change only the rules, not {', '.join(outside)}")
     return base, policy

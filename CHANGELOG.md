@@ -9,6 +9,16 @@ All notable changes to this project are documented here. The format follows
 - Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
   stories, ranked by the days people had a quest open for them and told from the quests' own records.
   Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
+- Worlds and pieces anyone can add with one file (`community/`). `[scenario] uses` builds a world
+  from other people's institutions and crises, `rename` fits a piece to another setting, and a
+  piece can't alter what the world already has. `[credit]` names a file's author, and
+  `Simulation.credits()` and `questless credits` list everyone a world is built from. Credits are
+  kept in saves and don't change state hashes.
+- `questless check` runs a world or a piece on several seeds and says in plain words whether it
+  holds up. Every file in `community/` is tested without its author writing a test.
+- Five examples: *The Last Wells* (a settlement after the collapse), a credit union, a trade
+  school, raiders and a failing seam.
+- `USED_BY.md`, with a credit line and a badge.
 - The story desk, first version (W17 in [docs/WORLDS.md](docs/WORLDS.md)). A `[story]` table gives a
   world a published budget and a list of pressures, such as a hard winter. A storyteller starts
   them with the `press` action, or with a plan file (`questless run --story`), and gives a reason.
@@ -374,7 +384,7 @@ All notable changes to this project are documented here. The format follows
   longer blamed for a later shortage, and quest summaries name the right event (M13.9, #47).
 - Scenario files that set a number to `nan`, `inf` or `-inf` now fail to load with a clear
   "must be a finite number" error, instead of crashing partway through a run (#10, thanks
-  @ElectLive).
+  @Electlive2).
 - Player shocks with a `nan`, `inf` or `-inf` factor are rejected with a clear error before
   anything is scheduled, leaving the world unchanged (M13.2, #21, thanks @RajGahoi).
 - Guild treasury reports are taken after the day's contract escrow, so the dashboard's treasury

@@ -1,0 +1,25 @@
+# Raiders on the road: two raids, the second one worse. Goods still get made, but they pile up
+# where they are made while the market runs short. It names no place, so it fits any world where
+# goods have to be hauled.
+# SPDX-License-Identifier: MIT
+
+[credit]
+name = "Raiders"
+by = "Adrian Diez Cuadrado"
+licence = "MIT"
+about = "Two raids on the road, the second one worse"
+fits = "../../scenarios/baseline.toml"
+
+[[shocks]]
+name = "Raiders on the road"
+effect = "transport_capacity"
+start = 25
+duration = 12
+factor = 0.4
+
+[[shocks]]
+name = "The raiders return"
+effect = "transport_capacity"
+start = 60
+duration = 20
+factor = 0.2
