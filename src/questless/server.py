@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hmac
 import inspect
+import ipaddress
 import json
 import mimetypes
 import os
@@ -473,11 +474,9 @@ class Server(ThreadingHTTPServer):
 
     @property
     def url(self) -> str:
-        host = (
-            "localhost"
-            if self.local or self.server_address[0] == "0.0.0.0"
-            else str(self.server_address[0])
-        )
+        address = str(self.server_address[0])
+        everywhere = ipaddress.ip_address(address).is_unspecified  # every address, ours included
+        host = "localhost" if self.local or everywhere else address
         return f"http://{host}:{self.server_address[1]}"
 
     def _tick(self, seconds: float) -> None:
