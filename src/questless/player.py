@@ -27,9 +27,10 @@ from questless.charter import parse_charter
 from questless.config import ConfigError, ShockEffect, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import appeals, institutions
+from questless.sim import appeals, institutions, posts
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Site
+from questless.sim.institutions import Decision
 from questless.sim.ledger import Asset
 from questless.sim.market import _worth_buying, budget, stock_target
 from questless.sim.shocks import Shock
@@ -282,6 +283,66 @@ def close(world: World, institution_id: str) -> str:
     return institution_id
 
 
+def take_post(world: World, institution_id: str) -> str:
+    """Take a seat at an institution, to make its decisions (``questless.sim.posts``). One post at
+    a time."""
+    if not world.config.law.players_may_work:
+        raise ActionError("this world doesn't let players hold posts")
+    inst = _institution(world, institution_id)
+    if (at := posts.held_by(world, PLAYER)) is not None:
+        raise ActionError(f"you already hold a post at {at.id!r}")
+    if not inst.staff:
+        raise ActionError(f"{institution_id!r} has no seat to take")
+    posts.take(world, inst, PLAYER)
+    return inst.charter.staff.title
+
+
+def leave_post(world: World) -> str:
+    inst = _post(world)
+    posts.leave(world, inst)
+    return inst.id
+
+
+def decide(
+    world: World,
+    question: str,
+    choice: str,
+    pay_now: int | None = None,
+    days: int | None = None,
+) -> str:
+    """Decide something on today's agenda. For a case, ``pay_now`` is the most to take today and
+    ``days`` how long the borrower has before the rest is written off. Both default to the usual
+    rule and can't go beyond it. Deciding again replaces the decision."""
+    inst = _post(world)
+    q = next((q for q in posts.agenda(world, inst) if q.id == question), None)
+    if q is None:
+        raise ActionError(f"{question!r} isn't waiting at {inst.id!r} today")
+    if q.barred:
+        raise ActionError(f"you can't decide this one: {q.barred}")
+    if choice not in q.choices:
+        raise ActionError(f"choice must be one of: {', '.join(q.choices)}")
+    decision = Decision(choice)
+    if q.kind == "case":
+        pay_now = q.usual["pay_now"] if pay_now is None else pay_now
+        days = q.usual["days"] if days is None else days
+        for name, value, least in (("pay_now", pay_now, 0), ("days", days, 1)):
+            most = q.usual[name]
+            if isinstance(value, bool) or not isinstance(value, int) or not least <= value <= most:
+                raise ActionError(f"{name} must be a whole number from {least} to {most}")
+        decision = Decision(choice, pay_now, days)
+    elif pay_now is not None or days is not None:
+        raise ActionError("pay_now and days are only for cases")
+    posts.decide(inst, q, decision)
+    return choice
+
+
+def _post(world: World) -> institutions.Institution:
+    inst = posts.held_by(world, PLAYER)
+    if inst is None:
+        raise ActionError("you don't hold a post")
+    return inst
+
+
 def _institution(world: World, institution_id: str) -> institutions.Institution:
     known = isinstance(institution_id, str)
     inst = world.institutions.get(institution_id) if known else None
@@ -305,6 +366,9 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "support": support,
     "rescue": rescue,
     "close": close,
+    "take_post": take_post,
+    "leave_post": leave_post,
+    "decide": decide,
 }
 
 

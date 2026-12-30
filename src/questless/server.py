@@ -122,6 +122,29 @@ class Game:
                 "caravan_days": cfg.contracts.caravan_days,
             }
 
+    def appeals(self) -> list[dict[str, Any]]:
+        with self.lock:
+            sim = self.sim
+            return [
+                {
+                    "id": a.id,
+                    "institution": a.institution,
+                    "posted": a.posted,
+                    "asked": a.asked,
+                    "left": a.left,
+                    "given": a.given,
+                    "expected_failure": a.expected_failure,
+                    "status": str(a.status),
+                    "closed": a.closed,
+                    "why": sim.explain_appeal(a.id),
+                }
+                for a in sim.appeals()
+            ]
+
+    def agenda(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return self.sim.agenda()
+
     def player(self) -> dict[str, Any]:
         with self.lock:
             return {**self.sim.player(), "started_with": self.sim.config.player_wallet}
@@ -301,6 +324,10 @@ def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = 
             return {"people": game.people()}
         case ["GET", "v1", "people", npc_id]:
             return game.person(npc_id)
+        case ["GET", "v1", "appeals"]:
+            return {"appeals": game.appeals()}
+        case ["GET", "v1", "agenda"]:
+            return {"agenda": game.agenda()}
         case ["GET", "v1", "story"]:
             return {"story": game.story()}
         case ["GET", "v1", "quote"]:

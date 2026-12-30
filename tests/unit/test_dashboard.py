@@ -71,3 +71,37 @@ def test_a_bank_in_trouble_can_be_answered_from_the_board():
     assert appeal.given == 5
     app.button(key="without-bank").click().run()
     assert any(t.value.startswith("Without your") for t in app.text)
+
+
+def test_a_player_can_take_a_job_and_decide_from_the_dashboard():
+    sim = Simulation.from_scenario(SCENARIOS / "bank_run.toml")
+    sim.step(30)
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.run()
+    app.button(key="take-bank").click().run()
+    assert sim.institutions()["bank"]["player_has_post"]
+    while not (waiting := [q for q in sim.agenda() if q["person"]]):
+        sim.step()
+    app.run()
+    app.button(key=f"refuse-{waiting[0]['id']}").click().run()
+    assert not app.exception
+    assert any("Decided for today: Refuse" in c.value for c in app.caption)
+    app.button(key="leave-bank").click().run()
+    assert not sim.institutions()["bank"]["player_has_post"]
+
+
+def test_a_player_can_judge_from_the_dashboard():
+    sim = Simulation.from_scenario(SCENARIOS / "bank_run.toml")
+    sim.take_post("court")
+    while not (waiting := sim.agenda()):
+        sim.step()
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.run()
+    assert not app.exception
+    next(n for n in app.number_input if n.label == "Days for the rest").set_value(3)
+    case = waiting[0]["id"]
+    app.button(key=f"rule-{case}").click().run()
+    assert not app.exception
+    assert sim.world.institutions["court"].desk.decisions[case].days == 3
