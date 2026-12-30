@@ -1,0 +1,27 @@
+name: Suggest a world, institution or crisis
+description: Describe one you'd like to see, or say you're making it. No code needed.
+labels: ["community piece"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Already have the file? You don't need an issue: open a pull request that adds it to
+        [community/](https://github.com/Adiezc/questless/tree/main/community).
+  - type: textarea
+    id: what
+    attributes:
+      label: What is it?
+      description: >-
+        For a world: what do people live on, what do they make, and what could go wrong? For an
+        institution or a crisis: what does it do to the people around it?
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who will make it?
+      options:
+        - I'd like to make it
+        - I'd like someone else to make it
+    validations:
+      required: true

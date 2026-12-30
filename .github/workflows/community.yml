@@ -1,0 +1,37 @@
+name: Community
+
+# Runs `questless check` on the worlds and pieces a pull request adds or changes, and shows the
+# answer on the run's summary page. CI tests the same files; this is the readable version.
+
+on:
+  pull_request:
+    paths:
+      - "community/**"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - name: Check each changed file
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          failed=0
+          while IFS= read -r -d '' file; do
+            result=$(uv run questless check "$file" 2>&1) || failed=1
+            printf '%s\n\n' "$file" "$result"
+            # Indented text is shown as it is, so a file can't add formatting to the page.
+            { printf '%s\n' "$file" "" "$result" | sed 's/^/    /'; echo; } >> "$GITHUB_STEP_SUMMARY"
+          done < <(git diff --name-only -z --diff-filter=d "origin/${BASE_REF}...HEAD" -- 'community/*.toml')
+          exit "$failed"

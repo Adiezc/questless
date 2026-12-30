@@ -16,7 +16,7 @@ Questless has two halves:
 
 | | What it is | Status |
 |---|---|---|
-| **The engine** | A small, tested Python engine (one settlement, 100 NPCs, 4 goods) with a dashboard, API and CLI. Coin and goods are conserved every simulated day, every quest is funded and carries a checkable explanation, and every run replays exactly. | **Working today** (v0.3.0, 400+ tests) |
+| **The engine** | A small, tested Python engine (one settlement, 100 NPCs, 4 goods) with a dashboard, API and CLI. Coin and goods are conserved every simulated day, every quest is funded and carries a checkable explanation, and every run replays exactly. | **Working today** (v0.3.0, 500+ tests) |
 | **The blueprint** | A public [roadmap](docs/ROADMAP.md) and [build guide](docs/BUILD_GUIDE.md) for the systems a 2030s megaserver MMO would need: futures and central banks, courts, elections, diplomacy, ecology, fair automation instead of bots, privacy by design, AI steward NPCs, and real-world skills taught through play. | **Planned and open for contributors** (v0.2 to v0.6, about 70 milestones) |
 
 It is **not a game**: there's no 3D client, no combat and no multiplayer server. It's the
@@ -47,7 +47,9 @@ are the ones Questless works on:
 The setting is data: a world file names its own goods, jobs and places, so the same engine runs a
 fantasy mining town or [a space station that makes its own air](scenarios/station.toml). See
 [Make your own world](docs/MAKE_A_WORLD.md). Worlds can also have banks, courts and universities
-that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md).
+that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md). Worlds,
+institutions and crises can be [shared as single files](community/README.md) that other worlds
+reuse, with their authors' credit attached.
 
 ## In 30 seconds
 
@@ -94,8 +96,9 @@ uv run questless replay s.json                              # rebuild it and ver
 uv run questless repro bug.json                              # replay a bug report and check what it saw
 uv run questless diff --base origin/main                     # economy impact of your changes
 uv run questless export scenarios/iron_shortage.toml --seeds 20 --out data/  # CSV for research
-uv run pytest                                               # 400+ tests, ~95 s
-uv run pytest -m "not slow"                                  # skip the long runs, ~60 s
+uv run questless check community/worlds/last_wells.toml     # does a world hold up? In plain words
+uv run pytest                                               # 500+ tests, several minutes
+uv run pytest -m "not slow"                                  # skip the longest runs
 ```
 
 ## How it works
@@ -297,12 +300,15 @@ Links and notes are in [docs/EVALUATION.md](docs/EVALUATION.md#6-comparable-work
 ## Contribute
 
 Most of the roadmap is unbuilt, and it's designed to be built in the open.
-- **Start here:** [CONTRIBUTING.md](CONTRIBUTING.md) explains what gets merged, the checks every
+- **No code, one file:** add a world, an institution or a crisis to
+  [community/](community/README.md), from your browser if you like. Other worlds can build on it,
+  and your name goes with it.
+- **Changing the engine:** [CONTRIBUTING.md](CONTRIBUTING.md) explains what gets merged, the checks every
   pull request must pass (tests, lint, security scans), and how contributors are credited.
 - **Pick a task:** [docs/BUILD_GUIDE.md](docs/BUILD_GUIDE.md) breaks every milestone into
   issue-sized tasks with the files to touch, tests to write and pitfalls; look for
   **good first issue**.
-- **Not a programmer?** Economists, lawyers, teachers and political scientists can write lessons
+- **Teaching or research?** Economists, lawyers, teachers and political scientists can write lessons
   and skill tracks without touching the engine.
 - **Have an idea?** Suggest it in [Discussions](https://github.com/Adiezc/questless/discussions/categories/ideas)
   or with the **Suggest an idea** issue template.
@@ -321,4 +327,5 @@ creator.
 
 [MIT](LICENSE) © 2026 Adrian Diez Cuadrado. You may use, modify and distribute Questless, including
 commercially, provided the copyright and permission notice is kept in copies or substantial portions
-of the software. A credit or a short note if you use it is appreciated, but not required.
+of the software. A credit is appreciated, but not required: [USED_BY.md](USED_BY.md) has a line, a
+badge and a list to add your project to.

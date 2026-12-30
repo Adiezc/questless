@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Worlds and pieces anyone can add with one file (`community/`). `[scenario] uses` builds a world
+  from other people's institutions and crises, `rename` fits a piece to another setting, and a
+  piece can't alter what the world already has. `[credit]` names a file's author, and
+  `Simulation.credits()` and `questless credits` list everyone a world is built from. Credits are
+  kept in saves and don't change state hashes.
+- `questless check` runs a world or a piece on several seeds and says in plain words whether it
+  holds up. Every file in `community/` is tested without its author writing a test.
+- Five examples: *The Last Wells* (a settlement after the collapse), a credit union, a trade
+  school, raiders and a failing seam.
+- `USED_BY.md`, with a credit line and a badge.
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

@@ -82,6 +82,8 @@ Workflow: `uv sync --extra demo`, `uv run pytest`, `uv run ruff check .`,
 ```
 src/questless/
   config.py            strict TOML loader: dataclasses, _parse(), to_dict() round trip, `extends`
+  pieces.py            `uses`: files that add to a world, and the credit that travels with them
+  check.py             `questless check`: does a world hold up, in plain words
   charter.py           what an institution is, as data, and the world's limits on it
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)
@@ -110,6 +112,7 @@ src/questless/
 app/                   Streamlit dashboard (streamlit_app.py, charts.py, theme.css)
 experiments/           calibration, shock-vs-baseline experiment, charts, screenshots
 scenarios/             baseline.toml and the shock scenarios that extend it
+community/             worlds and pieces anyone can add; tested by tests/test_community.py
 tests/                 unit/, integration/, and the guarantee tests at the top level
 ```
 
@@ -199,6 +202,9 @@ one is the usual cause of a failing test.
    (not hashed). Statistics derived from state shouldn't change the hash.
 
 ### R7. Add a scenario
+
+This is for scenarios the engine's own tests and experiments rely on. To share a world or a piece,
+add it to [community/](../community/README.md) instead: it needs none of the steps below.
 
 1. Create `scenarios/<name>.toml` with `extends = "baseline.toml"` and only the overrides. For a
    different setting, write a whole world instead: see [MAKE_A_WORLD.md](MAKE_A_WORLD.md).
