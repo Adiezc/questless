@@ -73,7 +73,7 @@ sim.story_effect()                  # the same run with and without the story
   posts no quest.
 - **It can't be changed or withdrawn** once it has begun.
 - **It never passes its published strength.** The same pressure can't run twice at once. Two
-  different ones on the same place do add to each other, so choose `at_once` with that in mind.
+  different ones on the same place multiply (0.4 and 0.5 leave 0.2), so choose `at_once` with that in mind.
 - **It's always on the record**, with its reason. Quests the engine can trace to it also say "by the
   storyteller" in their evidence. The next section explains what can't be traced.
 - **There's no way around the budget during play.** In a world with a story desk, the engine's
@@ -106,9 +106,43 @@ It's one pair of runs per seed, and tiny changes move quests around, so read lar
 not small ones. If a player acted on a quest the story caused, that action has nothing to act on
 without the story, and `player_actions_lost` counts it.
 
+## Finding the true stories
+
+The best material may be something nobody planned. This lists a run's ten most dramatic true stories,
+in any world, with or without a story desk:
+
+```bash
+uv run questless run scenarios/reactor_failure.toml --tales
+```
+
+```
+1. The oxygen shortage, day 25 to 38
+   469 days with a quest open, added up over 48 people
+   · Day 15: Reactor failure. The reactor deck: output at 40% of normal.
+   · Day 25: Station Security: 11 of 24 officers cannot get oxygen; deliver 27.
+   · 48 people needed oxygen. 46 of them had a quest open the longest, 10 days, Isella Drake (ice miner) among them.
+   · 5 quests in all: 3 ran out of time and 2 withdrawn.
+   quests: C-0001, C-0002, C-0003, C-0004, C-0005
+```
+
+A tale is one stretch of trouble over one good, and ends when a week passes with no quest for it.
+Goods stuck on the way get a tale of their own, because the people in it own the good rather than
+lack it. Tales are ranked by the days people had a quest open for them: one person, for one day.
+Every line comes from the records of the quests listed, so a writer can check it. In Python, use
+`sim.tales()`.
+
+Three phrases are careful on purpose:
+
+- **"Withdrawn"** means nobody the quest was for was still both going without and bidding in vain.
+  They may have got what they needed, or run out of money. A hauling quest is withdrawn when goods
+  stop piling up, or when buyers stop missing out on them.
+- **"Traces back to"** means the engine linked the quest to the latest one, within 60 days, for
+  something it depends on. It's a lead worth following, not proof.
+- **"No outside cause is on record"** means the engine didn't trace one, not that there was none.
+
 ## What this version doesn't do
 
 - Pressures change output and transport only. A stranger with a claim, or a rumour, needs new rules.
-- Storytellers can't yet search a world's history for its best true stories.
+- Tales come only from quests. Bank failures, rivalries and people's fortunes aren't in them yet.
 - There's one budget per world, not one per storyteller, and no vote on who holds it.
 - The dashboard has no story controls yet.

@@ -144,7 +144,9 @@ def _pressure(
         site = Site(_one_of(table["site"], sites, f"{where}.site"))
         # A pressure nobody can feel would spend points and be reported as if it had mattered.
         if not any(
-            pc.site is site and pc.count and (pc.output or pc.recipes or pc.role is Role.HAULER)
+            pc.site is site
+            and pc.count
+            and (pc.output or pc.recipes or (pc.role is Role.HAULER and _road_sites(professions)))
             for pc in professions.values()
         ):
             raise ConfigError(f"{where}.site: nobody makes or hauls anything at {site}")

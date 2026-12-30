@@ -37,6 +37,9 @@ All notable changes to this project are documented here. The format follows
   `storytellers_town.toml` and `storytellers_station.toml`. Guide:
   [docs/STORY_DESK.md](docs/STORY_DESK.md). Off unless used: existing
   scenarios keep their state hashes.
+- Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
+  stories, ranked by the days people had a quest open for them and told from the quests' own records.
+  Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

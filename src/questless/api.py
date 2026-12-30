@@ -44,6 +44,7 @@ from questless.sim import institutions as inst_kit
 from questless.sim.entities import PLAYER
 from questless.sim.ledger import Asset
 from questless.sim.world import World, build_world
+from questless.tales import Tale, tales
 
 
 class UnknownIdError(KeyError):
@@ -367,6 +368,11 @@ class Simulation:
             return self.world.contracts.contracts[contract_id]
         except KeyError:
             raise UnknownIdError(f"unknown contract {contract_id!r}") from None
+
+    def tales(self, limit: int = 10) -> list[Tale]:
+        """The most dramatic true stories so far, ranked by the days people had a quest
+        open for them, each told from its quests' own records (``questless.tales``)."""
+        return tales(self.world, limit)
 
     def summarise(self, contract_id: str) -> str:
         """The quest in one short paragraph: root cause, key effect, who pays for what."""
