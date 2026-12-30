@@ -63,8 +63,13 @@ failed as well, it says both.
 
 **A rumour costs one point for each day's use of the good that people try to put by.** In the example
 town people keep 3.5 days of food on average. Wanting five times that is 14 days extra, so 14 points.
-It never costs more than its length in days, which is the price of stopping everyone who makes the good
-for that long. If two rumours about the same good run at once, people act on the stronger one.
+It never costs more than one point for each day it runs. People want whole units, rounded down, so a
+strength just under 1 can buy a little less than it costs. If two rumours about the same good run at
+once, people act on the stronger one, and each is charged in full.
+
+**A rumour from the desk may last at most 20 days.** The price counts only what people put by. They also
+keep money aside for it and buy less of everything else. In a test where talk of a bad harvest ran for 40
+days, that slowed the whole town and caused far more quests than the points paid for.
 
 When the talk dies down, people sell what they no longer want. Quests ask for what people normally keep,
 not for what they would like to hoard.

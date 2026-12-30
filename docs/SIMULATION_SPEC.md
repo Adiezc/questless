@@ -76,7 +76,7 @@ costs `min(days, strength × (factor - 1) × usual stock ÷ daily use)`. Rules i
 - A `hoarding` shock multiplies every NPC's stock target for one good by its factor (above 1, at most 10),
   rounded down. Of several running for a good, only the largest counts.
 - Everything that reads the stock target follows: asks, bids, exports, producers' unsold stock, the
-  food reserve and what a player can buy. Contract quantities use the target without hoarding.
+  food reserve, guild loan sizes, what a player can buy and whether a quest can be met at all. Contract quantities use the target without hoarding.
 
 ## Needs
 
@@ -129,7 +129,9 @@ The reward is escrowed before the contract is posted.
     tools or food.
   - **Crafted goods:** a ≥15-point rise in crafters' idle share recurses into the inputs.
   - **Demand rise:** only for a good people are hoarding. Buyers asked for more than 125% of the normal
-    amount, over the same two windows as a production drop. The hoarding shock is its cause. Haul contracts
+    amount, over the same two windows as a production drop (counting only days since the word got out).
+    Asking must also have risen past 125% of the 3 days before the word, and somebody must have wanted
+    at least one more unit because of it. The hoarding shock is its cause. Haul contracts
     check this too.
   - **Price spike:** ≥125% of the baseline price.
 - **Lineage:** the most recent contract for an upstream good becomes the parent.

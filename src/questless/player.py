@@ -209,7 +209,8 @@ def shock(
     try:
         asset = None if good is None else _good(world, good)
         new = Shock(name, eff, start, start + duration, factor, where, "user", asset)
-        _check_hoarding(new, "shock", world.config.professions, world.config.needs)
+        cfg = world.config
+        _check_hoarding(new, "shock", cfg.professions, cfg.needs, cfg.traits)
     except ConfigError as exc:
         raise ActionError(str(exc)) from None
     world.modifiers.add(new)

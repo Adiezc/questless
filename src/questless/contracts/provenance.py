@@ -93,9 +93,9 @@ class Provenance:
 TEMPLATES = {
     "shock": "{subject}: {metric} set to {value} by an external shock.",
     "pressure": "{subject}: {metric} set to {value} by the storyteller.",
-    "shock:hoarding": "{subject}: people wanted {value} times their usual stock ({metric}).",
+    "shock:hoarding": "{subject}: people wanted up to {value} times their usual stock ({metric}).",
     "pressure:hoarding": (
-        "{subject}: people wanted {value} times their usual stock ({metric}, spread by the "
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, spread by the "
         "storyteller)."
     ),
     "production_drop": "{subject} output fell to {value}/day (normal {baseline}/day).",

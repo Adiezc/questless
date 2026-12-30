@@ -28,6 +28,7 @@ from questless.contracts.model import ContractKind
 from questless.contracts.provenance import Evidence, measure
 from questless.sim.entities import Profession, Site
 from questless.sim.ledger import Asset
+from questless.sim.market import anyone_wants_more
 from questless.sim.shocks import STORYTELLER
 
 if TYPE_CHECKING:
@@ -230,7 +231,9 @@ def _hoarding(walk: _Walk, good: Asset) -> list[int]:
     rumours = _rumours(walk, good)
     if not rumours:
         return []
-    key, normal_key = ("demand", str(good), RECENT_DAYS), ("demand", str(good), BASELINE_DAYS)
+    # Days before anyone had heard say nothing about what the word did.
+    days = min(RECENT_DAYS, world.tick - min(s.start for s in rumours) + 1)
+    key, normal_key = ("demand", str(good), days), ("demand", str(good), BASELINE_DAYS)
     now = measure(world, key, world.tick)
     normal = measure(world, normal_key, walk.base_tick)
     if now <= DEMAND_RISE * normal:
@@ -257,9 +260,9 @@ def _hoarding(walk: _Walk, good: Asset) -> list[int]:
 
 
 def _rumours(walk: _Walk, good: Asset) -> list:
-    """Hoarding shocks people acted on (none stronger was running) on a day of the shortage that
-    recent demand still covers. Once word dies down people sell what they put by, so an ended one
-    explains nothing later. Most recent first."""
+    """Hoarding shocks people acted on (somebody wanted more because of it, and none stronger was
+    running) on a day of the shortage that recent demand still covers. Once word dies down people
+    sell what they put by, so an ended one explains nothing later. Most recent first."""
     modifiers, tick = walk.world.modifiers, walk.world.tick
     first = max(walk.since, tick - RECENT_DAYS + 1)
     found = [
@@ -270,8 +273,21 @@ def _rumours(walk: _Walk, good: Asset) -> list:
         and any(
             s.active(t) and s.factor == modifiers.hoarding(good, t) for t in range(first, tick + 1)
         )
+        and anyone_wants_more(walk.world, good, s.factor)
+        and _raised_demand(walk.world, s)
     ]
     return sorted(found, key=lambda s: s.start, reverse=True)
+
+
+def _raised_demand(world: World, shock) -> bool:
+    """Whether buyers asked for more once the word was out than just before. In a shortage that was
+    already under way they ask for more every day, rumour or not."""
+    if shock.start < 1 or world.modifiers.hoarding(shock.good, shock.start - 1) > 1:
+        return True  # nothing before it to compare with
+    days = min(RECENT_DAYS, world.tick - shock.start + 1)
+    before = measure(world, ("demand", str(shock.good), RECENT_DAYS), shock.start - 1)
+    after = measure(world, ("demand", str(shock.good), days), shock.start + days - 1)
+    return after > DEMAND_RISE * before
 
 
 def _cited_shocks(walk: _Walk, effect: ShockEffect, site: Site | None = None) -> list:

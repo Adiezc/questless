@@ -192,9 +192,8 @@ def _cause(e: Evidence, names: dict[str, str]) -> str:
     if e.is_hoarding:
         good = _words(e.subject.partition(":")[2])
         spread = " A storyteller spread this." if e.kind == "pressure" else ""
-        return (
-            f"Day {e.tick}: {name}. People wanted {_num(e.value)} times their usual {good}.{spread}"
-        )
+        wanted = f"People wanted up to {_num(e.value)} times their usual {good}."
+        return f"Day {e.tick}: {name}. {wanted}{spread}"
     place = names.get(e.subject) or _label(e.subject)
     what = "capacity" if e.subject.startswith("road") else "output"
     chosen = " A storyteller chose this." if e.kind == "pressure" else ""

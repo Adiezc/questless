@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from questless.config import hoarded
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN
 from questless.sim.ledger import Asset
@@ -56,9 +57,10 @@ def stock_target(world: World, npc: NPC, good: Asset) -> int:
     return target
 
 
-def hoarded(target: int, factor: float) -> int:
-    """Rounded down, so nobody hoards more than ``factor`` says (1e-9 absorbs float error)."""
-    return int(target * factor + 1e-9)
+def anyone_wants_more(world: World, good: Asset, factor: float, than: float = 1.0) -> bool:
+    """Whether hoarding at ``factor`` makes anybody want even one more unit than at ``than``."""
+    usual = {usual_target(world, npc, good) for npc in world.npcs_in_order()}
+    return any(hoarded(units, factor) > hoarded(units, than) for units in usual)
 
 
 def usual_target(world: World, npc: NPC, good: Asset) -> int:

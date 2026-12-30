@@ -601,7 +601,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             site=None if "site" not in sh else Site(_one_of(sh["site"], sites, f"{where}.site")),
             good=None if "good" not in sh else _good(sh["good"], f"{where}.good", goods),
         )
-        _check_hoarding(shock, where, professions, needs)
+        _check_hoarding(shock, where, professions, needs, traits)
         if shock.effect is ShockEffect.SITE_OUTPUT and shock.site is None:
             raise ConfigError(f"{where}: site_output shocks need a site")
         shocks.append(shock)
@@ -713,7 +713,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         ),
         chartering=chartering,
         credits=_credits(data.get("credits", [])),
-        story=parse_story(data["story"], professions, sites, needs, goods)
+        story=parse_story(data["story"], professions, sites, needs, goods, traits)
         if "story" in data
         else None,
     )
@@ -1108,8 +1108,10 @@ def _check_hoarding(
     where: str,
     professions: Mapping[Profession, ProfessionConfig],
     needs: NeedsConfig,
+    traits: TraitRanges,
 ) -> None:
-    """A hoarding shock names a good somebody here keeps a stock of; no other shock names one."""
+    """A hoarding shock names a good somebody here keeps a stock of, and is strong enough that
+    somebody could want one more unit; no other shock names a good."""
     if shock.effect is not ShockEffect.HOARDING:
         if shock.good is not None:
             raise ConfigError(f"{where}.good: only hoarding is about a good")
@@ -1125,6 +1127,30 @@ def _check_hoarding(
         )
     if usual_stock(professions, needs, shock.good, 1)[0] <= 0:
         raise ConfigError(f"{where}.good: nobody here keeps any {shock.good}")
+    most = max(
+        _daily_use(pc, needs, shock.good) * traits.stock_days[1] + (shock.good == pc.equipment)
+        for pc in professions.values()
+        if pc.count
+    )
+    if hoarded(most, shock.factor) == most:
+        raise ConfigError(
+            f"{where}.factor: too weak to change anything. Nobody here keeps more than {most} "
+            f"{shock.good}, and {shock.factor:g} times that isn't one more"
+        )
+
+
+def hoarded(target: int, factor: float) -> int:
+    """Rounded down, so nobody hoards more than ``factor`` says (1e-9 absorbs float error)."""
+    return int(target * factor + 1e-9)
+
+
+def _daily_use(pc: ProfessionConfig, needs: NeedsConfig, good: Asset) -> int:
+    """Food and craft inputs one worker needs for a day."""
+    daily = needs.food_per_day if good == needs.staple else 0
+    if pc.crafts_per_day:
+        per_craft = max((ins.get(good, 0) for ins in pc.recipes.values()), default=0)
+        daily += per_craft * pc.crafts_per_day
+    return daily
 
 
 def usual_stock(
@@ -1137,10 +1163,7 @@ def usual_stock(
     keep ``stock_days`` of food and inputs. The rule is ``market.stock_target``'s."""
     kept = used = 0.0
     for pc in professions.values():
-        daily = needs.food_per_day if good == needs.staple else 0
-        if pc.crafts_per_day:
-            per_craft = max((ins.get(good, 0) for ins in pc.recipes.values()), default=0)
-            daily += per_craft * pc.crafts_per_day
+        daily = _daily_use(pc, needs, good)
         spare = int(good == pc.equipment)
         kept += pc.count * (daily * stock_days + spare)
         used += pc.count * (daily + spare * pc.wear)

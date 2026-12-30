@@ -33,6 +33,7 @@ from questless.config import (
     NeedsConfig,
     ProfessionConfig,
     ShockEffect,
+    TraitRanges,
     _at_least,
     _check_hoarding,
     _enum,
@@ -48,13 +49,16 @@ from questless.config import (
 )
 from questless.sim.entities import Profession, Role, Site
 from questless.sim.ledger import Asset
-from questless.sim.market import hoarded, usual_target
+from questless.sim.market import anyone_wants_more
 from questless.sim.shocks import STORYTELLER, Shock
 
 if TYPE_CHECKING:
     from questless.sim.world import World
 
 LONGEST_REASON = 200  # characters
+# Days. A rumour is priced by the hoard it asks for, but while it runs people also put money aside
+# for that hoard and buy less of everything else, which the price leaves out.
+LONGEST_RUMOUR = 20
 
 
 @dataclass(frozen=True)
@@ -117,6 +121,7 @@ def parse_story(
     sites: tuple[Site, ...],
     needs: NeedsConfig,
     goods: Mapping[Asset, Any],
+    traits: TraitRanges,
 ) -> StoryConfig:
     _keys(
         table,
@@ -135,7 +140,7 @@ def parse_story(
         at_once=_pos_int(table.get("at_once", 1), "story.at_once"),
         pressures={
             _name(pid, "story.pressures"): _pressure(
-                p, f"story.pressures.{pid}", professions, sites, needs, goods
+                p, f"story.pressures.{pid}", professions, sites, needs, goods, traits
             )
             for pid, p in raw.items()
         },
@@ -149,6 +154,7 @@ def _pressure(
     sites: tuple[Site, ...],
     needs: NeedsConfig,
     goods: Mapping[Asset, Any],
+    traits: TraitRanges,
 ) -> Pressure:
     _keys(table, where, required={"name", "effect", "factor", "days"}, optional={"site", "good"})
     effect = _enum(ShockEffect, table["effect"], f"{where}.effect")
@@ -183,7 +189,9 @@ def _pressure(
         site=site,
         good=_good(table["good"], f"{where}.good", goods) if "good" in table else None,
     )
-    _check_hoarding(pressure, where, professions, needs)
+    _check_hoarding(pressure, where, professions, needs, traits)
+    if pressure.good is not None and pressure.days[1] > LONGEST_RUMOUR:
+        raise ConfigError(f"{where}.days: a rumour may last at most {LONGEST_RUMOUR} days")
     return pressure
 
 
@@ -280,8 +288,10 @@ def press(world: World, pressure: str, days: int, why: str, strength: float = 1.
     index = len(world.modifiers.shocks)
     end = world.tick + days
     shock = Shock(p.name, p.effect, world.tick, end, factor, p.site, STORYTELLER, p.good)
-    if p.good is not None and not _anyone_hoards(world, p.good, factor):
-        raise ConfigError("that is too weak to change anything")
+    if p.good is not None:
+        now = world.modifiers.hoarding(p.good, world.tick)  # another rumour may be running
+        if not anyone_wants_more(world, p.good, factor, than=now):
+            raise ConfigError("that is too weak to change what anyone wants today")
     world.modifiers.add(shock)
     pressed = Pressed(world.tick, pressure, days, strength, points, why, index)
     world.pressures.append(pressed)
@@ -302,13 +312,6 @@ def cost(world: World, p: Pressure, days: int, strength: float = 1.0) -> float:
     if p.effect is ShockEffect.TRANSPORT_CAPACITY or any(pc.role is Role.HAULER for pc in here):
         places += len(_road_sites(professions))
     return round(strength * abs(1 - p.factor) * days * places, 2)
-
-
-def _anyone_hoards(world: World, good: Asset, factor: float) -> bool:
-    """Whether ``factor`` makes anybody want one more unit than they already do."""
-    now = world.modifiers.hoarding(good, world.tick)  # another rumour may be running
-    usual = [usual_target(world, npc, good) for npc in world.npcs_in_order()]
-    return any(hoarded(units, factor) > hoarded(units, now) for units in usual)
 
 
 def balance(world: World) -> float:
