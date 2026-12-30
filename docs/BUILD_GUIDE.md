@@ -97,6 +97,7 @@ src/questless/
     transport.py       hauling from sites to market
     guilds.py          dues, relief, treasury reports
     institutions.py    banks, courts, universities: run from charters, and how they fail
+    posts.py           jobs a player can hold: judge, lender, teacher
     appeals.py         institutions in trouble asking for help, and paying rescuers back
     shocks.py          time-windowed modifiers on sites and transport
     alloc.py           seeded fair splitting and rationing

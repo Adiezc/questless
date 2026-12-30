@@ -13,6 +13,12 @@ All notable changes to this project are documented here. The format follows
   and `GET /v1/steering`. New scenarios: `campaign_town.toml`, `council_station.toml` and
   `wild_town.toml`. Guide: [docs/STEERING.md](docs/STEERING.md). Off unless used: existing scenarios
   and saves keep their state hashes.
+- Jobs for players. `take_post` gives the player a seat as judge, lender or teacher,
+  `Simulation.agenda()` lists what is waiting with the facts and the usual rule, and `decide` acts
+  on it inside the charter. They're paid only for days when a decision
+  was carried out. `post_record()`
+  compares their decisions with a replay by the usual rule. On the dashboard and over HTTP
+  (`/v1/agenda`), along with appeals (`/v1/appeals`). Existing state hashes are unchanged.
 - Appeals. An institution in trouble asks for help before it fails, with re-measurable reasons. A
   player can `rescue` it, in full or in part, and is paid back with 20% on top if it recovers, or
   after its customers if it fails. A bank that asked for help stops lending until it's sound.

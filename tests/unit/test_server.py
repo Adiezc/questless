@@ -116,6 +116,24 @@ def test_a_vote_over_http():
         assert c.get("/v1/story")[1]["story"][0]["how"] == "vote"
 
 
+def test_a_job_and_an_appeal_over_http():
+    with serving("bank_run") as c:
+        assert c.get("/v1/agenda")[1] == {"agenda": []}
+        assert c.act("take_post", institution_id="bank")[1]["result"] == "teller"
+        while not (waiting := [q for q in c.get("/v1/agenda")[1]["agenda"] if q["person"]]):
+            c.post("/v1/step", {})
+        question = waiting[0]
+        assert question["facts"]["asks_for"] > 0
+        assert c.act("decide", question=question["id"], choice="lend")[0] == 200
+        assert c.act("decide", question=question["id"], choice="steal")[0] == 409
+        while not (appeals := c.get("/v1/appeals")[1]["appeals"]):
+            c.post("/v1/step", {})
+        appeal = appeals[0]
+        assert appeal["status"] == "open" and appeal["why"]
+        left = c.act("rescue", appeal_id=appeal["id"], coin=5)[1]["result"]
+        assert left == appeal["left"] - 5
+
+
 def test_events_after_a_number(client):
     client.post("/v1/step", {"days": 20})
     everything = client.get("/v1/events")[1]["events"]
