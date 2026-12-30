@@ -117,20 +117,27 @@ uv run questless run scenarios/reactor_failure.toml --tales
 
 ```
 1. The oxygen shortage, day 25 to 38
-   469 days spent waiting for help, by 48 people
-   · Day 15: Reactor failure. The reactor deck was left at 40% of normal.
+   469 days with a quest open, added up over 48 people
+   · Day 15: Reactor failure. The reactor deck: output at 40% of normal.
    · Day 25: Station Security: 11 of 24 officers cannot get oxygen; deliver 27.
-   · Isella Drake (ice miner) waited longest for oxygen: 10 days. 47 others waited too.
-   · 5 quests in all: 3 ran out of time and 2 withdrawn once the need had passed.
+   · 48 people needed oxygen. 46 of them had a quest open the longest, 10 days, Isella Drake (ice miner) among them.
+   · 5 quests in all: 3 ran out of time and 2 withdrawn.
    quests: C-0001, C-0002, C-0003, C-0004, C-0005
 ```
 
 A tale is one stretch of trouble over one good, and ends when a week passes with no quest for it.
-Tales are ranked by the days people spent waiting for help: one person, for one day, with a quest
-open for them. Every line comes from the records of the quests listed, so a writer can check it. In
-Python, use `sim.tales()`.
+Goods stuck on the way get a tale of their own, because the people in it own the good rather than
+lack it. Tales are ranked by the days people had a quest open for them: one person, for one day.
+Every line comes from the records of the quests listed, so a writer can check it. In Python, use
+`sim.tales()`.
 
-"No outside cause is on record" means the engine didn't trace one, not that there was none.
+Three phrases are careful on purpose:
+
+- **"Withdrawn"** means nobody was bidding in vain any more. People may have got what they needed, or
+  run out of money.
+- **"Traces back to"** means the engine linked the quest to the latest one, within 60 days, for
+  something it depends on. It's a lead worth following, not proof.
+- **"No outside cause is on record"** means the engine didn't trace one, not that there was none.
 
 ## What this version doesn't do
 

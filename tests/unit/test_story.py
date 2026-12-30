@@ -261,6 +261,9 @@ def test_causes_can_be_tested_against_a_pressure():
 # --- files --------------------------------------------------------------------------------------
 
 
+HARD = {"name": "Strike", "effect": "site_output", "factor": 0.4, "days": [1, 9]}
+
+
 def _broken(change) -> dict:
     raw = load_raw(TOWN)
     change(raw["story"])
@@ -291,6 +294,17 @@ def test_bad_rules_are_refused(change, problem):
 def test_a_pressure_nobody_would_feel_is_refused():
     raw = _broken(lambda s: s["pressures"]["hard_winter"].update(site="ruins"))
     raw["sites"] = {"mine": {}, "farms": {}, "ruins": {}}
+    with pytest.raises(ConfigError, match="nobody makes or hauls"):
+        parse_scenario(raw)
+
+
+def test_a_depot_with_nothing_to_haul_is_refused_too():
+    raw = _broken(lambda s: s.update(pressures={"strike": {**HARD, "site": "depot"}}))
+    raw["sites"] = {"mine": {}, "farms": {}, "depot": {}}
+    raw["professions"]["merchant"]["site"] = "depot"
+    parse_scenario(raw)  # fine while the mine and the farms need hauling
+    for job in ("farmer", "miner"):
+        raw["professions"][job]["site"] = "market"
     with pytest.raises(ConfigError, match="nobody makes or hauls"):
         parse_scenario(raw)
 

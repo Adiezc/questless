@@ -316,8 +316,8 @@ class Simulation:
             raise UnknownIdError(f"unknown contract {contract_id!r}") from None
 
     def tales(self, limit: int = 10) -> list[Tale]:
-        """The most dramatic true stories so far, ranked by the days people spent waiting for
-        help, each told from its quests' own records (``questless.tales``)."""
+        """The most dramatic true stories so far, ranked by the days people had a quest
+        open for them, each told from its quests' own records (``questless.tales``)."""
         return tales(self.world, limit)
 
     def summarise(self, contract_id: str) -> str:

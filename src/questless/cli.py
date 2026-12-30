@@ -384,10 +384,10 @@ def _print_tales(sim: Simulation) -> int:
     if not told:
         print("\nNo tales: nobody needed help.")
     for i, t in enumerate(told, 1):
-        good = t.good.replace("_", " ")
         until = f"to {t.last_day}" if t.last_day is not None else "and still going"
-        print(f"\n{i}. The {good} shortage, day {t.first_day} {until}")
-        print(f"   {t.drama} days spent waiting for help, by {len(t.people)} people")
+        print(f"\n{i}. {t.title}, day {t.first_day} {until}")
+        people = "1 person" if len(t.people) == 1 else f"{len(t.people)} people"
+        print(f"   {t.drama} days with a quest open, added up over {people}")
         for line in t.lines:
             print(f"   · {line}")
         shown = ", ".join(t.quests[:5]) + (" ..." if len(t.quests) > 5 else "")
