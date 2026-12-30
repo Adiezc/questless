@@ -3,6 +3,9 @@
 A world is one TOML file. You choose its goods, jobs, places and recipes, and the engine works out
 prices, shortages and quests from them. You don't need to write any Python.
 
+The quickest start is `questless new my-world`, which gives you a complete world file to change and a
+small game to try it with. `--template station` starts from the space station instead.
+
 The worked example is [`scenarios/station.toml`](../scenarios/station.toml), a space station that
 makes its own air. The fantasy town is [`scenarios/baseline.toml`](../scenarios/baseline.toml). Copy
 whichever is closer to what you want.

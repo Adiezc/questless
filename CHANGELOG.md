@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- A way in for game makers. `questless new my-world` makes a folder with a world of your own (from
+  the town or the space station) and a small browser game that runs on it. `questless serve` runs
+  a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on
+  their own (`--day-every`). It answers only this computer unless a token is set. Guide:
+  [docs/GAME_API.md](docs/GAME_API.md). For one player, and not a production game server.
+- `Simulation.events()`: what happened in a world as a numbered list, in a documented format
+  (`questless-events/1`). It only reads the world, so state hashes and saves are unchanged.
+- Built-in worlds by name, such as `questless run iron_shortage`, in the CLI and in
+  `Simulation.from_scenario()`. The package now includes the scenarios and the dashboard, so an
+  installed copy works without the repository. The build backend is now hatchling.
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

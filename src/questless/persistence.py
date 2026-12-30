@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,18 +27,30 @@ class ReplayMismatch(RuntimeError):
     """Replaying the save did not reproduce the recorded state."""
 
 
-def replay(config: ScenarioConfig, actions: list[dict[str, Any]], until: int) -> World:
+def replay(
+    config: ScenarioConfig,
+    actions: list[dict[str, Any]],
+    until: int,
+    watch: Callable[[World], None] | None = None,
+) -> World:
     """Build the world and re-run it to tick ``until``, applying each logged action at the tick it
-    was originally taken (before that tick's simulation step)."""
+    was originally taken (before that tick's simulation step). ``watch`` is called with the new
+    world, then after every action and every day; it must only read."""
     world = build_world(config)
+    if watch:
+        watch(world)
     by_tick: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in actions:
         by_tick[entry["tick"]].append(entry)
     for tick in range(until + 1):
         for entry in by_tick.get(tick, []):
             apply_action(world, entry["action"], **entry["args"])
+            if watch:
+                watch(world)
         if tick < until:
             world.step()
+            if watch:
+                watch(world)
     return world
 
 

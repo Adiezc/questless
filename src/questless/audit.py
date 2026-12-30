@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -45,10 +46,11 @@ class NotReplayable(RuntimeError):
     built by different code (a dashboard session that survived a reload)."""
 
 
-def rebuild(world: World) -> World:
+def rebuild(world: World, watch: Callable[[World], None] | None = None) -> World:
     """Replay ``world`` from its scenario and action log to its current tick, and check that the
-    replay reaches the same state. Raises ``NotReplayable`` when it doesn't."""
-    twin = replay(world.config, world.actions, world.tick)
+    replay reaches the same state. ``watch`` is passed on to ``replay``. Raises ``NotReplayable``
+    when it doesn't."""
+    twin = replay(world.config, world.actions, world.tick, watch)
     if twin.state_hash() != world.state_hash():
         raise NotReplayable(
             "this world does not replay from its scenario and action log, so its contracts "

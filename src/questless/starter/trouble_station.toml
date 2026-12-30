@@ -1,0 +1,26 @@
+# What goes wrong, and when. Quests come from these: nothing here says "post a quest", the
+# shortages do. Players are told about a trouble only once it starts.
+#   effect    "site_output" (needs a site) or "transport_capacity"
+#   factor    0.2 leaves a fifth of normal; above 1 is good news
+[[shocks]]
+name = "Reactor failure"
+effect = "site_output"
+site = "reactor_deck"
+start = 4                         # after a few normal days, so quests can say what changed
+duration = 14
+factor = 0.3
+
+[[shocks]]
+name = "Ice quake"
+effect = "site_output"
+site = "ice_field"
+start = 26
+duration = 14
+factor = 0.3
+
+[[shocks]]
+name = "Solar storm"
+effect = "transport_capacity"
+start = 48
+duration = 10
+factor = 0.3
