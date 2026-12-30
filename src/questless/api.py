@@ -161,9 +161,7 @@ class Simulation:
 
     def found(self, institution_id: str, charter: dict[str, Any]) -> str:
         """Start a bank, court, university or mixture of them (docs/INSTITUTIONS.md)."""
-        return apply_action(
-            self.world, "found", institution_id=institution_id, charter=dict(charter)
-        )
+        return apply_action(self.world, "found", institution_id=institution_id, charter=charter)
 
     def support(self, institution_id: str, coin: int) -> str:
         return apply_action(self.world, "support", institution_id=institution_id, coin=coin)

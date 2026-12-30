@@ -309,6 +309,9 @@ class WithoutHelp:
 
     institution: str
     helped_with: int  # coin given in rescues and gifts
+    # "open", "failed", "closed" by its founder, or "missing" if it was never founded.
+    fate: str
+    fate_without: str
     failed: int | None  # tick it failed, if it has
     failed_without: int | None
     customers_lost: int  # coin its customers are still owed, or never got
@@ -317,20 +320,21 @@ class WithoutHelp:
     conclusive: bool
 
     def render(self, name: str) -> str:
-        def fate(failed: int | None, lost: int) -> str:
-            if failed is None:
-                return "still be open"
-            return f"have failed on day {failed}, with customers still short {lost} coin"
-
-        text = (
-            f"Without your {self.helped_with} coin, {name} would "
-            f"{fate(self.failed_without, self.customers_lost_without)}."
-        )
-        if self.failed is not None:
+        without = {
+            "open": "still be open",
+            "closed": "have been closed by its founder too",
+            "missing": "never have been founded",
+            "failed": f"have failed on day {self.failed_without}, with customers still short "
+            f"{self.customers_lost_without} coin",
+        }
+        text = f"Without your {self.helped_with} coin, {name} would {without[self.fate_without]}."
+        if self.fate == "failed":
             text += (
                 f" With it, it failed on day {self.failed}, with customers still short "
                 f"{self.customers_lost} coin."
             )
+        elif self.fate == "closed":
+            text += " With it, its founder closed it."
         if not self.conclusive:
             text += " Some of your other actions couldn't be repeated, so this is a guess."
         return text
@@ -357,19 +361,24 @@ def without_help(world: World, inst_id: str) -> WithoutHelp:
     coin = help_given(world, inst_id)
     twin, dropped, rejected = _replay_lenient(world, world.config, kept, world.tick)
 
-    def fate(w: World) -> tuple[int | None, int]:
+    def fate(w: World) -> tuple[str, int | None, int]:
         inst = w.institutions.get(inst_id)
-        if inst is None or inst.is_open:
-            return None, 0
+        if inst is None:
+            return "missing", None, 0
+        if inst.is_open:
+            return "open", None, 0
         failed = (
             e.tick for e in w.institution_events if e.institution == inst_id and e.kind == "failed"
         )
-        return next(failed, None), inst.owed
+        day = next(failed, None)
+        return "closed" if day is None else "failed", day, inst.owed
 
-    (failed, lost), (failed_without, lost_without) = fate(world), fate(twin)
+    (now, failed, lost), (then, failed_without, lost_without) = fate(world), fate(twin)
     return WithoutHelp(
         inst_id,
         coin,
+        now,
+        then,
         failed,
         failed_without,
         lost,

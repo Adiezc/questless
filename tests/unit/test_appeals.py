@@ -104,12 +104,65 @@ def test_help_changes_what_happens_and_the_replay_without_it_shows_how(sim):
     assert from_save(to_save(sim.world)).state_hash() == sim.world.state_hash()
 
 
-def test_a_bank_that_asked_for_help_stops_lending(sim):
+def test_a_rescued_bank_lends_again_but_only_carefully(sim):
     bank = sim.world.institutions["bank"]
-    sim.rescue("bank-1", sim.appeals("open")[0].left)
     lent = bank.lent
-    sim.step(20)
-    assert bank.lent == lent
+    for _ in range(60):
+        for appeal in sim.appeals("open"):
+            if coin := min(appeal.left, sim.player()["coin"]):
+                sim.rescue(appeal.id, coin)
+        careful, before = bank.careful, bank.lent
+        sim.step()
+        if careful:
+            assert bank.lent == before
+    assert bank.is_open
+    assert not bank.careful
+    assert bank.lent > lent
+
+
+def test_an_open_appeal_asks_for_what_the_books_say_today(sim):
+    appeal = sim.appeals("open")[0]
+    bank, books = sim.world.institutions["bank"], sim.world.stats
+    sim.rescue("bank-1", 1)
+    assert appeal.left == appeal.asked - 1
+    while appeal.status is AppealStatus.OPEN and bank.is_open:
+        sim.step()
+        if appeal.status is AppealStatus.OPEN:
+            today = books[-1].institutions["bank"].needed
+            assert today and appeal.left == today + 10 * bank.wage_bill
+
+
+def test_an_appeal_ends_once_the_books_are_sound_even_with_rescuers_unpaid(sim):
+    appeal = sim.appeals("open")[0]
+    sim.rescue("bank-1", 1)
+    sim.support("bank", 599)  # a gift that fills the hole
+    sim.step()
+    bank = sim.world.institutions["bank"]
+    assert bank.rescues and not sim.world.stats[-1].institutions["bank"].needed
+    assert appeal.status is AppealStatus.ANSWERED
+    with pytest.raises(ActionError, match="answered"):
+        sim.rescue("bank-1", 1)
+
+
+def test_repaying_a_rescuer_leaves_a_court_with_a_grant_a_month_of_wages():
+    sim = world_with({"court": charter(COURT, treasury=60, town_grant=5, staff__wage=5)})
+    court = sim.world.institutions["court"]
+    court.rescues.append(kit.Rescue(PLAYER, 105, 105, 21, 0))
+    sim.step(30)
+    assert court.rescues
+    assert kit.own_money(sim.world, court) >= 60
+
+
+def test_without_help_knows_a_closed_institution_from_an_open_one():
+    sim = Simulation.from_scenario(SCENARIOS / "baseline.toml")
+    sim.found("mine", charter(BANK, treasury=200))
+    sim.support("mine", 50)
+    sim.step(5)
+    sim.close("mine")
+    fate = sim.without_help("mine")
+    assert (fate.fate, fate.fate_without) == ("closed", "closed")
+    assert "closed by its founder" in fate.render("Mine")
+    assert "open" not in fate.render("Mine")
 
 
 def test_rescues_are_limited(sim):

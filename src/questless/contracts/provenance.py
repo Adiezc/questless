@@ -106,7 +106,7 @@ TEMPLATES = {
         "{subject} earned {value} coin in {threshold} days and paid {baseline} in wages."
     ),
     "savers_refused": "{subject} had to turn savers away, {value} coin short.",
-    "staff_unpaid": "{subject} couldn't pay {value} coin of wages over {threshold} days.",
+    "staff_unpaid": "{subject} couldn't pay {value} coin of wages in the last {threshold} days.",
     "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
     "appeal": "{subject} needs {value} coin to get back on its feet.",
     "institution_failed": "{subject} failed after {value} days in a row of missed obligations.",

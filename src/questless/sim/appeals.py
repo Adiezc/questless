@@ -10,7 +10,8 @@ need, and only after ``rescue_days``. If the institution fails, customers come f
 get what is left.
 
 Asking has a price too: from its first appeal until its books are sound again, a bank makes no new
-loans. Without that, a rescue mostly pays for the next round of bad ones.
+loans, and until its rescuers are paid it keeps ``rescued_keep`` of savings in the vault. Without
+that, a rescue mostly pays for the next round of bad ones.
 
 Every appeal has a cause: it's posted only when the books show trouble or a treasury about to run
 out, and it carries the same kind of re-measurable evidence as a quest.
@@ -29,13 +30,15 @@ from questless.sim.institutions import Institution, Rescue
 if TYPE_CHECKING:
     from questless.sim.world import World
 
-SOON = 10  # an appeal goes out when a shrinking treasury covers fewer days of wages than this
+# An appeal goes out when a shrinking treasury covers fewer days of wages than this. It asks for as
+# many days' wages on top of what is needed, so the next appeal isn't tomorrow.
+SOON = 10
 
 
 class AppealStatus(StrEnum):
     OPEN = "open"
-    ANSWERED = "answered"  # everything asked for was given
-    WITHDRAWN = "withdrawn"  # it got back on its feet first, or its founder closed it
+    ANSWERED = "answered"  # people put in enough
+    WITHDRAWN = "withdrawn"  # it got back on its feet alone, or its founder closed it
     FAILED = "failed"  # help didn't come, or didn't come in full
 
 
@@ -44,16 +47,13 @@ class Appeal:
     id: str  # "bank-1": the institution's first
     institution: str
     posted: int  # tick
-    asked: int
+    asked: int  # on the day it was posted
+    left: int  # still wanted; read from the books daily while open
     expected_failure: int  # tick, if nothing changes; updated daily while open
     why: tuple[Evidence, ...]
     given: int = 0
     status: AppealStatus = AppealStatus.OPEN
     closed: int | None = None
-
-    @property
-    def left(self) -> int:
-        return max(self.asked - self.given, 0)
 
 
 def step(world: World) -> None:
@@ -61,8 +61,7 @@ def step(world: World) -> None:
     for _, inst in sorted(world.institutions.items()):
         if inst.is_open:
             _repay(world, inst)
-            sound = not world.stats[-1].institutions[inst.id].needed
-            if inst.careful and sound and not inst.rescues:
+            if inst.careful and not world.stats[-1].institutions[inst.id].needed:
                 inst.careful = False
                 kit.tell(world, inst, "recovered")
         appeal = live_for(world, inst.id)
@@ -91,6 +90,7 @@ def rescue(world: World, appeal: Appeal, giver: str, coin: int) -> None:
     bonus = int(coin * law.rescue_premium)
     inst.rescues.append(Rescue(giver, coin, coin, bonus, world.tick + law.rescue_days))
     appeal.given += coin
+    appeal.left -= coin
     kit.tell(world, inst, "rescue", founder=giver, coin=coin, left=appeal.left)
     if not appeal.left:
         inst.trouble_days = 0  # it has what it asked for, so it gets a fresh start
@@ -109,19 +109,24 @@ def _in_need(world: World, inst: Institution) -> bool:
 
 
 def _post(world: World, inst: Institution) -> None:
-    books = world.stats[-1].institutions[inst.id]
     inst.appeals += 1
     inst.careful = True
+    asked = _wanted(world, inst)
     appeal = Appeal(
         id=f"{inst.id}-{inst.appeals}",
         institution=inst.id,
         posted=world.tick,
-        asked=books.needed,
+        asked=asked,
+        left=asked,
         expected_failure=_expected_failure(world, inst),
         why=kit.reasons(world, inst, "appeal", "needed"),
     )
     world.appeals[appeal.id] = appeal
     kit.tell(world, inst, "appeal", coin=appeal.asked, by=appeal.expected_failure)
+
+
+def _wanted(world: World, inst: Institution) -> int:
+    return world.stats[-1].institutions[inst.id].needed + SOON * inst.wage_bill
 
 
 def _expected_failure(world: World, inst: Institution) -> int:
@@ -139,8 +144,9 @@ def _update(world: World, inst: Institution, appeal: Appeal) -> None:
         failed = bool(inst.why)
         _close(world, appeal, AppealStatus.FAILED if failed else AppealStatus.WITHDRAWN)
     elif not inst.careful:
-        _close(world, appeal, AppealStatus.WITHDRAWN)
+        _close(world, appeal, AppealStatus.ANSWERED if appeal.given else AppealStatus.WITHDRAWN)
     else:
+        appeal.left = _wanted(world, inst)
         appeal.expected_failure = _expected_failure(world, inst)
 
 
@@ -153,13 +159,15 @@ def _close(world: World, appeal: Appeal, status: AppealStatus) -> None:
 
 
 def _repay(world: World, inst: Institution) -> None:
-    """Oldest rescue first, only from coin the institution can spare and savers aren't owed."""
+    """Oldest rescue first, only from coin savers aren't owed, and always leaving a month of wages
+    whether or not the town is paying a grant."""
     if inst.trouble_days:
         return
     for r in list(inst.rescues):
         if world.tick < r.ready:
             break
-        spare = min(kit.spare_money(world, inst), kit.free_cash(world, inst))
+        reserve = inst.doubtful + kit.MONTH * inst.wage_bill
+        spare = min(kit.own_money(world, inst) - reserve, kit.free_cash(world, inst))
         coin = min(spare, r.principal + r.bonus)
         if coin <= 0:
             break
@@ -175,6 +183,6 @@ def _repay(world: World, inst: Institution) -> None:
 
 def state(world: World) -> list[list[Any]]:
     return [
-        [a.id, a.posted, a.asked, a.given, a.expected_failure, str(a.status), a.closed]
+        [a.id, a.posted, a.asked, a.left, a.given, a.expected_failure, str(a.status), a.closed]
         for a in world.appeals.values()
     ]

@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
 INCOME_WINDOW = 30  # days of income a would-be student looks back on
 WHY_WINDOW = 60  # days before a failure that its explanation covers
+GRANT_WINDOW = 10  # days of grants that show what the town is really paying
 MONTH = 30  # days of wages an institution on its feet should be able to cover
 
 
@@ -181,7 +182,7 @@ class Institution:
     lost: int = 0
     fee_carry: float = 0.0
     rescues: list[Rescue] = field(default_factory=list)  # oldest first
-    careful: bool = False  # it asked for help, so no new loans until it's back on its feet
+    careful: bool = False  # it asked for help, so no new loans until its books are sound
     appeals: int = 0  # posted so far; numbers their ids
     why: tuple[Evidence, ...] = ()  # why it failed
     today: Counter[str] = field(default_factory=Counter)
@@ -230,12 +231,14 @@ def own_money(world: World, inst: Institution) -> int:
 
 
 def spare_money(world: World, inst: Institution) -> int:
-    """Its own money beyond a month of wages (less a grant that is still coming) and every
-    doubtful loan. Below zero, this is the hole it needs filled."""
-    recent = world.stats[-1].institutions.get(inst.id) if world.stats else None
-    missed = recent is not None and recent.grant_missed
-    grant = 0 if missed else inst.charter.town_grant
-    month = MONTH * max(inst.wage_bill - grant, 0)
+    """Its own money beyond every doubtful loan and a month of wages, less the grant at the rate
+    it has really come in lately. Below zero, this is the hole it needs filled."""
+    grant: float = inst.charter.town_grant
+    if grant:
+        days = [s.institutions.get(inst.id) for s in world.stats[-GRANT_WINDOW:]]
+        paid = [d.grant_paid for d in days if d is not None]
+        grant = sum(paid) / len(paid) if paid else grant
+    month = math.ceil(MONTH * max(inst.wage_bill - grant, 0))
     return own_money(world, inst) - inst.doubtful - month
 
 
@@ -394,7 +397,10 @@ def lend(world: World) -> Counter[str]:
         for _, _, inst, terms in lenders:
             if short > terms.limit or npc.id in inst.refused_credit:
                 continue
-            kept = math.ceil(terms.keep_share * sum(inst.savings.values())) + inst.untaught
+            keep = terms.keep_share
+            if inst.rescues:  # careful with savings until its rescuers are paid
+                keep = max(keep, world.config.law.rescued_keep)
+            kept = math.ceil(keep * sum(inst.savings.values())) + inst.untaught
             if cash(world, inst) - kept < short:
                 continue
             pay(world, inst.account, npc.id, short, "loan")
@@ -561,8 +567,8 @@ def _pay_staff(world: World, inst: Institution) -> None:
 
 def _file_cases(world: World) -> None:
     """Send overdue loans to the working court with the shortest queue. Nobody judges a case it
-    brought itself. A case waiting at a court that has closed goes back to the lender."""
-    courts = {i.id: i for i in _open(world) if i.charter.hearings}
+    brought itself. A case waiting at a court that has closed or stopped goes back to the lender."""
+    courts = {i.id: i for i in _open(world) if i.charter.hearings and i.working}
     waiting = _cases(world)
     for lender in _lenders(world):
         for loan in lender.loans.values():
@@ -570,9 +576,7 @@ def _file_cases(world: World) -> None:
                 loan.status, loan.court = LoanStatus.OVERDUE, None
             if loan.status is not LoanStatus.OVERDUE:
                 continue
-            options = [
-                (waiting[c.id], c.id) for c in courts.values() if c.working and c is not lender
-            ]
+            options = [(waiting[c.id], c.id) for c in courts.values() if c is not lender]
             if options:
                 _, court_id = min(options)
                 loan.status, loan.court = LoanStatus.IN_COURT, court_id

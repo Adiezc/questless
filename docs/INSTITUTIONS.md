@@ -116,16 +116,20 @@ Answering is a risk, because an institution that is out of money can't lock a re
 - **If it recovers,** the rescuer gets the coin back and 20% on top, after 30 days at the soonest
   and only from money it can spare.
 - **If it fails,** customers are paid first and rescuers get what is left.
-- **A bank that asked for help makes no new loans** until its books are sound and its rescuers are
-  paid. Without that rule, a rescue mostly paid for the next round of bad loans, and in some runs
-  savers ended up losing more than if nobody had helped.
+- **A bank that asked for help makes no new loans** until its books are sound, and it keeps at least
+  80% of savings in the vault until its rescuers are paid. Without that, a rescue mostly paid for
+  the next round of bad loans and savers lost about half as much again.
+
+The amount asked for covers the hole in its books plus ten days of wages. It's read again every day,
+so it can go up or down while the appeal is open.
 
 `sim.support` still gives coin as a gift, at any time.
 
 We ran `bank_run.toml` on 20 seeds with a player who puts in all the coin they have (600) whenever
-the bank asks. It failed on 16 without help. With help it survived to day 240 on 4 of those 16, and
-on 3 more the savers got everything back. Savers' losses were lower on 15 of the 16, and there were
-none either way on the last. The player usually lost their coin.
+the bank asks. It failed on 16 without help. With help it survived to day 240 on 5 of those 16, and
+on 2 more the savers got everything back. Savers' losses were lower on 15 of the 16, and there were
+none either way on the last. **Rescuing this bank is closer to charity than to business:** the
+player was paid back in full, with the 20%, on only 1 of the 16.
 
 The dashboard shows appeals at the top of the quest board, and each institution's books under
 **Institutions**.
@@ -138,9 +142,12 @@ with their money. Everything has a default, so you can leave it out.
 | Setting | Default | Meaning |
 |---|---|---|
 | `players_may_found`, `max_per_player`, `min_treasury` | true, 3, 100 | Who may start one, how many at once, and with how much |
-| `min_wage`, `max_loan_fee`, `min_protected` | 1, 0.25, 20 | Least wage, dearest loan, and least coin a court must leave someone |
+| `min_wage`, `max_loan_fee` | 1, 0.25 | Least wage and dearest loan |
+| `max_court_fee`, `min_protected` | 20, 20 | Most a court may charge, and least coin it must leave someone |
+| `max_days` | 365 | Longest any term in a charter may run |
 | `max_learning`, `max_class`, `max_skill` | 0.02, 10, 1.5 | Most skill a full day of study can add, largest class, and the ceiling |
 | `rescue_premium`, `rescue_days` | 0.2, 30 | A rescuer's thanks, and the soonest they're paid back |
+| `rescued_keep` | 0.8 | Least share of savings a bank keeps until its rescuers are paid |
 | `untaxed` | 1000 | An institution's own money above this pays the town's levy |
 | `save_above`, `save_share`, `withdraw_below` | 150, 0.1, 60 | When people save and when they take savings out |
 | `payback_days` | 120 | How soon a course must earn back its cost before anyone signs up |

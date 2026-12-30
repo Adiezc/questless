@@ -64,8 +64,10 @@ def test_a_bank_in_trouble_can_be_answered_from_the_board():
     app.run()
     assert not app.exception
     assert any("Save Riverside Savings Bank" in m.value for m in app.markdown)
+    box = next(n for n in app.number_input if n.label == "Coin to put in")
+    box.set_value(5)  # typed and clicked in one go: the click must use the new amount
     app.button(key=f"rescue-{appeal.id}").click().run()
     assert not app.exception
-    assert appeal.given == min(appeal.asked, 600)
+    assert appeal.given == 5
     app.button(key="without-bank").click().run()
     assert any(t.value.startswith("Without your") for t in app.text)

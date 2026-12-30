@@ -219,6 +219,12 @@ def profit_tag(quote: Quote | None) -> str:
 # --- header --------------------------------------------------------------------------------------
 
 
+def put_in(appeal_id: str, box: str, name: str) -> None:
+    coin = int(st.session_state[box])  # read now: the amount may have changed since the last run
+    plain = name.replace("{", "{{").replace("}", "}}")  # act() formats this text
+    act(sim().rescue, appeal_id, coin, success=f"You put {coin} coin into {plain}")
+
+
 def appeal_card(appeal) -> None:
     """An institution asking for help: not a paid job, so the risk is on the card."""
     s = sim()
@@ -230,7 +236,8 @@ def appeal_card(appeal) -> None:
             f'<div class="ql-card-reason">It needs {appeal.left} more coin, and expects to fail '
             f"around day {appeal.expected_failure} without it. If it recovers you get your coin "
             f"back and {law.rescue_premium:.0%} on top, after {law.rescue_days} days at the "
-            "soonest. If it fails, its customers are paid before you.</div>",
+            "soonest and only from coin it can spare, so you may never see it all. If it "
+            "fails, its customers are paid before you.</div>",
             unsafe_allow_html=True,
         )
         with st.expander("Why is it asking?"):
@@ -241,16 +248,14 @@ def appeal_card(appeal) -> None:
             st.caption("You have no coin to give.")
             return
         # A changed limit makes a new widget, so an old amount can't be above it.
-        coin = st.number_input(
-            "Coin to put in", 1, most, most, key=f"coin-{appeal.id}-{s.day}-{most}"
-        )
+        box = f"coin-{appeal.id}-{s.day}-{most}"
+        st.number_input("Coin to put in", 1, most, most, key=box)
         st.button(
             "Put it in",
             key=f"rescue-{appeal.id}",
             icon=":material/volunteer_activism:",
-            on_click=act,
-            args=(s.rescue, appeal.id, int(coin)),
-            kwargs={"success": f"You put {int(coin)} coin into {name}"},
+            on_click=put_in,
+            args=(appeal.id, box, name),
         )
 
 
