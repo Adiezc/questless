@@ -271,6 +271,17 @@ def build_parser() -> argparse.ArgumentParser:
     op.add_argument("folder")
     op.add_argument("--keeper", metavar="NAME", help="who takes the world over")
     op.add_argument("--why", help="and why, for its history")
+    op.add_argument(
+        "--trust-clock",
+        action="store_true",
+        help="this computer's date is right, and the later one in the world's history is wrong",
+    )
+    for opens in (ck, dr, op):
+        opens.add_argument(
+            "--large",
+            action="store_true",
+            help="allow a very large or old world, which can take hours and a lot of memory",
+        )
     op.add_argument("--practice", action="store_true", help="only try it: it isn't taken over")
 
     demo = sub.add_parser("demo", help="open the interactive dashboard (needs the demo extra)")
@@ -499,14 +510,22 @@ def _ark(args: argparse.Namespace) -> int:
             _say("It holds everything players did, their private trades and votes too.")
             for line in made.manifest["left_out"]:
                 _say(f"Left out: {line}")
+            if ark.is_large(made.manifest["files"][ark.WORLD]["size"], made.manifest["day"]):
+                _say("This is a very large world, so opening or checking it takes --large.")
             _say(f"Try it: questless ark drill {_quoted(Path(args.out))}")
             return 0
         if args.ark_command == "drill":
-            checked = ark.drill(path)
+            checked = ark.drill(path, large=args.large)
             _say(f"{checked.ark.name} started again from the ark and ran a day.")
         elif args.ark_command == "open":
             checked = ark.open_ark(
-                path, args.folder, keeper=args.keeper, why=args.why, practice=args.practice
+                path,
+                args.folder,
+                keeper=args.keeper,
+                why=args.why,
+                practice=args.practice,
+                large=args.large,
+                trust_clock=args.trust_clock,
             )
             _say(f"Opened {checked.ark.name} in {args.folder}, on day {checked.world.tick}.")
             _say(f"Run it: python {_quoted(Path(args.folder, 'play.py'))}")
@@ -514,7 +533,7 @@ def _ark(args: argparse.Namespace) -> int:
             if args.keeper:
                 _say(f"{args.keeper} keeps it now, and the promise binds them as well.")
         else:
-            checked = ark.check(path)
+            checked = ark.check(path, large=args.large)
             return _checked(checked, args)
     except ReplayMismatch as exc:
         _say(f"{path} does NOT hold up: {exc}", file=sys.stderr)
@@ -836,7 +855,7 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"could not save to {args.save}: {exc}", file=sys.stderr)
         server.server_close()
         return 2
-    print(f"{game.config.name} is running, on day {game.sim.day}.")
+    print(one_line(f"{game.config.name} is running, on day {game.sim.day}."))
     if game.resumed and config is not None and game.config != config:
         print(f"{args.save} keeps the rules it started with, so {path.name}'s changes don't apply.")
     for warning in game.warnings:

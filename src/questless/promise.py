@@ -302,11 +302,21 @@ def _pass_power(world: World, promise: PromiseConfig, keeper: str) -> None:
 
 def silent_for(world: World, today: date) -> int | None:
     """Real days since whoever keeps the world last gave a sign of life. ``None`` if this copy never
-    recorded one that can be right: a clock that was years ahead mustn't keep somebody there."""
-    if world.standing.last_sign is None:
+    recorded one."""
+    seen = world.standing.last_sign
+    return None if seen is None else max((today - _date(seen, "last_sign")).days, 0)
+
+
+def wrong_clock(world: World, today: date) -> str | None:
+    """What to say if the last sign of life is still to come, so that some clock was wrong. Nothing
+    can be granted then: a copy that is given away can't be taken back."""
+    seen = world.standing.last_sign
+    if seen is None or (_date(seen, "last_sign") - today).days <= 2:  # two clocks can differ a bit
         return None
-    days = (today - _date(world.standing.last_sign, "last_sign")).days
-    return None if days < -2 else max(days, 0)
+    return (
+        f"the last sign of life is from {seen}, but this computer's clock says {today}. Check the "
+        "clock"
+    )
 
 
 def gone_silent(world: World, today: date) -> bool:
@@ -321,6 +331,8 @@ def has_ended(world: World, today: date) -> bool:
 
 def still_kept(world: World, today: date) -> str | None:
     """Why nobody may take this world over yet, as far as this copy knows, or ``None``."""
+    if wrong := wrong_clock(world, today):
+        return wrong
     if has_ended(world, today) or gone_silent(world, today):
         return None
     ending, seen = world.standing.ending, world.standing.last_sign

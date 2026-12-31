@@ -23,6 +23,7 @@ import json
 import mimetypes
 import os
 import secrets
+import shutil
 import sys
 import threading
 import time
@@ -146,7 +147,13 @@ class Game:
             self.seal_key is None or not self.seal_key.fits(self.sim.world)
         )
         if self._new_seal_key:
+            if self.seal_key and self.save:  # another world's, perhaps by mistake: don't lose it
+                theirs = persistence.keys_beside(self.save)
+                shutil.copy2(theirs, theirs.with_name(theirs.name + ".old"))
+                self.warnings.append(f"{theirs} is another world's. A copy ends in .keys.old.")
             self.seal_key = promise.SealKey.new(self.sim.world)
+        if self.config.promise and self.sim.day > ark.MOST_DAYS:
+            self.warnings.append("Copies of a world this old need --large to be opened.")
         if self.sim.world.players and self.save:
             file = persistence.keys_beside(self.save)
             if lost := len(self.sim.world.players) - len(self.keys):
@@ -156,7 +163,7 @@ class Game:
                 )
             if self._new_seal_key and self.config.promise is not None:
                 self.warnings.append(
-                    f"{file} has no key for this world's seals, so there is a new one now. Seals "
+                    f"{file} had no key for this world's seals, so there is a new one now. Seals "
                     "that players wrote down before will not fit any more."
                 )
         self.sim.events()  # start following now, so later calls never need a replay
@@ -591,7 +598,7 @@ class Game:
 
     def keeps(self, file: Path) -> bool:
         """Whether this is the save or something kept beside it, which hold what everybody did."""
-        if file.suffix.lower() == ".ark":  # a whole world, keys and all
+        if file.name.lower().endswith((".ark", ".ark.part")):  # a whole world, keys and all
             return True
         return self.save is not None and persistence.belongs(self.save, file)
 

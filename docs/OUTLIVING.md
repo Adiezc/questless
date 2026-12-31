@@ -107,7 +107,9 @@ python my-copy/play.py
 ```
 
 `open` refuses until the promise allows it, as far as that copy knows. The world then records that you keep it,
-since when, and which state you started from. `--practice` opens a copy without taking the world over.
+since when, and which state you started from. If a wrong clock left a sign of life with a date still to come, nothing
+is granted until that is sorted out: check your own clock, and if it's right, add `--trust-clock`. `--practice` opens
+a copy without taking the world over.
 
 The ark has its own engine, so it still opens when Questless has moved on, or is gone: `python our-world.ark open …`
 needs only Python 3.11 or newer. That runs code from whoever made the file, as `play.py` does, so do it
@@ -129,8 +131,9 @@ whoever runs one could use it in another.
 - **Pay for servers, or moderate them.**
 - **Run on a Python of 2060.** The engine inside is ordinary source code that uses nothing but Python's standard
   library, which is the best chance we know of.
-- **Open a world with more than about 400,000 things done in it.** An ark that big is refused, because a hostile one
-  could fill your computer's memory.
+- **Open a very large world without being asked to.** Past about 400,000 things done, or 100,000 days, `check`,
+  `drill` and `open` want `--large`, because a hostile file could fill your computer's memory or keep it busy for days. An old
+  world replays every day it had, which can take hours.
 - **Realms.** A [realm](REALMS.md) of several towns can't make a promise or an ark yet.
 - **Take personal details out.** `questless ark check` points out what looks like an email address. It can't be removed
   without changing the history.

@@ -328,7 +328,8 @@ def test_a_history_no_world_could_have_is_refused_at_once(one, change):
 
 def test_a_huge_world_is_refused_before_it_is_read(one, monkeypatch):
     monkeypatch.setattr(ark, "MOST_WORLD", 1000)
-    with pytest.raises(ark.ArkError, match="too large"):
+    assert ark.check(one, large=True)
+    with pytest.raises(ark.ArkError, match="--large"):
         ark.read(one)
 
 
@@ -374,6 +375,91 @@ def test_lost_keys_are_never_a_surprise(kept, tmp_path):
     assert len(server.warnings) == 2 and "will not fit" in server.warnings[1]
     assert not kept[0].warnings
     assert server.promise()["seal"] != seal
+
+
+def test_a_large_world_can_still_be_kept(tmp_path, monkeypatch, capsys):
+    save, out = tmp_path / "s.json", str(tmp_path / "w.ark")
+    sim = Simulation.from_scenario("lasting_town")
+    sim.step(12)
+    sim.save(save)
+    monkeypatch.setattr(ark, "MOST_DAYS", 10)
+    assert main(["ark", "make", str(save), "--out", out]) == 0
+    assert "--large" in capsys.readouterr().out
+    assert main(["ark", "check", out]) == 1
+    assert "--large" in capsys.readouterr().err
+    assert main(["ark", "check", out, "--large"]) == 0
+    assert main(["ark", "drill", out, "--large"]) == 0
+
+
+def test_a_failed_ark_does_not_replace_a_good_one(tmp_path, monkeypatch):
+    save, out = tmp_path / "s.json", tmp_path / "w.ark"
+    Simulation.from_scenario("baseline").save(save)
+    ark.make(save, out)
+    good = out.read_bytes()
+
+    def broken(*args, **kwargs):
+        raise ark.ArkError("no")
+
+    monkeypatch.setattr(ark, "read", broken)
+    with pytest.raises(ark.ArkError):
+        ark.make(save, out)
+    assert out.read_bytes() == good
+
+
+@pytest.mark.parametrize("names", [["Art"], [b"\xff.png"], ["X/b", "x/B/c"], ["CON", "a:b"]])
+def test_an_odd_file_name_never_costs_the_world(kept, tmp_path, names):
+    import os
+
+    folder = os.fsencode(tmp_path / "game")
+    try:
+        for name in names:
+            path = os.path.join(folder, os.fsencode(name))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as fh:
+                fh.write(b"x")
+    except OSError:
+        pytest.skip("this computer doesn't allow such names")
+    (tmp_path / "w.ark").write_bytes(kept[0].copy())
+    found = ark.check(tmp_path / "w.ark")
+    assert "game/index.html" in found.ark.manifest["files"]
+    assert any("doesn't work on every computer" in note for note in found.notes)
+
+
+def test_opening_into_a_folder_that_is_there(one, tmp_path, monkeypatch):
+    (tmp_path / "empty").mkdir()
+    monkeypatch.chdir(tmp_path / "empty")
+    ark.open_ark(one, ".", practice=True)
+    assert (tmp_path / "empty" / "play.py").exists()
+    assert not list((tmp_path / "empty").glob(".opening*"))
+
+
+def test_a_date_still_to_come_needs_somebodys_word(kept, tmp_path):
+    game, _, day = kept
+    day.now = date(2090, 1, 1)
+    game.keep_promise("check-in", {})
+    path = tmp_path / "w.ark"
+    path.write_bytes(game.copy())
+    how = {"keeper": "mira", "today": "2032-09-01"}
+    with pytest.raises(ActionError, match="Check the clock"):
+        ark.open_ark(path, tmp_path / "x", **how)
+    ark.open_ark(path, tmp_path / "x", trust_clock=True, **how)
+    day.now = date(2032, 1, 3)
+    game.keep_promise("check-in", {})
+    path.write_bytes(game.copy())
+    with pytest.raises(ActionError, match="sign of life"):  # it is no way round the promise
+        ark.open_ark(path, tmp_path / "y", keeper="mira", today="2032-01-05", trust_clock=True)
+
+
+def test_another_worlds_keys_are_not_thrown_away(kept, tmp_path):
+    kept[0].write_save()
+    mine, theirs = tmp_path / "mine.json", tmp_path / "s" / "world.json"
+    Simulation.from_scenario("shared_town").save(mine)
+    keys = persistence.keys_beside(theirs).read_text()
+    persistence.keys_beside(mine).write_text(keys)
+    game = Game(None, save=mine)
+    old = tmp_path / "mine.json.keys.old"
+    assert old.read_text() == keys and game.keeps(old)
+    assert "another world's" in game.warnings[0]
 
 
 # --- the command line ----------------------------------------------------------------------------

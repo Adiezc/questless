@@ -28,7 +28,8 @@ import tempfile
 import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
@@ -42,8 +43,9 @@ FORMAT = "questless-ark/1"
 MANIFEST = "ARK.json"
 WORLD, KEYS, README, MAIN = "world.json", "keys.json", "READ_ME.txt", "__main__.py"
 MOST_FILES = 20_000
+# A stranger's ark mustn't fill the memory or run for days, so past these it takes ``large``.
 MOST_WORLD = 64 * 1024**2  # bytes of a world or its keys: about 400,000 actions
-MOST_DAYS = 100_000  # of history, which is 270 years
+MOST_DAYS = 100_000  # of history
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -200,10 +202,19 @@ def make(save: str | Path, out: str | Path, *, game: str | Path | None = None) -
         # Like the keys beside a save, for this computer's user alone until they share it.
         with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
             pack(contents, fh, skip)
+        made = read(part, large=True)  # before it takes the place of an older one
         os.replace(part, out)
     finally:
         part.unlink(missing_ok=True)
-    return read(out)
+    return replace(made, path=out)
+
+
+def is_large(world: int, days: int) -> bool:
+    """Whether a world of so many bytes and days needs ``large`` to be opened."""
+    return world > MOST_WORLD or days > MOST_DAYS
+
+
+_LARGE = "If you trust whoever made it, and have the time and memory, add --large"
 
 
 def engine_files() -> Iterator[tuple[str, bytes]]:
@@ -226,6 +237,7 @@ def _game_files(
     found: list[tuple[str, Path]] = []
     left_out: list[str] = []
     seen: set[str] = set()
+    used: set[str] = set()  # as folders
     size = 0
 
     def unreadable(exc: OSError) -> None:
@@ -240,21 +252,27 @@ def _game_files(
         for name in sorted(names):
             path = Path(folder, name)
             inside = path.relative_to(game).as_posix()
-            if name.startswith(".") or name.lower().endswith((".ark", ".ark.part")):
+            if name.startswith(".") or not path.is_file():
                 continue
-            if not path.is_file() or (skip and skip(path)):
+            if name.lower().endswith((".ark", ".ark.part")):
+                left_out.append(f"game/{inside}, because it would put one ark inside another.")
+                continue
+            if skip and skip(path):
                 continue
             if not path.resolve().is_relative_to(root):
                 continue
-            if not _safe(f"game/{inside}") or inside.casefold() in seen:
+            low = inside.casefold()
+            above = {low[:i] for i, c in enumerate(low) if c == "/"}
+            if not _safe(f"game/{inside}") or low in seen | used or above & seen:
                 left_out.append(f"game/{inside}, whose name doesn't work on every computer.")
                 continue
-            seen.add(inside.casefold())
+            seen.add(low)
+            used |= above
             size += path.stat().st_size
             found.append((inside, path))
     if size > MOST_GAME or len(found) > MOST_FILES // 2:
         return [], [f"The game's files, because they are too large ({size // 1024**2} MB)."]
-    return found, left_out
+    return found, [line.encode("utf-8", "replace").decode() for line in left_out]
 
 
 def _readme(world: World) -> str:
@@ -348,8 +366,9 @@ def _opened(path: Path) -> Iterator[zipfile.ZipFile]:
         raise ArkError(f"{path} is damaged, or isn't an ark: {exc}") from None
 
 
-def read(path: str | Path) -> Ark:
-    """Check that an ark is whole and safe to unpack. Nothing in it is run."""
+def read(path: str | Path, *, large: bool = False) -> Ark:
+    """Check that an ark is whole and safe to unpack. Nothing in it is run. ``large`` allows more
+    than a stranger's file should be trusted with."""
     path = Path(path)
     with _opened(path) as inside:
         infos = inside.infolist()
@@ -377,8 +396,8 @@ def read(path: str | Path) -> Ark:
         for name in (WORLD, KEYS):
             if name not in files:
                 raise ArkError(f"{path} has no {name}")
-            if files[name]["size"] > MOST_WORLD:
-                raise ArkError(f"{name} is too large: over {MOST_WORLD // 1024**2} MB")
+            if files[name]["size"] > MOST_WORLD and not large:
+                raise ArkError(f"{name} is over {MOST_WORLD // 1024**2} MB. {_LARGE}")
         for name, said in files.items():
             _copy(inside, name, said, None)
     ours = {f"engine/{n}": hashlib.sha256(d).hexdigest() for n, d in engine_files()}
@@ -414,7 +433,10 @@ def _safe(name: str) -> bool:
         return name in (WORLD, KEYS, README, MAIN, MANIFEST)
     if parts[0] not in ("engine", "game"):
         return False
-    if len(parts) > 50 or any(len(p.encode()) > 200 for p in parts):
+    try:
+        if len(parts) > 50 or any(len(p.encode()) > 200 for p in parts):
+            return False
+    except UnicodeEncodeError:  # a name that isn't text
         return False
     return all(p and p not in (".", "..") and not _UNSAFE.search(p) for p in parts)
 
@@ -442,11 +464,11 @@ def _copy(inside: zipfile.ZipFile, name: str, said: dict[str, Any], out: IO[byte
         raise ArkError(f"{name} isn't what the ark's list says it is")
 
 
-def check(path: str | Path) -> Checked:
+def check(path: str | Path, *, large: bool = False) -> Checked:
     """``read`` it, then replay the world from day 0 with the engine that is running now. Raises
     ``ArkError`` for a damaged ark and ``ReplayMismatch`` if its end doesn't follow from its
     history."""
-    ark = read(path)
+    ark = read(path, large=large)
     files = ark.manifest["files"]
     with _opened(ark.path) as inside:
         save = json.loads(_bytes(inside, WORLD, files[WORLD]["size"]))
@@ -454,7 +476,7 @@ def check(path: str | Path) -> Checked:
     keys, seal_key = persistence.parse_keys(text, KEYS)
     if not isinstance(save, dict) or "running" in save:
         raise ArkError(f"{WORLD} isn't a whole save")
-    _plausible(save)
+    _plausible(save, large)
     world = persistence.from_save(save)
     promised = world.original.promise
     says = {
@@ -474,11 +496,13 @@ def check(path: str | Path) -> Checked:
     return Checked(ark, world, keys, seal_key, _notes(ark, world))
 
 
-def _plausible(save: dict[str, Any]) -> None:
+def _plausible(save: dict[str, Any], large: bool) -> None:
     """Refuse what no world could have written, before spending time on it."""
     until, actions = save["tick"], save["actions"]
-    if type(until) is not int or not 0 <= until <= MOST_DAYS:
+    if type(until) is not int or until < 0:
         raise ArkError(f"{WORLD} says it reached day {until!r}")
+    if until > MOST_DAYS and not large:
+        raise ArkError(f"{WORLD} says it reached day {until}, which would take long. {_LARGE}")
     before = 0
     for action in actions:
         day = action["tick"]
@@ -520,14 +544,17 @@ def open_ark(
     why: str | None = None,
     practice: bool = False,
     today: str | None = None,
+    large: bool = False,
+    trust_clock: bool = False,
 ) -> Checked:
     """Check an ark and unpack it to a new folder, ready to run with ``play.py``. ``keeper`` takes
     the world over, if its promise allows that today. ``practice`` only tries it out: nothing is
-    recorded, and the world is still its keeper's."""
-    folder = Path(folder)
+    recorded, and the world is still its keeper's. ``trust_clock`` is for a world whose last sign of
+    life has a date still to come: whoever opens it says that date was the wrong one."""
+    folder = Path(folder).resolve()
     if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
         raise ArkError(f"{folder} already exists and isn't empty")
-    checked = check(path)
+    checked = check(path, large=large)
     world, ark = checked.world, checked.ark
     if keeper is not None and practice:
         raise ArkError("either take the world over or practise, not both")
@@ -535,24 +562,30 @@ def open_ark(
         if keeper is not None:
             raise ArkError("this world made no promise, so there is nothing to take over: open it")
     elif keeper is not None:
+        now = today or str(promise.today())
         apply_action(
             world,
             "hand_over",
             keeper=keeper,
             why=why or "They carried it on from a copy.",
-            today=today or str(promise.today()),
+            today=now,
+            agreed=trust_clock and promise.wrong_clock(world, date.fromisoformat(now)) is not None,
             origin=ark.manifest["state_hash"],
         )
     elif not practice:
         raise ArkError("say who takes the world over (--keeper NAME), or only try it (--practice)")
     folder.parent.mkdir(parents=True, exist_ok=True)
-    # Somewhere beside it first, so that whatever goes wrong leaves nothing half done.
-    with tempfile.TemporaryDirectory(dir=folder.parent, prefix=f".{folder.name}-") as part:
+    # Somewhere else on the same disk first, so that whatever goes wrong leaves nothing half done.
+    there = folder.exists()
+    beside = folder if there else folder.parent
+    with tempfile.TemporaryDirectory(dir=beside, prefix=".opening-") as part:
         new = Path(part, "world")
         _unpack(checked, new)
-        if folder.exists():
-            folder.rmdir()  # it was empty
-        os.replace(new, folder)
+        if there:  # it may be a disk of its own, or where somebody is working, so fill it
+            for item in list(new.iterdir()):
+                os.replace(item, folder / item.name)
+        else:
+            os.replace(new, folder)
     return checked
 
 
@@ -572,14 +605,14 @@ def _unpack(checked: Checked, folder: Path) -> None:
     persistence.write_keys(save, checked.keys, checked.seal_key)
 
 
-def drill(path: str | Path) -> Checked:
+def drill(path: str | Path, *, large: bool = False) -> Checked:
     """Practise losing whoever runs the world: open the ark somewhere new, run a day, stop, and open
     what that left. Raises what went wrong."""
     from questless.server import Game
 
     with tempfile.TemporaryDirectory() as temporary:
         folder = Path(temporary, "world")
-        checked = open_ark(path, folder, practice=True)
+        checked = open_ark(path, folder, practice=True, large=large)
         save = folder / WORLD
         game = Game(None, save=save)
         game.advance()

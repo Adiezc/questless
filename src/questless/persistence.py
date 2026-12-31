@@ -36,7 +36,14 @@ from questless.sim.world import World, build_world
 FORMAT = "questless-save/1"
 RUNNING_FORMAT = "questless-running/1"
 KEYS_FORMAT = "questless-keys/1"
-KEPT = ("", ".old", ".running", ".snapshot", ".keys")  # what a save and the files beside it end in
+KEPT = (
+    "",
+    ".old",
+    ".running",
+    ".snapshot",
+    ".keys",
+    ".keys.old",
+)  # what a save and the files beside it end in
 
 
 class ReplayMismatch(RuntimeError):
@@ -170,9 +177,12 @@ def parse_keys(text: str, where: str) -> tuple[dict[str, str], SealKey | None]:
             re.fullmatch("[0-9a-f]{64}", h) for h in hashes
         ):
             raise ValueError
+        if seal is not None and not isinstance(seal["founding"], dict):
+            raise ValueError
+        seal_key = None if seal is None else SealKey(seal["key"], seal["founding"])
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise ValueError(f"{where} can't be read as a list of players' keys") from None
-    return players, None if seal is None else SealKey(seal["key"], seal["founding"])
+    return players, seal_key
 
 
 def keys_text(players: dict[str, str], seal_key: SealKey | None) -> str:

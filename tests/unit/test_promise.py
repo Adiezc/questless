@@ -154,13 +154,18 @@ def test_setting_the_clock_back_does_not_eat_up_the_notice():
         sim.act("announce_end", last="2031-04-01", why="Now.", today="2031-01-01")
 
 
-def test_a_clock_years_ahead_does_not_keep_somebody_there():
+def test_a_wrong_clock_grants_nothing():
+    """A copy can't be taken back, so a server that starts with the wrong date mustn't give any."""
     sim = world()
+    sim.act("check_in", today="2032-01-01")
+    for day in (date(2031, 1, 1), date(1970, 1, 1)):
+        assert not promise.may_copy(sim.world, "ada", day)
+        assert "Check the clock" in promise.still_kept(sim.world, day)
+        assert not promise.public(sim.world, day)["may_be_carried_on"]
     sim.act("check_in", today="9999-12-20")
-    assert promise.gone_silent(sim.world, date(2032, 6, 1))
     assert "9999" in promise.still_kept(sim.world, date(9999, 12, 21))
     sim.act("check_in", today="2032-06-02")  # put right
-    assert not promise.gone_silent(sim.world, date(2032, 6, 3))
+    assert promise.gone_silent(sim.world, date(2032, 8, 3))
 
 
 def test_the_last_day_is_still_the_keepers():
