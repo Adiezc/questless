@@ -128,7 +128,8 @@ sim.propose_toll(job.id, round(0.8 * sum(made) / len(made)))  # {"crew": True, "
   both points before you speak, and by leaving each side a reason to keep its word.
 - **Who can't.** Anyone who runs a crew or has a seat in one, and whoever joins one during the truce isn't paid.
   Nobody asks for a truce with a crew that a player founded.
-  One gap is left: a friend with a seat in the crew can hold it back or drive it on in the week before.
+  Two gaps are left: a friend with a seat in the crew can hold it back or drive it on in the week before, and where
+  players may found crews, one can spoil a truce by founding a second crew to rob the freed road.
 
 ### What we measured
 
