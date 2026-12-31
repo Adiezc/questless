@@ -45,8 +45,81 @@ def test_only_readers_of_a_denial_stop_hoarding():
     food = world.config.needs.staple
     assert press.hoarding(world, reader, food) == 1
     assert press.hoarding(world, other, food) == 5
-    paper(sim).stories[0].made = 0.0  # had it found a real shortage, readers would hoard on
+    paper(sim).stories[0].short = True  # had it found a real shortage, readers would hoard on
     assert press.hoarding(world, reader, food) == 5
+
+
+@pytest.mark.parametrize("check_days, seats", [(1, 1), (3, 1), (3, 3)])
+def test_haste_never_hides_a_shortage_that_began_with_the_talk(check_days, seats):
+    raw = load_raw(SCENARIOS / "gazette_town.toml")
+    gazette = raw["institutions"]["gazette"]
+    gazette["treasury"], gazette["staff"]["seats"] = 600, seats
+    gazette["news"]["check_days"] = check_days
+    raw["shocks"] = raw["shocks"][1:]
+    for shock in raw["shocks"]:
+        shock["start"] = 40
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.step(60)
+    assert paper(sim).stories[0].short and paper(sim).stories[0].printed
+
+
+def test_a_story_held_back_is_brought_up_to_date():
+    raw = load_raw(SCENARIOS / "gazette_town.toml")
+    raw["shocks"][2].update(start=43, duration=40)  # the harvest fails after the first check
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.take_post("gazette")
+    while sim.day < 55:
+        for q in sim.agenda():
+            sim.decide(q["id"], "hold")
+        sim.step()
+    sim.step()
+    story = paper(sim).stories[0]
+    food = sim.world.config.needs.staple
+    week = [s.produced[food] for s in sim.world.stats[48:55]]
+    assert story.printed == 55 and story.short and story.made == round(sum(week) / 7, 1)
+    assert paper(sim).player_pay == 2  # one day's wage: holding it again was no more work
+
+
+def test_a_small_shortfall_in_a_rare_good_isnt_news():
+    sim = town()
+    sim.step(50)
+    world, food = sim.world, sim.world.config.needs.staple
+    rumour = world.modifiers.shocks[0]
+    for made, said in ((13, False), (8, None), (0, True)):  # where 14 a week is usual
+        for s in world.stats:
+            s.produced[food] = 2 if s.tick < rumour.start else 0
+        world.stats[-1].produced[food] = made
+        story = press.Story(food)
+        press._measure(world, story, rumour)
+        assert story.short is said
+
+
+def test_quests_blame_only_the_rumour_people_believed():
+    raw = load_raw(SCENARIOS / "gazette_town.toml")
+    raw["shocks"] = [
+        {**raw["shocks"][0], "name": "Denied", "duration": 40},
+        {**raw["shocks"][0], "name": "Believed", "start": 60, "duration": 20, "factor": 4.5},
+    ]
+    raw["institutions"]["gazette"]["treasury"] = 100
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.step(60)
+    paper(sim).stories[0].readers = set(sim.world.npcs)
+    paper(sim).stories[1] = press.Story(sim.world.config.needs.staple, held=True)
+    food = sim.world.config.needs.staple
+    sim.step(2)
+    assert sim.world.stats[-1].market[food].heeded == (1,)
+
+
+def test_nobody_checks_talk_their_own_founder_began():
+    raw = load_raw(SCENARIOS / "gazette_town.toml")
+    raw["shocks"] = []
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    mine = {**raw["institutions"]["gazette"], "name": "Mine"}
+    sim.step(20)
+    sim.found("mine", {**mine, "if_it_fails": {"grace_days": 7, "remainder": "founder"}})
+    sim.act("shock", name="Talk", effect="hoarding", factor=5, duration=20, good="food")
+    sim.step(10)
+    assert paper(sim).stories[0].readers and not sim.world.institutions["mine"].stories
 
 
 def test_nobody_pays_more_than_a_rumour_could_cost_them():

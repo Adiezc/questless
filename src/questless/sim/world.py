@@ -16,7 +16,7 @@ from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
 from questless.metrics import gini, top_share
-from questless.sim import appeals, claims, institutions, legitimacy, mobility
+from questless.sim import appeals, claims, institutions, legitimacy, mobility, press
 from questless.sim.appeals import Appeal
 from questless.sim.entities import (
     ESCROW,
@@ -182,6 +182,7 @@ class World:
         stats.institutions = institutions.evening(self, start_coin, received)
         self.stats.append(stats)
         if self.institutions:
+            press.investigate(self)
             institutions.settle_failures(self)
             appeals.step(self)
         self.needs.update(self)

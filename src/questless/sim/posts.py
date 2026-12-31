@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Posts: a player holds a job at an institution and makes its decisions.
 
-A judge rules on cases, a lender turns loans down, a teacher picks students an insurer chooses
+A judge rules on cases, a lender turns loans down, a teacher picks students, an insurer chooses
 whom to cover and an editor decides what to print. ``agenda`` lists
 what is waiting today, with the facts and what the usual rule would do. The player's decisions stay
 inside the charter, so holding a post gives no power the institution didn't already have.
@@ -207,16 +207,17 @@ def _stories(world: World, inst: Institution) -> list[Question]:
             choices=(press.PRINT, press.HOLD),
             usual={"choice": press.PRINT},
             facts={
-                "good": str(story.good),
+                "good": press.named(story),
                 "rumour": rumour.name,
                 "running_short": story.short,
                 "made_a_day": story.made,
+                "over_days": story.days,
                 "usual_a_day": story.usual,
                 "ends_in_days": rumour.end - world.tick,
             },
         )
         for i, rumour in press.rumours(world).items()
-        if (story := inst.stories.get(i)) and story.checked and story.printed is None
+        if (story := inst.stories.get(i)) and story.short is not None and story.printed is None
     ]
 
 

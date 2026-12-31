@@ -48,6 +48,7 @@ class MarketReport:
     tax: int
     exported: int = 0  # bought by outside traders after the market cleared
     put_by: int = 0  # units of ``demand`` nobody would have asked for if they weren't hoarding
+    heeded: tuple[int, ...] = ()  # rumours behind ``put_by``, by place in the list of shocks
 
 
 def stock_target(world: World, npc: NPC, good: Asset) -> int:
@@ -155,6 +156,7 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
     bids: list[tuple[str, int]] = []
     unaffordable = put_by = 0
     hoarding = world.modifiers.hoarding(good, world.tick) > 1
+    heeded: set[int] = set()
     for npc in world.npcs_in_order():
         held = ledger.balance(npc.account, good)
         target = stock_target(world, npc, good)
@@ -169,7 +171,10 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
             if bid:
                 bids.append((npc.id, bid))
                 if hoarding:  # the same purse, but wanting only the usual stock
-                    put_by += bid - min(bid, max(usual_target(world, npc, good) - held, 0))
+                    extra = bid - min(bid, max(usual_target(world, npc, good) - held, 0))
+                    put_by += extra
+                    if extra:
+                        heeded.update(press.heeded(world, npc, good))
 
     supply = sum(q for _, q in asks)
     demand = sum(q for _, q in bids)
@@ -211,6 +216,7 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
         unaffordable=unaffordable,
         tax=tax_total,
         put_by=put_by,
+        heeded=tuple(sorted(heeded)),
     )
 
 

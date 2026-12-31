@@ -180,9 +180,9 @@ EVENTS = {
     "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
     "closing": "{founder} closed {name}. It owed its customers {owed} coin and had {cash} in cash.",
     "printed_calm": "{name} printed that there's no shortage of {good}: {made} a day made over the "
-    "last week, against {usual} before the talk began.",
+    "last {days} days, against {usual} before the talk began.",
     "printed_short": "{name} printed that {good} really is running short: {made} a day made over "
-    "the last week, against {usual} before the talk began.",
+    "the last {days} days, against {usual} before the talk began.",
     "held": "{holder} kept a story about {good} out of {name}.",
     "refunded": "{name} gave {count} members {coin} of the {due} coin in premiums it never needed.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",

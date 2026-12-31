@@ -327,7 +327,8 @@ def post_panel(inst_id: str, inst: dict) -> None:
                 found = "really is running short" if f["running_short"] else "isn't running short"
                 st.text(
                     f"Your reporters found that {f['good']} {found}: {f['made_a_day']:g} a day "
-                    f"made lately, against {f['usual_a_day']:g} before the talk began. The talk "
+                    f"made over the last {f['over_days']} days, against "
+                    f"{f['usual_a_day']:g} before the talk began. The talk "
                     f"dies down in {f['ends_in_days']} days."
                 )
             elif not q["person"]:

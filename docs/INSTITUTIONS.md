@@ -159,7 +159,7 @@ sim.post_record("court")           # beside a replay where the usual rule decide
 | `loans` | Who is turned down, by name, or anyone you haven't decided on (`loan:others`) | You can refuse a loan, but not make one the charter wouldn't |
 | `courses` | Who gets the free places | Only people who want one and can pay |
 | `cover` | Who is refused insurance | You can't refuse a claim. Someone refused doesn't ask that insurer again |
-| `news` | Whether a checked story is printed tonight | You can hold it back, a day at a time. You can't print anything the reporters didn't find |
+| `news` | Whether a checked story is printed tonight | You can hold it back, a day at a time, and are paid for the first. Its figures are brought up to date each night. You can't print anything the reporters didn't find |
 
 - **You're paid for days when something you decided was carried out.** The person whose seat you
   took stays on as your deputy. On any other day the deputy does the work by the usual rule and
@@ -219,10 +219,14 @@ decision the job is about.
 ## A newspaper, and what it's worth in a quiet year
 
 [Rumours](STORY_DESK.md#spread-a-rumour) make people hoard whether or not they're true. A newspaper
-finds out. Its reporters compare what the town made of the good over the last week with what it made
-before the talk began. If that's at least 80%, there's no shortage, and whoever reads so goes back to
-keeping their usual stock. If it's less, the paper says that instead, and its readers hoard on.
-Whoever didn't buy it knows nothing either way.
+finds out. Its reporters compare what the town made of the good since the talk began, for at most a
+week, with what it made before. If that's at least 80%, there's no shortage, and whoever reads so goes
+back to keeping their usual stock. If it's less, the paper says that instead, and its readers hoard
+on. Whoever didn't buy it knows nothing either way.
+
+However many reporters it has, it needs three days of output from after the talk began. If a good is
+made in such small numbers that a shortfall could be luck, it prints nothing until the figures are
+clear. Quests blame only the talk that people acted on.
 
 People buy a report if it costs less than `news_share` of the coin the rumour would tie up for them.
 So nobody buys a paper when nothing is being said, and people with little coin are the last to know.
@@ -241,17 +245,22 @@ before it began.
 
 - **A false rumour does much less harm when somebody checks it,** as long as the check is quick and
   most people can afford the paper.
-- **A calm town is less ready for a real shortage.** In the true one there were 56 more hungry days
-  (7%, standard error 17) than when the editor had held the first story back. Our guess is that
-  nobody had laid in extra. When checking took 10 days there was no difference.
+- **What it does to a real shortage isn't clear.** In the true one, the paper as shipped had 56 more
+  hungry days than when the editor held the stories back (7%, standard error 18). With a 10-day check
+  there was no difference, and with a dearer paper there were fewer. We don't know why.
 - **A paper dies in a quiet year.** It earns only when there is talk to check. Without rumours it
   failed in all 30 runs, and wouldn't be there for the next one. A `town_grant` of 2 coin a day kept
   it open in all 30. Then the town pays for it.
 
-It has limits. A story is checked once, so if the harvest fails after the paper said all was well, its
-readers are the last to stock up. It checks only rumours, not what other institutions do. And in
-a world where [anyone can spread a rumour](STEERING.md), a paper's founder can start the talk and then
-sell the answer.
+It has limits:
+
+- A story isn't checked again once it's printed, so if the harvest fails after the paper said all was
+  well, its readers are the last to stock up.
+- It compares with the month before the talk, so a harvest that failed long before counts as normal.
+- It checks only rumours, not what other institutions do.
+- A paper won't check talk that a player started directly if a player founded the paper. But in a
+  world where [anyone can spread a rumour](STEERING.md), nobody knows who started it, so a founder can
+  sell the answer to their own.
 
 ## The world's law
 
