@@ -99,6 +99,9 @@ def test_scenario_summary_numbers_belong_to_the_named_good(scenario):
                     f"{good.capitalize()} output fell to {value}/day from {baseline}."
                 ),
                 "transport_backlog": f"{value} {good} sat waiting at the sites.",
+                "stocking_up": (
+                    f"Buyers asked for {baseline} {good} a day, {value} of them only to put by."
+                ),
                 "price_spike": f"The {good} price rose to {value} from {baseline}.",
                 "unfilled_demand": f"{value} {good} went unsold to buyers who could pay.",
             }

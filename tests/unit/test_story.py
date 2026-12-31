@@ -23,6 +23,7 @@ from questless.contracts import causes
 from questless.contracts.summary import summarise
 from questless.export import _event_rows
 from questless.player import ActionError
+from questless.sim import press
 from questless.sim.ledger import Asset
 from questless.sim.market import anyone_wants_more, hoarded, stock_target, usual_target
 from questless.sim.shocks import Modifiers, Shock
@@ -520,16 +521,19 @@ def test_a_rumour_that_is_over_or_drowned_out_is_not_a_cause():
         hoarding("food", 4, 9, 25),
     ):
         world.modifiers.add(shock)
-    world.stats[15:20] = [_asking(s, 500, 400) for s in world.stats[15:20]]
+    world.stats[15:20] = [_asking(world, s, 500, 400) for s in world.stats[15:20]]
     world.tick = 29
-    world.stats[25:] = [_asking(s, 500, 400) for s in world.stats[25:]]
+    world.stats[25:] = [_asking(world, s, 500, 400) for s in world.stats[25:]]
     walk = causes._Walk(world, base_tick=14, since=20)  # the first ended ten days ago
     assert [s.factor for s in causes._rumours(walk, Asset.FOOD)] == [4]
     assert causes._rumours(walk, Asset.TOOLS) == []
 
 
-def _asking(stats, units, put_by):
-    food = dataclasses.replace(stats.market[Asset.FOOD], demand=units, put_by=put_by)
+def _asking(world, stats, units, put_by):
+    now, world.tick = world.tick, stats.tick
+    heeded = tuple(press.heeded(world, world.npcs_in_order()[0], Asset.FOOD))
+    world.tick = now
+    food = dataclasses.replace(stats.market[Asset.FOOD], demand=units, put_by=put_by, heeded=heeded)
     return dataclasses.replace(stats, market={**stats.market, Asset.FOOD: food})
 
 
@@ -538,9 +542,9 @@ def test_over_a_fifth_of_what_buyers_ask_for_must_be_hoarding(put_by, cited):
     sim = town()
     sim.step(30)
     world = sim.world
-    world.stats[29] = _asking(world.stats[29], 100, put_by)
-    world.tick = 29  # as when a contract is posted, at the end of the day
     world.modifiers.add(hoarding("food", 3, 9, 29))
+    world.stats[29] = _asking(world, world.stats[29], 100, put_by)
+    world.tick = 29  # as when a contract is posted, at the end of the day
     walk = causes._Walk(world, base_tick=19, since=27)
     assert len(causes._hoarding(walk, Asset.FOOD)) == cited
 

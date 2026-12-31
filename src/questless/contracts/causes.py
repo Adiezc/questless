@@ -261,19 +261,15 @@ def _hoarding(walk: _Walk, good: Asset) -> list[int]:
 
 
 def _rumours(walk: _Walk, good: Asset) -> list:
-    """Hoarding shocks that had people asking for more (and none stronger was running) on one of
-    the last few days, during the shortage. Once word dies down people sell what they put by, so
+    """Hoarding shocks that had people asking for more on one of the last few days, during the
+    shortage. The market notes which ones people acted on, since some may have read in a newspaper
+    that one isn't true. Once word dies down people sell what they put by, so
     an ended one explains nothing later. Most recent first."""
     world = walk.world
     first = max(walk.since, world.tick - RECENT_DAYS + 1)
-    days = [t for t in range(first, world.tick + 1) if world.stats[t].market[good].put_by]
-    found = [
-        s
-        for s in world.modifiers.shocks
-        if s.effect is ShockEffect.HOARDING
-        and s.good == good
-        and any(s.active(t) and s.factor == world.modifiers.hoarding(good, t) for t in days)
-    ]
+    days = range(first, world.tick + 1)
+    heeded = {i for t in days for i in world.stats[t].market[good].heeded}
+    found = [world.modifiers.shocks[i] for i in sorted(heeded)]
     return sorted(found, key=lambda s: s.start, reverse=True)
 
 
