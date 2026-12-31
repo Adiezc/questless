@@ -48,8 +48,12 @@ MOST_FILES = 20_000
 MOST_WORLD = 64 * 1024**2  # bytes of a world or its keys: about 400,000 actions
 MOST_DAYS = 100_000  # of history
 MOST_TOWNS, MOST_ROADS, MOST_PEOPLE = 1_000, 10_000, 100_000
-MOST_THINGS = 1_000_000  # kinds of goods that people start with or make, once for each person
-MOST_RECORDS = 10_000_000  # days times goods, guilds and institutions, whose figures are kept
+MOST_MEMORY = 2 * 1024**3  # bytes a replay may be expected to use
+# What that is made of, measured roughly and rounded up: one kind of goods that one person has or
+# makes, and what the figures of one day take for each entry in a world's tables.
+_THING = 400
+_EACH_DAY = {"goods": 250, "guilds": 250, "institutions": 250, "professions": 1200, "sites": 250}
+_BRACKET = 100  # of the levy, also each day
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -247,6 +251,10 @@ def is_large(world: int, days: int) -> bool:
     return world > MOST_WORLD or days > MOST_DAYS
 
 
+def _size(table: Any) -> int:
+    return len(table) if isinstance(table, dict | list) else 0
+
+
 def _crowded(save: dict[str, Any]) -> str | None:
     """What a save asks for so much of that building it takes ``large``. A few kilobytes are enough
     to ask for a thousand people with a thousand things each. This only reads, and leaves whatever
@@ -257,27 +265,29 @@ def _crowded(save: dict[str, Any]) -> str | None:
         if isinstance(towns, dict):
             worlds = [t.get("world") for t in towns.values() if isinstance(t, dict)]
         roads = len(routes) if isinstance(routes, list) else 0
-    people = things = records = 0
+    people = memory = 0
     for world in worlds:
         if not isinstance(world, dict):
             continue
         trades = world.get("professions")
-        for table in (world.get(key) for key in ("goods", "guilds", "institutions")):
-            records += len(table) * save["tick"] if isinstance(table, dict) else 0
+        for key, each in _EACH_DAY.items():
+            memory += _size(world.get(key)) * each * save["tick"]
+        if isinstance(town := world.get("town"), dict):
+            memory += _size(town.get("levy_brackets")) * _BRACKET * save["tick"]
         for trade in trades.values() if isinstance(trades, dict) else ():
             count = trade.get("count") if isinstance(trade, dict) else None
             if type(count) is int and count > 0:
                 people += count
-                things += count * sum(len(v) for v in trade.values() if isinstance(v, dict | list))
+                memory += count * _THING * sum(_size(v) for v in trade.values())
     for much, most, what in (
         (len(worlds), MOST_TOWNS, "towns"),
         (roads, MOST_ROADS, "roads"),
         (people, MOST_PEOPLE, "people"),
-        (things, MOST_THINGS, "things that people have or make"),
-        (records, MOST_RECORDS, "daily records"),
     ):
         if much > most:
             return f"over {most:,} {what}"
+    if memory > MOST_MEMORY:
+        return f"about {memory / 1024**3:,.0f} GB of memory"
     return None
 
 

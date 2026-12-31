@@ -333,14 +333,14 @@ def test_a_huge_world_is_refused_before_it_is_read(one, monkeypatch):
         ark.read(one)
 
 
-@pytest.mark.parametrize("kind", ["inventory", "output", "recipes", "guilds"])
+@pytest.mark.parametrize("kind", ["inventory", "output", "recipes", "guilds", "professions"])
 def test_a_small_file_cannot_ask_for_a_great_deal(kind):
     """Everybody in a trade gets their own copy of what the save lists once."""
     save = persistence.to_save(Simulation.from_scenario("baseline").world)
     ark._plausible(save, large=False)
-    many = {f"g{i}": 1 for i in range(1001)}
-    if kind == "guilds":
-        save["scenario"]["guilds"], save["tick"] = many, 10_000
+    many = {f"g{i}": 1 for i in range(6000)}
+    if kind in ("guilds", "professions"):
+        save["scenario"][kind], save["tick"] = many, 10_000
     else:
         save["scenario"]["professions"]["farmer"] |= {"count": 1000, kind: many}
     with pytest.raises(ark.ArkError, match="--large"):
