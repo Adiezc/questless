@@ -42,7 +42,7 @@ STARTS_A_SHOCK = frozenset({"shock", "press"})
 # Actions that touch the economy only through the shocks they lead to.
 STEERS = STARTS_A_SHOCK | {"propose", "propose_rule", "vote", "change_rule"}
 # Actions that change nothing for the people of the town.
-HARMLESS = STEERS | {"join"}
+HARMLESS = STEERS | {"join", "ready"}
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.

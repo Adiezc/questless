@@ -605,7 +605,7 @@ multiboxing and bots **pointless and visible** inside the economy.
 
 | Task | Size | How |
 |---|---|---|
-| M31.1 Multiple players in the engine | L | Generalise the single `player` account to `player:<id>`; actions carry the player id. Needed by M29 juries too. **Built** for Python; the server is next: [SHARED_WORLDS.md](SHARED_WORLDS.md). |
+| M31.1 Multiple players in the engine | L | Generalise the single `player` account to `player:<id>`; actions carry the player id. Needed by M29 juries too. **Built**, with the server: [SHARED_WORLDS.md](SHARED_WORLDS.md). |
 | M31.2 Bot league | M | N scripted players with different policies, some deliberately colluding (alts feeding a main), run in `experiments/multibox.py`. |
 | M31.3 Transfer graph signals | M | From the ledger: one-sided trades at off-market prices, circular flows, accounts that only ever trade with one other account, contracts accepted and abandoned in patterns that move value. Each flag is an evidence chain. |
 | M31.4 Behaviour signals | M | Action timing regularity, identical action sequences across players, concurrent sessions (from the action log). |
@@ -1770,7 +1770,7 @@ open an issue with a short design first.
 | Open Quest Protocol | Provenance | JSON Schema for contract, evidence and outcome; `questless export --oqp`; a validator; tiny Godot and web clients that render a chain. |
 | Audience-driven world | M28 | Votes are logged actions from a `audience` account, so streamed worlds replay exactly. |
 | Instant localization | Templates | Move `TEMPLATES` into per-language files; a test asserts every evidence kind has every language. |
-| Asynchronous companion play | Contract feed | Accept and deliver over the HTTP API ([GAME_API.md](GAME_API.md)); what's left is accounts for more than one player. |
+| Asynchronous companion play | Contract feed | Accept and deliver over the HTTP API ([GAME_API.md](GAME_API.md)), with several players. What's left is a phone client. |
 | Real-money-trading detection | M31.3 | The transfer-graph signals, tuned for value moving to one account. |
 | Provably fair world | M30.3 | Commit-reveal for every scheduled shock and daily seed. |
 | Referendum preview | M23 | Each policy option is a config override; run the diff grid; publish the predicted effects before the vote. |

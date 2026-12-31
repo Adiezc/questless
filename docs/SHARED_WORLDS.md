@@ -1,7 +1,7 @@
 # Shared worlds: many players in one world
 
-Status: the engine part works (step 1 in section 8), from Python. The server, giving things to each other
-and faster loading are still design. It covers M31.1 and leaves alt detection (the rest of M31)
+Status: the engine and the server work (steps 1 and 2 in section 8). Giving things to each other and
+faster saving and loading are still design. It covers M31.1 and leaves alt detection (the rest of M31)
 for later.
 
 ```python
@@ -20,8 +20,16 @@ sim.save("our-world.json")
 vote. What one does, the others feel, because there is one market and one board of jobs.
 
 A world without a `[players]` table is a solo world, with one account called `player`.
-`questless serve` and `questless web` are still for solo worlds, and say so if you give them a shared one.
-The dashboard doesn't offer one yet.
+
+**Over HTTP**, for a game in any engine, start it with a password for the host:
+
+```bash
+QUESTLESS_TOKEN=pick-something-long questless serve shared_town --save our-world.json --when-ready 10
+```
+
+[GAME_API.md](GAME_API.md#several-players) says how to add players and what their keys can do.
+`questless web` is still for solo worlds, and says so if you give it a shared one. The dashboard and the
+starter game don't know about several players yet.
 
 ## 1. What must stay true
 
@@ -163,7 +171,7 @@ everyone may know about everyone.
 | In a solo world | In a shared world |
 |---|---|
 | One player takes a post | Refused while somebody else holds it. Each institution still has one player's post |
-| Someone away keeps a post for good | It goes back to the deputy after `idle_post_days` without an action. A judge with no cases has nothing to decide, so any other action keeps it. In step 2, saying you're done for the day will too |
+| Someone away keeps a post for good | It goes back to the deputy after `idle_post_days` without an action. Saying you're done for the day counts, so a judge with no cases can keep it |
 | Caravans on the way have no owner | Each one records who ordered it |
 | An accepted job can only be the player's | Only the person who took it can deliver it or give it back, and giving it back counts like letting it run out |
 | The state hash leaves out who took a job | Shared worlds include the owners of jobs and caravans, so a changed owner can't pass a check |
@@ -209,28 +217,31 @@ Making sure one person has one id is the game's job.
 
 ## 6. The server
 
-**Two kinds of key.** Today's password becomes the **host key**: it moves time, starts trouble,
-restarts and adds players. Each player gets a **player key**, which can only act as that player and
+**Two kinds of key.** The server's password is the **host key**: it moves time, starts trouble,
+restarts and adds players. Without one the server makes one up and prints it, because otherwise anybody could
+become the host by leaving their key out. Each player gets a **player key**, which can only act as that player and
 read what they may see.
 
 | Address | Who | What it does |
 |---|---|---|
 | `POST /v1/players` with `{"id": "ada"}` | host | Joins them and answers with their key, once |
 | `POST /v1/players/ada/key` | host | A new key; the old one stops working |
-| `GET /v1/players` | anyone | Ids, reputation, posts and what each has founded |
+| `GET /v1/players` | anyone with a key | Ids, reputation, posts and what each has founded |
 | `GET /v1/player`, `/v1/agenda`, `/v1/contracts`, `/v1/events`, and `POST /v1/actions` | player | As now, for the key's owner. The host adds `?as=ada` |
-| `POST /v1/ready` | player | "I'm done for today" |
+| `POST /v1/ready` | player | "I'm done for today". It counts as an action, so a judge with no cases keeps their post |
 
 This serves both ways of using it. A studio's own server keeps the host key and adds `?as=`. A group
 of friends on one network uses player keys directly.
 
 Keys are random. Only their hashes are kept, in a file beside the save and never in it, because
-saves get shared in bug reports. After a restart everyone joins again and gets a new key.
+saves get shared in bug reports. After `/v1/restart` everyone joins again and gets a new key. Stopping and
+starting the server keeps them.
 
 **When a day passes.** Either on the host's clock (`--day-every`), on the host's `step`, or with a new
 `--when-ready 10`: the day ends once everyone who has acted or said they're done in the last 10 minutes of real
-time says they're done. Only reading doesn't count, or a forgotten browser tab would hold everybody up. Somebody who wanders off stops holding the others up after that. If
-nobody is there, the world waits. That suits friends taking turns; a world that should
+time says they're done. Only reading doesn't count, or a forgotten browser tab would hold everybody up. Acting again takes back being done. Somebody who wanders off stops holding the others up after that. If
+nobody is there, the world waits. After the server has been stopped, everyone who has joined gets the full 10 minutes to come back. The host can always end the day, which also helps when somebody never says they're done. That suits friends taking turns. It also means one of them can run through many days while the
+others sleep, and their jobs and posts run out as usual. A world that should be fair to people who are away, or
 live on while everybody sleeps uses the clock.
 
 **Who sees what.**
@@ -241,8 +252,11 @@ live on while everybody sleeps uses the clock.
 | Who founded, closed, rescued or gave coin to an institution and how much, and who holds a post | What they bought, sold and ordered |
 | Rulings and proposals | How they voted, except someone voting for a guild or town: those votes are public already |
 
-Private means the server doesn't say it. Prices and stocks move when somebody buys, and everyone can
-see those, so a careful observer can still guess at a big purchase.
+Private means the server doesn't say it. Prices, stocks and the townspeople's purses move when somebody buys, and
+votes are counted in the open, so a careful observer can still see that something was bought or that a vote came
+in. No answer says who did it, but with `--when-ready` the others can often work it out: they
+see who the day is `waiting_for`, and somebody shows up there the moment they act after being away or after
+saying they're done.
 
 **Events.** An event about somebody's action gains a `player` field. A player's key gets a list with
 other people's private events left out, **numbered on its own**. So the promise in
@@ -270,7 +284,7 @@ about 5 ms. Twelve people doing twenty things a day pass 100,000 actions in 14 m
 | Step | What | Done when |
 |---|---|---|
 | 1, **done** | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A league of 12 replays to the same hash. Joining never changes a total. Blockers, patient ones included, can't stop all work |
-| 2 | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
+| 2, **done** | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
 | 3 | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
 | 4 | `give`, with its attacker scripts | Results published, good or bad |
 | 5 | Snapshots | A world of ten years opens in under a second and still verifies in full |

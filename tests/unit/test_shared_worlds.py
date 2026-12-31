@@ -7,13 +7,12 @@ import json
 
 import pytest
 
-from questless import persistence
+from questless import persistence, web
 from questless.api import Simulation
 from questless.bots import ScriptedPlayer
 from questless.config import ConfigError, PlayersConfig, load_scenario, parse_scenario, to_dict
 from questless.export import export
 from questless.player import ActionError, apply_action
-from questless.server import Game
 from questless.sim.entities import NEWCOMERS, PLAYER, TOWN
 from questless.sim.ledger import Asset
 from tests.conftest import SCENARIOS
@@ -369,8 +368,11 @@ def test_a_shared_world_needs_a_shared_buying_limit():
 
 
 def test_tools_for_one_player_say_so(tmp_path):
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "index.html").write_text("<head></head>")
     with pytest.raises(ConfigError, match="several players"):
-        Game(load_scenario(SCENARIOS / "shared_town.toml"))
+        web.build(SCENARIOS / "shared_town.toml", game, tmp_path / "web")
     with pytest.raises(ConfigError, match="several players"):
         export(SCENARIOS / "shared_town.toml", tmp_path, seeds=[1], days=1, player="local")
 
