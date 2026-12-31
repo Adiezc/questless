@@ -259,17 +259,19 @@ def test_events_follow_a_town_from_the_start_or_later():
     assert sum(e["type"] == "player.bought" for e in events) == 1
 
 
-def test_the_player_lives_in_one_town_and_cannot_move_wagons():
+def test_the_player_acts_where_they_are_and_cannot_move_wagons():
     realm = Realm.from_file(THREE)
     realm.step(3)
     home, away = realm.town("harrow"), realm.town("anvil")
     assert home.player()["coin"] > 0 and away.player()["coin"] == 0
-    with pytest.raises(ActionError, match="you live in harrow"):
+    with pytest.raises(ActionError, match="you are in harrow"):
         away.buy("food", 1)
     for action, args in (
         ("wagon_in", {"house": "harrow-anvil", "load": {"food": 9}}),
         ("wagon_out", {"house": "harrow-anvil", "buy": {"food": 9}}),
         ("fund", {"coin": 100}),
+        ("set_off", {"to": "anvil", "load": {"coin": 1}}),
+        ("arrive", {"origin": "anvil", "load": {"coin": 100}}),
     ):
         with pytest.raises(ActionError, match="only the realm"):
             home.act(action, **args)
@@ -614,3 +616,161 @@ def test_a_realm_can_extend_another(tmp_path):
     (tmp_path / "a.toml").write_text("[realm]\nextends = 3\n")
     with pytest.raises(ConfigError, match="path of a file"):
         load_realm(tmp_path / "a.toml")
+
+
+def test_a_traveller_takes_coin_and_goods_along(tmp_path):
+    realm = Realm.from_file(THREE)
+    realm.step(5)
+    before = everything(realm)
+    home, away = realm.town("harrow"), realm.town("stonepit")
+    home.buy("food", 12)
+    coin = home.player()["coin"]
+    assert realm.travel("stonepit", {"food": 9}) == 7  # two days on the road
+    assert realm.player() == {
+        "town": None,
+        "with_you": {"coin": coin, "food": 9},
+        "elsewhere": {"harrow": {"food": 3}},
+        "to": "stonepit",
+        "arrives": 7,
+    }
+    for town in (home, away):
+        with pytest.raises(ActionError, match="on the road to stonepit"):
+            town.buy("food", 1)
+    with pytest.raises(ActionError, match="already on the road"):
+        realm.travel("harrow")
+    realm.check()
+    halfway = realm.save(tmp_path / "halfway.json")
+    assert Realm.load(halfway).player() == realm.player()
+    realm.step(1)
+    assert realm.here is None
+    realm.step(1)
+    assert realm.here == "stonepit" and realm.journey is None
+    assert away.player()["coin"] == coin and away.player()["goods"] == {"food": 9}
+    with pytest.raises(ActionError, match="you are in stonepit"):
+        home.buy("food", 1)
+    realm.travel("anvil", coin=0)
+    realm.step(3)
+    assert realm.player()["with_you"] == {}
+    assert realm.player()["elsewhere"]["stonepit"]["food"] == 9
+    assert everything(realm)["coin"] == before["coin"]
+    again = Realm.load(realm.save(tmp_path / "there.json"))
+    assert again.state_hash() == realm.state_hash() and again.here == "anvil"
+    for town in realm.towns.values():
+        assert not any(town.audit().values())
+        town._replayed()  # each from its own log, wagons and traveller included
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"to": "harrow"}, "no road"),
+        ({"to": "stonepit"}, "closed"),
+        ({"to": "anvil", "goods": {"food": 21}}, "at most 20"),
+        ({"to": "anvil", "goods": {"food": 2}}, "you have 0"),
+        ({"to": "anvil", "goods": {"food": 0}}, "above 0"),
+        ({"to": "anvil", "goods": {"food": True}}, "above 0"),
+        ({"to": "anvil", "goods": {"coin": 5}}, "both towns know"),
+        ({"to": "anvil", "goods": {"moonrock": 5}}, "both towns know"),
+        ({"to": "anvil", "coin": 10**9}, "you have"),
+        ({"to": "anvil", "coin": -1}, "you have"),
+        ({"to": "anvil", "goods": ["food"]}, "units by good"),
+        ({"to": "anvil", "goods": {1: 2, "food": 1}}, "both towns know"),
+        ({"to": ["anvil"]}, "a town's id"),
+    ],
+)
+def test_journeys_that_cannot_be_made_change_nothing(data, args, message):
+    realm = Realm(changed(data, shocks=[snow(0, 9)]))
+    realm.step(2)
+    before = realm.state_hash()
+    with pytest.raises(ActionError, match=message):
+        realm.travel(**args)
+    assert realm.state_hash() == before and not realm.actions
+
+
+def test_a_road_that_closes_does_not_stop_somebody_already_on_it(data):
+    realm = Realm(changed(data, shocks=[snow(3, 9)]))
+    realm.step(2)
+    realm.travel("stonepit")
+    realm.step(2)
+    assert realm.here == "stonepit"
+    with pytest.raises(ActionError, match="closed"):
+        realm.travel("harrow")
+
+
+def test_events_tell_of_a_journey():
+    realm = Realm.from_file(THREE)
+    news = [realm.town(t).events() for t in ("harrow", "stonepit")]
+    realm.travel("stonepit")
+    realm.step(2)
+    told = [
+        [e["text"] for e in realm.town(t).events()[len(n) :] if e["type"].startswith("player.")]
+        for t, n in zip(("harrow", "stonepit"), news, strict=True)
+    ]
+    assert told == [["The player left for stonepit."], ["The player arrived from harrow."]]
+
+
+def test_what_a_traveller_can_carry_is_kept_in_a_save(data):
+    realm = Realm(changed(data, travel={"carries": 3}))
+    realm.town("harrow").buy("food", 4)
+    with pytest.raises(ActionError, match="at most 3"):
+        realm.travel("stonepit", {"food": 4})
+    realm.travel("stonepit", {"food": 3})
+    again = Realm.from_save(json.loads(json.dumps(realm.to_save())))
+    assert again.config.travel.carries == 3
+
+
+def test_goods_that_the_other_town_does_not_know_stay_home(data):
+    out = copy.deepcopy(data)
+    station = realm_dict(load_realm(realms()["two_stations"]))["towns"]["meridian"]
+    out["towns"]["stonepit"] = station
+    out["routes"] = [road()]
+    out["shocks"] = []
+    realm = Realm(
+        parse_realm({**out, "towns": {t: out["towns"][t] for t in ("harrow", "stonepit")}})
+    )
+    unknown = next(
+        g for g in realm.town("harrow").prices() if g not in realm.town("stonepit").prices()
+    )
+    realm.town("harrow").buy(unknown, 1)
+    with pytest.raises(ActionError, match="both towns know"):
+        realm.travel("stonepit", {unknown: 1})
+
+
+def test_where_the_player_is_counts_in_the_hash():
+    realm = Realm.from_file(THREE)
+    home = realm.state_hash()
+    realm.here = "anvil"
+    away = realm.state_hash()
+    realm.journey = Shipment("harrow-anvil", "harrow", "anvil", 0, 3, {"coin": 1})
+    assert len({home, away, realm.state_hash()}) == 3
+
+
+def test_a_job_waits_for_a_player_who_travels(data):
+    realm = Realm(changed(data, realm=data["realm"] | {"start": "stonepit"}))
+    town = realm.town("stonepit")
+    for _ in range(150):
+        realm.step(1)
+        jobs = [c for c in town.contracts("open") if c.deadline_tick - realm.day > 5]
+        if jobs:
+            break
+    job = jobs[0]
+    town.accept(job.id)
+    realm.travel("harrow")
+    realm.step(2)
+    with pytest.raises(ActionError, match="you are in harrow"):
+        town.deliver(job.id)
+    realm.travel("stonepit")
+    realm.step(2)
+    assert town.player()["accepted"] == [job.id]
+    town.abandon(job.id)
+
+
+SAVED = "bca58c567976f6f8"  # of three_valleys, day 30, one purchase
+
+
+def test_a_realm_plays_as_it_did_when_saves_were_first_made():
+    """If this changes, realm saves people already have stop loading."""
+    realm = Realm.from_file(THREE)
+    realm.town("harrow").buy("food", 1)
+    realm.step(30)
+    assert realm.state_hash()[:16] == SAVED

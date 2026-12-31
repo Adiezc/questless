@@ -299,12 +299,34 @@ def wagon_out(
 
 def fund(world: World, coin: int) -> int:
     """The realm's common fund pays the town ``coin``, or takes it if below 0."""
-    if world.config.traders is None:
-        raise ActionError("this world isn't a town in a realm")
+    _check_town(world)
     if world.ledger.balance(TOWN, Asset.COIN) < -coin:
         raise ActionError(f"the town has less than {-coin} coin")
     roads.settle_fund(world, coin)
     return coin
+
+
+def set_off(world: World, to: str, load: dict[str, int]) -> dict[str, int]:
+    """The player leaves for another town of the realm with ``load``, coin included."""
+    _check_town(world)
+    for name, qty in load.items():
+        have = world.ledger.balance(world.actor, Asset(name))
+        if type(qty) is not int or qty < 1 or qty > have:
+            raise ActionError(f"can't take {qty!r} {name}: you have {have}")
+    roads.set_off(world, world.actor, load)
+    return load
+
+
+def arrive(world: World, origin: str, load: dict[str, int]) -> dict[str, int]:
+    """The player comes into town with the ``load`` they left another with."""
+    _check_town(world)
+    roads.arrive(world, world.actor, load)
+    return load
+
+
+def _check_town(world: World) -> None:
+    if world.config.traders is None:
+        raise ActionError("this world isn't a town in a realm")
 
 
 def _check_house(world: World, house: str) -> None:
@@ -693,6 +715,8 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "wagon_in": wagon_in,
     "wagon_out": wagon_out,
     "fund": fund,
+    "set_off": set_off,
+    "arrive": arrive,
 }
 
 

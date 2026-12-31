@@ -24,7 +24,7 @@ from questless.sim.market import asks, bids
 if TYPE_CHECKING:
     from questless.sim.world import World
 
-ROAD_ACTIONS = frozenset({"wagon_in", "wagon_out", "fund"})
+ROAD_ACTIONS = frozenset({"wagon_in", "wagon_out", "fund", "set_off", "arrive"})
 
 
 def unload(world: World, house: str, load: Mapping[str, int]) -> dict[Asset, int]:
@@ -64,6 +64,17 @@ def settle_fund(world: World, coin: int) -> None:
         world.ledger.arrive(TOWN, Asset.COIN, coin, tick=world.tick, reason="common fund")
     else:
         world.ledger.leave(TOWN, Asset.COIN, -coin, tick=world.tick, reason="common fund")
+
+
+def set_off(world: World, who: str, load: Mapping[str, int]) -> None:
+    """A traveller leaves town with ``load`` of what they hold."""
+    for name, qty in sorted(load.items()):
+        world.ledger.leave(who, Asset(name), qty, tick=world.tick, reason="travel")
+
+
+def arrive(world: World, who: str, load: Mapping[str, int]) -> None:
+    for name, qty in sorted(load.items()):
+        world.ledger.arrive(who, Asset(name), qty, tick=world.tick, reason="travel")
 
 
 def _sell(world: World, me: str, good: Asset, held: int) -> int:

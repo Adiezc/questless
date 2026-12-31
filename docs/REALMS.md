@@ -1,6 +1,7 @@
 # Realms: worlds of several towns
 
-Status: towns, roads, trade and causes that cross towns work. The player can't travel yet, and one realm has one player (section 6).
+Status: towns, roads, trade, causes that cross towns and travel work. For now, one realm
+has one player (section 6).
 
 ```python
 from questless import Realm
@@ -9,7 +10,8 @@ realm = Realm.from_file("three_valleys")       # a built-in realm, or a path to 
 realm.step(60)
 realm.prices()                                 # what each good costs in each town
 realm.town("stonepit").contracts("open")       # a town has a simulation's methods
-realm.town("harrow").buy("food", 5)            # you act in the town where you live
+realm.town("harrow").buy("food", 5)            # you act in the town where you are
+realm.travel("stonepit", {"food": 5})          # take goods and your coin to another
 realm.save("our-realm.json")
 ```
 
@@ -29,7 +31,7 @@ to different people is another matter: [LINKED_WORLDS.md](LINKED_WORLDS.md).
 name = "Three Valleys"
 seed = 42
 days = 120
-start = "harrow"             # where the player lives; the first town unless you say
+start = "harrow"             # where the player starts; the first town unless you say
 
 [towns.harrow]
 name = "Harrow"
@@ -49,6 +51,9 @@ margin = 0.1                 # least gain worth a journey, as a share of what th
 buy_share = 0.5              # most of what people can spare that a house buys in a day
 stock_days = 5               # it stops sending once this many days' use is waiting or coming; for
                              # tools and the like, once there is also one for everybody who lacks one
+
+[travel]                     # optional; this is the default
+carries = 20                 # units of goods the player can take from town to town
 
 [common_fund]                # optional, and worth having (section 4)
 every = 7                    # days
@@ -85,6 +90,22 @@ While a road is closed its house sends nothing, coin included, and pays no haule
 
 A house deals only between its own two towns. A good passes through a town to a third only if people in
 the middle also use it.
+
+### Travel
+
+`realm.travel("stonepit", {"food": 5}, coin=200)` sets off along the road, and takes as long as a wagon.
+Coin weighs nothing, and you take all of it unless you say how much.
+
+- You act only in the town where you are. On the road you can't act at all.
+- What you leave behind stays yours there. So do the jobs you took on, and their deadlines don't wait. A post you
+  hold is looked after by a deputy.
+- Each town's guilds know you separately, and its limits are its own. Where a world lets you run three guilds and
+  hold one post, you can do so in each town.
+- Starting a shock or a story event is a player's action too, so it needs you to be in that town.
+- You can't set off on a closed road. If it closes behind you, you still arrive.
+
+`realm.player()` says where you are, what you have with you and what you left elsewhere. For jobs
+and for goods still on order, ask each town: `realm.town(id).player()`.
 
 ### Causes that cross towns
 
@@ -166,7 +187,7 @@ These are two example realms, tuned so that no town is comfortable alone, and no
 
 ## 6. What's next
 
-1. **Travel,** with coin and goods, and then several players across a realm's towns.
+1. **Several players** across a realm's towns.
 2. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
    to run in less detail (M34.3 to M34.7).
 3. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.
