@@ -247,7 +247,7 @@ def test_an_address_in_any_town_is_pointed_out(data, tmp_path):
     assert any("email address" in note for note in ark.check(made.path).notes)
 
 
-@pytest.mark.parametrize("most", ["MOST_TOWNS", "MOST_ROADS", "MOST_PEOPLE", "MOST_MEMORY"])
+@pytest.mark.parametrize("most", ["MOST_TOWNS", "MOST_ROADS", "MOST_MEMORY"])
 def test_a_crowded_realm_is_refused_before_it_is_built(one, tmp_path, monkeypatch, capsys, most):
     monkeypatch.setattr(ark, most, 1)
     save, two = str(tmp_path / "s" / "realm.json"), str(tmp_path / "two.ark")
@@ -261,6 +261,15 @@ def test_a_crowded_realm_is_refused_before_it_is_built(one, tmp_path, monkeypatc
     monkeypatch.setattr(ark, "_from_save", build)
     with pytest.raises(ark.ArkError, match="--large"):
         ark.check(one)
+
+
+def test_a_crowd_takes_memory_whatever_it_owns(data):
+    many = copy.deepcopy(data)
+    town = many["towns"]["harrow"]
+    town["world"]["professions"]["farmer"]["count"] = 1000
+    many["towns"] = {f"t{i}": town for i in range(100)}
+    with pytest.raises(ark.ArkError, match="GB of memory.*--large"):
+        ark._plausible({"realm": many, "tick": 60, "actions": []}, large=False)
 
 
 def test_the_read_me_says_nothing_of_keys(one):

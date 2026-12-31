@@ -161,9 +161,9 @@ whoever runs one could use it in another.
 - **Run on a Python of 2060.** The engine inside is ordinary source code that uses nothing but Python's standard
   library, which is the best chance we know of.
 - **Open a very large world without being asked to.** A hostile file could fill your computer's memory or keep it busy
-  for days. So `check`, `drill` and `open` want `--large` past about 400,000 things done, 100,000 days, 100,000 people
-  or 1,000 towns, and for a world that would need more than about 2 GB of memory, such as 300 towns after a few
-  years. An old world replays every day it had, which can take hours.
+  for days. So `check`, `drill` and `open` want `--large` past about 400,000 things done, 100,000 days or 1,000 towns,
+  and for a world that would need more than about 2 GB of memory, such as 300 towns, or 8 towns after 90 years. An old
+  world replays every day it had, which can take hours.
 - **Serve a realm.** A [realm](#worlds-of-several-towns) can make a promise and an ark. Questless has no server for one
   yet, so handing out copies, keys and seals is up to the game that runs it.
 - **Take personal details out.** `questless ark check` points out what looks like an email address. It can't be removed
