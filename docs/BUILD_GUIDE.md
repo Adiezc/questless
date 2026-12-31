@@ -525,7 +525,7 @@ then a command, not a conversation.
 | M28.4 `questless bisect` | M | Wraps `git bisect run questless repro bug.json --quiet` between a good and bad ref, so the commit that introduced the bug is found automatically. |
 | M28.5 Regression test from a report **(good first issue after M28.2)** | S | `questless repro bug.json --emit-test` writes `tests/regressions/test_<id>.py` that asserts the fixed behaviour. |
 | M28.6 Issue template | S | `bug_report.yml` asks for the file and shows the `repro` command. |
-| M28.7 Checkpoints (stretch) | L | For very long runs, store a full state snapshot every N days so replay starts from the nearest checkpoint. Needs a `World.from_state()` constructor; the hash check still guards it. |
+| M28.7 Checkpoints (stretch), **done** | L | `questless.snapshot`: a copy of the world beside its save, so an old one opens fast. The hash check still guards it, and a full replay never reads it. |
 
 **Tests:** a report of a planted bug reproduces; after the fix, it reports "not reproduced"; a
 tampered save reports "replay mismatch"; bisect finds the planted commit in a test repo.

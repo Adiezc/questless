@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, laws, persistence, pieces, steering
+from questless import bugreport, laws, persistence, pieces, snapshot, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
@@ -82,11 +82,30 @@ class Simulation:
         return cls(build_world(cfg))
 
     @classmethod
-    def load(cls, path: str | Path) -> Simulation:
-        return cls(persistence.load(path))
+    def load(cls, path: str | Path, *, quick: bool = False) -> Simulation:
+        """Open a save by replaying it from day 0, which proves that nothing in it was changed.
+        ``quick`` starts from the copy ``save(path, quick=True)`` left beside it, if it fits: fast
+        for an old world, but whoever could write that file is trusted."""
+        if not quick:
+            return cls(persistence.load(path))
+        world, log = persistence.resume(path)
+        sim = cls(world)
+        sim._log = log
+        return sim
 
-    def save(self, path: str | Path) -> Path:
-        return persistence.save(self.world, path)
+    def save(self, path: str | Path, *, quick: bool = False) -> Path:
+        """Write a save. ``quick`` also leaves a copy of the world beside it, ending in
+        ``.snapshot``, for ``load(path, quick=True)``."""
+        saved = persistence.save(self.world, path)
+        if quick:
+            self.save_snapshot(path)
+        return saved
+
+    def save_snapshot(self, path: str | Path) -> None:
+        """Leave a copy of the world as it is now beside the save at ``path``."""
+        self._events()
+        assert self._log is not None
+        snapshot.write(Path(path), self.world, self._log)
 
     def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
         """A self-replaying bug report: this run's save, plus what you saw as a checkable
@@ -854,10 +873,13 @@ class Seat(Simulation):
     def seat(self, player_id: str) -> Seat:
         raise ActionError("only whoever runs this world can hand out seats")
 
-    def save(self, path: str | Path) -> Path:
+    def save(self, path: str | Path, *, quick: bool = False) -> Path:
         raise ActionError(
             "only whoever runs this world can save it: a save holds what everyone did"
         )
+
+    def save_snapshot(self, path: str | Path) -> None:
+        self.save(path)
 
     def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ActionError("only whoever runs this world can report it: a report holds the save")
