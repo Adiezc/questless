@@ -766,8 +766,9 @@ with npcs_tab:
     st.dataframe(pd.DataFrame(rows), hide_index=True, height=420)
 
 with guilds_tab:
-    cols = st.columns(len(s.world.guilds) or 1)
-    for col, gid in zip(cols, sorted(s.world.guilds), strict=False):
+    open_guilds = [gid for gid, g in sorted(s.world.guilds.items()) if g.is_open]
+    cols = st.columns(len(open_guilds) or 1)
+    for col, gid in zip(cols, open_guilds, strict=False):
         g = s.guild(gid)
         with col:
             st.metric(

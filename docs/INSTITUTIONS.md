@@ -280,6 +280,7 @@ with their money. Everything has a default, so you can leave it out.
 | `untaxed` | 1000 | An institution's own money above this pays the town's levy |
 | `save_above`, `save_share`, `withdraw_below` | 150, 0.1, 60 | When people save and when they take savings out |
 | `feared_risk` | 0.05 | Least share of days people expect to be out of work, when they weigh up insurance. Rescuers of an insurer are repaid only from what is left after a month of claims at this rate |
+| `max_dues` | 0.2 | Largest share of a day's gain [a player's guild](GUILDS.md) may take |
 | `news_share` | 0.05 | Share of the coin a rumour would tie up that people pay to know if it's true |
 | `payback_days` | 120 | How soon a course must earn back its cost before anyone signs up. Insurance is worth less the more of this time its wait takes up |
 
@@ -309,5 +310,6 @@ more hunger.
 - There are no arguments, appeals against a ruling, or juries (M29).
 - A player can't be hired, judged or dismissed for how well they do the job.
 - Courts hear only overdue loans, not abandoned quests or disputes between players.
-- Guilds aren't charters yet, and there are no pirate crews.
+- Guilds have [their own kind of charter](GUILDS.md), not duties in this one. There are no pirate
+  crews.
 - Appeals ask only for coin. A bank can't ask you to get its borrowers working again.

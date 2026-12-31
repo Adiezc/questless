@@ -355,11 +355,14 @@ def _candidates(world: World, board: ContractBoard) -> list[Candidate]:
             backlog = site_backlog(world, state.good)
             owners_guild = {world.npcs[n].guild_id for n in backlog}
             gid = owners_guild.pop() if len(owners_guild) == 1 else None
+            if gid and not world.guilds[gid].is_open:
+                gid = None
             requester = guild_account(gid) if gid else TOWN
             transport_cands.append(
                 Candidate(ContractKind.TRANSPORT, requester, state.good, backlog, [state], gid)
             )
 
+    served = {(b, str(c.good)) for c in board.live() for b in c.beneficiaries}
     individual = [
         Candidate(
             ContractKind.PROCUREMENT,
@@ -372,9 +375,18 @@ def _candidates(world: World, board: ContractBoard) -> list[Candidate]:
         )
         for s in needs
         if s.subject != TRANSPORT
+        # Someone still on a closed guild's books has nobody pooling for them, so they ask alone
+        # for whatever its last quest isn't bringing.
+        and not (_between_guilds(world, s.subject) and (s.subject, str(s.good)) in served)
     ]
     individual.sort(key=lambda c: (-c.needs[0].days * c.needs[0].unmet, c.requester, c.good))
     return pooled_cands + transport_cands + individual
+
+
+def _between_guilds(world: World, npc_id: str) -> bool:
+    """Still on the books of a closed guild, because a quest is being done for them already."""
+    guild = world.guilds.get(world.npcs[npc_id].guild_id or "")
+    return guild is not None and not guild.is_open
 
 
 def _users(world: World, members: list[str], good: Asset) -> list[str]:
@@ -386,7 +398,7 @@ def _pooling_bodies(world: World) -> list[tuple[ContractKind, str, list[str], fl
     bodies: list[tuple[ContractKind, str, list[str], float, str | None]] = [
         (ContractKind.GUILD_SUPPLY, g.account, g.members, g.policy.emergency_threshold, gid)
         for gid, g in sorted(world.guilds.items())
-        if g.members
+        if g.members and g.is_open
     ]
     guards = [n.id for n in world.npcs_by_role(Role.GUARD)]
     if guards:
@@ -414,7 +426,7 @@ def _choose_funder(
     a single unit."""
     cfg = world.config.contracts
     guild = world.guilds.get(cand.guild_id) if cand.guild_id else None
-    if guild is not None:
+    if guild is not None and guild.is_open:
         guild_cap = int(
             world.ledger.balance(guild.account, Asset.COIN) * guild.policy.max_contract_share
         )

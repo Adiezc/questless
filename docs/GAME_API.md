@@ -71,6 +71,9 @@ day 0, so give a surprise crisis a neutral credit name.
 | `propose` | `by`, `pressure`, `days`, `why` and optionally `strength` | The proposal's id. For a world [steered by votes](STEERING.md) |
 | `vote` | `by`, `proposal`, `yes` (`true` or `false`) | The proposal's id. Voting again replaces your vote |
 | `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
+| `found_guild` | `guild_id`, `charter` ([GUILDS.md](GUILDS.md)) | Its id |
+| `run_guild` | `guild_id`, and any of `dues_rate` and the settings in [GUILDS.md](GUILDS.md) | Its id |
+| `close_guild` | `guild_id` | Its id |
 | `support` | `institution_id`, `coin` | Its id |
 | `rescue` | `appeal_id`, `coin` | The coin it still needs |
 | `close` | `institution_id` | Its id |
@@ -137,6 +140,7 @@ and ask for what came after it:
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
+| `guild.founded`, `guild.changed`, `guild.closed` | the guild, when a player founds, changes or closes one | its terms, except when closed |
 | `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling` (`ruling_by` when a player was the judge), `failed` and others |
 
 When people are `hoarding`, the shock's `data` also has a `good`.

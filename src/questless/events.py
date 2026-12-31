@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from questless.charter import GUILD_TERMS
 from questless.contracts.model import Status
 from questless.sim.entities import PLAYER
 from questless.sim.institutions import Event as InstitutionEvent
@@ -48,6 +49,7 @@ class EventLog:
         self._shocks: set[tuple[int, str]] = set()  # (index, "started" | "ended") announced
         self._caravans = list(world.pending_caravans)
         self._institution_events = 0
+        self._guilds_seen: dict[str, tuple[bool, dict[str, Any]]] = {}
         self._purse = _purse(world)
         self._institutions(world)
         self._announce_shocks(world)
@@ -62,6 +64,7 @@ class EventLog:
             self._player_trade(world, purse)
         self._contracts(world, purse["coin"] - self._purse["coin"])
         self._institutions(world)
+        self._guilds(world)
         if world.tick > self.tick:
             self._day(world)
         self._announce_shocks(world)
@@ -112,6 +115,26 @@ class EventLog:
         for e in news:
             text = e.render(names).removeprefix(f"Day {e.tick}: ")
             self._add(e.tick, f"institution.{e.kind}", e.institution, text, **e.facts)
+
+    def _guilds(self, world: World) -> None:
+        """Guilds that players founded, changed or closed."""
+        for gid, g in world.guilds.items():
+            if g.founder is None:
+                continue
+            terms = {"dues_rate": g.dues_rate, **{k: getattr(g.policy, k) for k in GUILD_TERMS}}
+            before, now = self._guilds_seen.get(gid), (g.is_open, terms)
+            if now == before:
+                continue
+            self._guilds_seen[gid] = now
+            who = "The player" if g.founder == PLAYER else g.founder
+            if before is None:
+                text = f"{who} founded {g.name}, with dues of {g.dues_rate:.0%}."
+                self._add(self.tick, "guild.founded", gid, text, founder=g.founder, **terms)
+            elif not g.is_open:
+                self._add(self.tick, "guild.closed", gid, f"{who} closed {g.name}.")
+            else:
+                text = f"{who} changed what {g.name} charges or offers."
+                self._add(self.tick, "guild.changed", gid, text, **terms)
 
     def _day(self, world: World) -> None:
         stats = world.stats[-1]

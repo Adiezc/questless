@@ -17,19 +17,20 @@ The player has no goods of their own: to deliver, they must *source* them.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from questless import steering, story
-from questless.charter import parse_charter
+from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guild, parse_terms
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import appeals, institutions, posts
+from questless.sim import appeals, founded, institutions, posts
 from questless.sim.alloc import allocate, ration
-from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Site
+from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Guild, Site
 from questless.sim.institutions import Decision
 from questless.sim.ledger import Asset
 from questless.sim.market import _worth_buying, budget, stock_target
@@ -278,11 +279,77 @@ def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
         raise ActionError(f"charter.treasury: put in at least {law.min_treasury} coin")
     if world.ledger.balance(PLAYER, Asset.COIN) < parsed.treasury:
         raise ActionError(f"founding it costs {parsed.treasury} coin")
-    running = [i for i in world.institutions.values() if i.founder == PLAYER and i.is_open]
-    if len(running) >= law.max_per_player:
-        raise ActionError(f"you already run {len(running)}, the most this world allows")
+    _check_running(world)
     institutions.found(world, inst_id, parsed, PLAYER)
     return inst_id
+
+
+def _check_running(world: World) -> None:
+    """Guilds and institutions count alike."""
+    running = sum(i.founder == PLAYER and i.is_open for i in world.institutions.values())
+    running += sum(g.founder == PLAYER and g.is_open for g in world.guilds.values())
+    if running >= world.config.law.max_per_player:
+        raise ActionError(f"you already run {running}, the most this world allows")
+
+
+def found_guild(world: World, guild_id: str, charter: dict[str, Any]) -> str:
+    """Start a guild with the player's own coin, for trades that already have one. People decide
+    for themselves whether to switch to it (sim/founded.py)."""
+    law = world.config.law
+    if not law.players_may_found or not world.config.guilds_enabled:
+        raise ActionError("this world doesn't let players found guilds")
+    if not isinstance(charter, dict):
+        raise ActionError("charter: expected a table")
+    try:
+        gid = _name(guild_id, "guild_id")
+        terms = parse_guild(charter, "charter", law)
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+    if gid in world.guilds:
+        raise ActionError(f"{gid!r} is taken")
+    if terms["name"].casefold() in {g.name.casefold() for g in world.guilds.values()}:
+        raise ActionError(f"there is already a guild called {terms['name']!r}")
+    trades = sorted({str(p) for g in world.config.guilds.values() for p in g.professions})
+    for trade in terms["professions"]:
+        if trade not in trades:
+            raise ActionError(f"no guild takes {trade!r}; choose from: {', '.join(trades)}")
+    if terms["treasury"] < law.min_treasury:
+        raise ActionError(f"charter.treasury: put in at least {law.min_treasury} coin")
+    if world.ledger.balance(PLAYER, Asset.COIN) < terms["treasury"]:
+        raise ActionError(f"founding it costs {terms['treasury']} coin")
+    _check_running(world)
+    founded.found(world, gid, terms, PLAYER)
+    return gid
+
+
+def run_guild(world: World, guild_id: str, **terms: Any) -> str:
+    """Change what your guild charges or offers, from today: ``dues_rate`` or any of
+    ``GUILD_TERMS``. Members who don't like it can leave when they next think it over."""
+    guild = _own_guild(world, guild_id)
+    unknown = sorted(set(terms) - {"dues_rate", *GUILD_TERMS})
+    if unknown or not terms:
+        raise ActionError(f"choose from: dues_rate, {', '.join(GUILD_TERMS)}")
+    try:
+        dues = terms.pop("dues_rate", None)
+        rate = guild.dues_rate if dues is None else parse_dues(dues, "guild", world.config.law)
+        policy = dataclasses.replace(guild.policy, **parse_terms(terms, "guild", world.config.law))
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+    guild.dues_rate, guild.policy = rate, policy
+    return guild_id
+
+
+def close_guild(world: World, guild_id: str) -> str:
+    """Close your guild. Its members go back to their trades' own guilds."""
+    founded.close(world, _own_guild(world, guild_id))
+    return guild_id
+
+
+def _own_guild(world: World, guild_id: str) -> Guild:
+    guild = world.guilds.get(guild_id) if isinstance(guild_id, str) else None
+    if guild is None or guild.founder != PLAYER or not guild.is_open:
+        raise ActionError(f"you don't run a guild called {guild_id!r}")
+    return guild
 
 
 def support(world: World, institution_id: str, coin: int) -> str:
@@ -407,6 +474,9 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "propose": propose,
     "vote": vote,
     "found": found,
+    "found_guild": found_guild,
+    "run_guild": run_guild,
+    "close_guild": close_guild,
     "support": support,
     "rescue": rescue,
     "close": close,
