@@ -88,7 +88,7 @@ for every rule the world began with and everything everybody did up to that day,
 years later, it tells you whether that is the world you lived in:
 
 ```bash
-questless ark check found.ark --seal 120:9f2c… --key your-key
+questless ark check found.ark --seal 120:9f2c… --key=your-key
 ```
 
 A seal that fits is strong evidence. One that doesn't can also mean that whoever ran the world lost the key it was

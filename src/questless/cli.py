@@ -263,7 +263,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ck.add_argument("ark")
     ck.add_argument("--seal", help="a seal a player wrote down: is this the history it was for?")
-    ck.add_argument("--key", help="a player's key: whose place does it open?")
+    ck.add_argument("--key", help="a player's key: whose place does it open? (--key=KEY)")
     dr = arks.add_parser("drill", help="practise starting it again, leaving nothing behind")
     dr.add_argument("ark")
     op = arks.add_parser("open", help="unpack an ark to a new folder, ready to run")

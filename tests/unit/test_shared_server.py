@@ -108,6 +108,14 @@ def test_a_world_with_no_password_makes_a_host_key():
         assert client.post("/v1/players", {"id": "ada"})[0] == 401
 
 
+def test_a_key_never_looks_like_an_option(monkeypatch):
+    """`questless ark check --key -abc` can't be read."""
+    game = Game(load_scenario(bundled.find_scenario("shared_town")))
+    made = iter(["-" + "a" * 31, "b" * 32])
+    monkeypatch.setattr("questless.server.secrets.token_urlsafe", lambda n: next(made))
+    assert game.join("ada")["key"] == "b" * 32
+
+
 def test_a_new_key_ends_the_old_one(table):
     old = table.keys["ada"]
     table.keys["ada"] = table.post("host", "/v1/players/ada/key")[1]["key"]

@@ -212,6 +212,8 @@ class Game:
         with self.lock:
             self.sim.seat(player_id)
             key = secrets.token_urlsafe(24)
+            while key.startswith("-"):  # a command line would take it for an option
+                key = secrets.token_urlsafe(24)
             self._set_keys({**self.keys, player_id: _hashed(key)})
             return {"id": player_id, "key": key}
 
