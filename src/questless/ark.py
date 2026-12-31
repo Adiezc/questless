@@ -29,7 +29,6 @@ import zipfile
 import zlib
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, replace
-from datetime import date
 from pathlib import Path
 from typing import IO, Any
 
@@ -241,7 +240,8 @@ def _game_files(
     size = 0
 
     def unreadable(exc: OSError) -> None:
-        left_out.append(f"{exc.filename}, which couldn't be read: {exc.strerror}")
+        inside = Path(exc.filename).relative_to(game).as_posix()
+        left_out.append(f"game/{inside}, which couldn't be read: {exc.strerror}")
 
     for folder, folders, names in os.walk(game, onerror=unreadable):
         folders[:] = sorted(f for f in folders if not f.startswith("."))
@@ -562,15 +562,15 @@ def open_ark(
         if keeper is not None:
             raise ArkError("this world made no promise, so there is nothing to take over: open it")
     elif keeper is not None:
-        now = today or str(promise.today())
+        overrule: dict[str, Any] = {"trust_clock": True} if trust_clock else {}
         apply_action(
             world,
             "hand_over",
             keeper=keeper,
             why=why or "They carried it on from a copy.",
-            today=now,
-            agreed=trust_clock and promise.wrong_clock(world, date.fromisoformat(now)) is not None,
+            today=today or str(promise.today()),
             origin=ark.manifest["state_hash"],
+            **overrule,
         )
     elif not practice:
         raise ArkError("say who takes the world over (--keeper NAME), or only try it (--practice)")
@@ -582,6 +582,8 @@ def open_ark(
         new = Path(part, "world")
         _unpack(checked, new)
         if there:  # it may be a disk of its own, or where somebody is working, so fill it
+            if any(item != Path(part) for item in folder.iterdir()):  # checking takes a while
+                raise ArkError(f"something else was put in {folder} meanwhile, so it isn't empty")
             for item in list(new.iterdir()):
                 os.replace(item, folder / item.name)
         else:

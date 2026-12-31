@@ -168,6 +168,23 @@ def test_a_wrong_clock_grants_nothing():
     assert promise.gone_silent(sim.world, date(2032, 8, 3))
 
 
+def test_a_trusted_clock_still_waits_for_an_announced_end():
+    def take(sim, today):
+        sim.act("hand_over", keeper="mira", why="Gone", today=today, trust_clock=True)
+
+    sim = world()
+    sim.act("check_in", today="2032-01-01")
+    sim.act("announce_end", last="2032-12-01", why="Money", today="2032-01-01")
+    sim.act("check_in", today="2099-01-01")
+    with pytest.raises(ActionError, match="until 2032-12-01"):
+        take(sim, "2032-06-01")
+    take(sim, "2032-12-02")
+    assert sim.world.standing.latest == "2032-12-02"
+    sim = world()  # an end that was announced on a wrong date doesn't lock everybody out
+    sim.act("announce_end", last="2100-01-01", why="Money", today="2099-01-01")
+    take(sim, "2032-06-01")
+
+
 def test_the_last_day_is_still_the_keepers():
     sim = world()
     sim.act("announce_end", last="2032-04-01", why="Money.", today="2032-01-02")

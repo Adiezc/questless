@@ -253,14 +253,21 @@ def call_off_end(world: World, today: str) -> str:
 
 
 def hand_over(
-    world: World, keeper: str, why: str, today: str, agreed: bool, origin: str | None
+    world: World,
+    keeper: str,
+    why: str,
+    today: str,
+    agreed: bool,
+    origin: str | None,
+    trust_clock: bool,
 ) -> str:
     from questless.steering import _person
 
     promise, now = _promise(world), _date(today, "today")
     keeper, why = _person(keeper, "keeper"), _why(why)
-    if not isinstance(agreed, bool):
-        raise ConfigError("agreed: expected true or false")
+    for name, flag in (("agreed", agreed), ("trust_clock", trust_clock)):
+        if not isinstance(flag, bool):
+            raise ConfigError(f"{name}: expected true or false")
     if origin is not None and not (
         isinstance(origin, str) and re.fullmatch(r"[0-9a-f]{64}", origin)
     ):
@@ -269,8 +276,11 @@ def hand_over(
         raise ConfigError(
             f"only {_and(promise.successors)} may carry this world on, not {keeper!r}"
         )
-    if not agreed and (reason := still_kept(world, now)):
+    overruled = trust_clock and wrong_clock(world, now) is not None
+    if not agreed and (reason := _running(world, now) if overruled else still_kept(world, now)):
         raise ConfigError(reason)
+    if overruled:  # or the wrong date would still count against the new keeper
+        world.standing.latest = None
     world.standing.keepers.append(Keeper(keeper, str(now), world.tick, why, origin))
     world.standing.ending = None
     _sign(world, now)
@@ -317,6 +327,17 @@ def wrong_clock(world: World, today: date) -> str | None:
         f"the last sign of life is from {seen}, but this computer's clock says {today}. Check the "
         "clock"
     )
+
+
+def _running(world: World, today: date) -> str | None:
+    """What still stands in the way once the last sign of life is known to have a wrong date: an end
+    that was announced and hasn't come, unless that was said on a wrong date too."""
+    ending = world.standing.ending
+    if ending is None or has_ended(world, today):
+        return None
+    if (_date(ending.said, "said") - today).days > 2:
+        return None
+    return f"it was promised to run until {ending.last}, so it can be carried on after that"
 
 
 def gone_silent(world: World, today: date) -> bool:
@@ -430,6 +451,11 @@ def news(world: World, today: date | None = None) -> list[str]:
         out.append(f"{'It ended on' if ended else 'It ends on'} {s.ending.last}: {s.ending.why}")
     if s.last_sign:
         out.append(f"The last sign of life from whoever keeps it was on {s.last_sign}.")
+        if today is not None and wrong_clock(world, today):
+            out.append(
+                f"But today is {today} here, so one of those dates is wrong. Until whoever keeps "
+                "this world puts it right, their silence can't be counted."
+            )
     return out
 
 

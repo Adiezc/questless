@@ -758,12 +758,19 @@ def call_off_end(world: World, today: str) -> str:
 
 
 def hand_over(
-    world: World, keeper: str, why: str, today: str, agreed: bool = False, origin: str | None = None
+    world: World,
+    keeper: str,
+    why: str,
+    today: str,
+    agreed: bool = False,
+    origin: str | None = None,
+    trust_clock: bool = False,
 ) -> str:
     """``keeper`` runs the world from now on. Unless its last keeper has ``agreed``, that takes an
     end that has come, or a long enough silence. ``origin`` is the state hash of the copy they
-    start from."""
-    return _kept(promise.hand_over, world, keeper, why, today, agreed, origin)
+    start from. ``trust_clock`` says that a last sign of life with a date still to come was the
+    wrong one, so it doesn't count."""
+    return _kept(promise.hand_over, world, keeper, why, today, agreed, origin, trust_clock)
 
 
 def _kept(action: Callable[..., str], world: World, *args: Any) -> str:

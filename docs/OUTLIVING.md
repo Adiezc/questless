@@ -45,7 +45,7 @@ the world on. Changing it means a new world.
 | The promise | What the engine does |
 |---|---|
 | Notice | Refuses an end sooner than `notice_days` from today, or from the latest date on record if the clock was set back. The date can be put off. After calling it off, a new end needs full notice again |
-| Copies | The server gives a copy to those the promise names, and to **every player** from the moment an end is announced or you have been silent for `silence_days` |
+| Copies | The server gives a copy to those the promise names, and to **every player** from the moment an end is announced or you have been silent for `silence_days`. While your last sign of life has a date still to come, silence can't be counted: `serve` warns you, and checking in again with the right date fixes it |
 | Its history | Refuses to restart the world from day 0 once somebody has joined |
 | Handover | Lets somebody take over only once the last day has passed, you have gone silent or you agree, and only if the promise allows them |
 | Power | When they do, the studio and any game master lose their say over [what happens to the world](STEERING.md). The players vote from that day, or the new keeper takes their place |

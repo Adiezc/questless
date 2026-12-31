@@ -152,8 +152,15 @@ class Game:
                 shutil.copy2(theirs, theirs.with_name(theirs.name + ".old"))
                 self.warnings.append(f"{theirs} is another world's. A copy ends in .keys.old.")
             self.seal_key = promise.SealKey.new(self.sim.world)
-        if self.config.promise and self.sim.day > ark.MOST_DAYS:
-            self.warnings.append("Copies of a world this old need --large to be opened.")
+        if self.config.promise:
+            size = self.save.stat().st_size if self.save and self.save.exists() else 0
+            if ark.is_large(size, self.sim.day):
+                self.warnings.append("Copies of a world this large need --large to be opened.")
+            if wrong := promise.wrong_clock(self.sim.world, self.today()):
+                self.warnings.append(
+                    f"{wrong[0].upper()}{wrong[1:]}. If it is right, give a sign of life now, or "
+                    "players can't count your silence (POST /v1/promise/check-in)."
+                )
         if self.sim.world.players and self.save:
             file = persistence.keys_beside(self.save)
             if lost := len(self.sim.world.players) - len(self.keys):

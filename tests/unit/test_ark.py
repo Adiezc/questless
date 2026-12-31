@@ -371,7 +371,7 @@ def test_lost_keys_are_never_a_surprise(kept, tmp_path):
     persistence.save(game.sim.world, moved)  # without the keys beside it
     made = ark.make(moved, tmp_path / "w.ark")
     assert any("keys of 2 of its 2" in line for line in made.manifest["left_out"])
-    server = Game(None, save=moved)
+    server = Game(None, save=moved, today=lambda: date(2032, 1, 2))
     assert len(server.warnings) == 2 and "will not fit" in server.warnings[1]
     assert not kept[0].warnings
     assert server.promise()["seal"] != seal
@@ -433,6 +433,22 @@ def test_opening_into_a_folder_that_is_there(one, tmp_path, monkeypatch):
     assert not list((tmp_path / "empty").glob(".opening*"))
 
 
+def test_a_file_that_turns_up_while_opening_is_kept(one, tmp_path, monkeypatch):
+    folder = tmp_path / "there"
+    folder.mkdir()
+    unpack = ark._unpack
+
+    def slowly(*args):
+        (folder / "world.json").write_text("MINE")
+        unpack(*args)
+
+    monkeypatch.setattr(ark, "_unpack", slowly)
+    with pytest.raises(ark.ArkError, match="isn't empty"):
+        ark.open_ark(one, folder, practice=True)
+    assert [p.name for p in folder.iterdir()] == ["world.json"]
+    assert (folder / "world.json").read_text() == "MINE"
+
+
 def test_a_date_still_to_come_needs_somebodys_word(kept, tmp_path):
     game, _, day = kept
     day.now = date(2090, 1, 1)
@@ -442,7 +458,14 @@ def test_a_date_still_to_come_needs_somebodys_word(kept, tmp_path):
     how = {"keeper": "mira", "today": "2032-09-01"}
     with pytest.raises(ActionError, match="Check the clock"):
         ark.open_ark(path, tmp_path / "x", **how)
-    ark.open_ark(path, tmp_path / "x", trust_clock=True, **how)
+    warned = Game(None, save=tmp_path / "s" / "world.json", today=lambda: date(2032, 9, 1))
+    assert any("Check the clock" in w for w in warned.warnings)
+    assert "one of those dates is wrong" in warned.promise()["news"][-1]
+    world = ark.open_ark(path, tmp_path / "x", trust_clock=True, **how).world
+    # The history says what happened, and the wrong date doesn't bind who took over.
+    assert world.actions[-1]["args"]["trust_clock"] is True
+    assert not world.actions[-1]["args"].get("agreed")
+    assert world.standing.latest == "2032-09-01"
     day.now = date(2032, 1, 3)
     game.keep_promise("check-in", {})
     path.write_bytes(game.copy())
