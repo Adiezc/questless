@@ -1010,8 +1010,8 @@ M35's roads, `sim/shocks.py`, `app/` (dependency view).
 | Task | Size | How |
 |---|---|---|
 | M55.0 Chain as a graph **(can start now)** | S | `causes.graph(world, contract)` returns the chain's evidence as nodes and its `caused_by` links as edges, as JSON. Useful today for M15's map and M25's wiki. |
-| M55.1 Cross-region edges | M | When a region's input shortage traces to goods that stopped arriving, the walk continues into the sending region through the transit ledger's records. Bounded by depth and by the number of regions visited. |
-| M55.2 Link failure shock | S | A shock kind that closes one route (a bridge or a road) for N days, with its own evidence. |
+| M55.1 Cross-region edges **(done for realms of towns: `Realm.causes`, see [REALMS.md](REALMS.md))** | M | When a region's input shortage traces to goods that stopped arriving, the walk continues into the sending region through the transit ledger's records. Bounded by depth and by the number of regions visited. |
+| M55.2 Link failure shock **(done for realms of towns: `[[shocks]]` in a realm file; the road's part isn't yet evidence that can be measured again)** | S | A shock kind that closes one route (a bridge or a road) for N days, with its own evidence. |
 | M55.3 Dependency ranking | M | For a chosen site, fork the world once per nearby link, cut that link for 30 days and measure the site's loss (hungry NPC-days, output). Rank links by loss and cache the result per run. |
 | M55.4 Maintenance quests | M | The top-ranked links attract funded maintenance contracts (R4); the evidence cites the loss from the forked replay. |
 | M55.5 Dependency view | S | A ranked list and a map overlay of the critical links for the selected site. |

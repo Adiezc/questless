@@ -12,6 +12,7 @@ Starting from the contract's good, each step asks the recorded statistics a conc
 - Was transport capacity cut?
 - Did word of a shortage make people hoard it, so that much of what buyers asked for was to put by?
 - Did pirates carry much of it off on the way to market?
+- In a realm, did less of it than usual come by road? (``questless.realm`` then asks its neighbours)
 - Did the price spike?
 
 Only facts that pass their threshold become evidence, every measured fact carries its metric key
@@ -44,6 +45,8 @@ SHARE_RISE = 0.15  # rise in a profession's idle/hungry/broken share that counts
 PRICE_SPIKE = 1.25
 PUT_BY = 0.2  # share of what buyers ask for that must be hoarding before word of it is a cause
 ROBBED = 0.1  # share of what is made that must be carried off before raids are a cause
+IMPORTED = 0.1  # share of what people get that must come by road before a fall in it is a cause
+IMPORTS_FELL = "imports_fell"
 MAX_DEPTH = 3
 SHOCK_MARGIN = 7  # days a shock's effect can outlast it (stocks run down after it ends)
 # A site's output counts as recovered from a shock once its 7-day mean is back above
@@ -147,7 +150,52 @@ def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> list[int]:
         _note_parent(walk, good)
     drop = _production_drop(walk, good, depth)
     drops = [drop] if drop is not None else []
-    return [*drops, *_robbed(walk, good), *_hoarding(walk, good)]
+    return [*drops, *_imports_fell(walk, good), *_robbed(walk, good), *_hoarding(walk, good)]
+
+
+def _imports_fell(walk: _Walk, good: Asset) -> list[int]:
+    """Less than usual brought by wagons, where they bring a real part of what people get. Not while
+    plenty waits in the traders' yards: then the road isn't why people go without."""
+    world = walk.world
+    if world.config.traders is None:
+        return []
+    key, normal_key = ("landed", str(good), RECENT_DAYS), ("landed", str(good), BASELINE_DAYS)
+    now, normal = measure(world, key, world.tick), measure(world, normal_key, walk.base_tick)
+    made = measure(world, ("produced", str(good), BASELINE_DAYS), walk.base_tick)
+    if not normal or normal < IMPORTED * (normal + made) or now >= DROP * normal:
+        return []
+    so_far = world.stats[: world.tick + 1]
+    if sum(s.landed[good] - s.came_in[good] for s in so_far) >= normal:  # a usual day's, unsold
+        return []
+    return [
+        walk.add(
+            Evidence(
+                world.tick,
+                IMPORTS_FELL,
+                f"market:{good}",
+                "units_by_road_per_day",
+                now,
+                threshold=round(DROP * normal, 2),
+                baseline=normal,
+                measure=(key, world.tick),
+                baseline_measure=(normal_key, walk.base_tick),
+            )
+        )
+    ]
+
+
+def scarcity(world: World, good: Asset, since: int, tick: int) -> list[Evidence]:
+    """Why ``good`` was short on day ``tick``, for a shortage that began on day ``since``, from the
+    world's records: what ``build_chain`` would have found that day. For a town whose neighbours
+    went without because of it."""
+    now, world.tick = world.tick, tick
+    try:
+        walk = _Walk(world, _base_tick(world, since), since)
+        if walk.base_tick >= RECENT_DAYS:
+            _explain_scarcity(walk, good, depth=0)
+        return walk.chain
+    finally:
+        world.tick = now
 
 
 def _production_drop(walk: _Walk, good: Asset, depth: int) -> int | None:

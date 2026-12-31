@@ -1,0 +1,23 @@
+# Three Valleys in a bad year. Expect: the mine at Stonepit caves in, and smiths in Anvil, a day's
+# walk away, run out of ore. Later, snow closes the road between Harrow and Stonepit.
+# SPDX-License-Identifier: MIT
+
+[realm]
+extends = "three_valleys.toml"
+name = "Hard Winter"
+description = "Three Valleys, with a cave-in at Stonepit on day 40 and snow on its road from day 80."
+
+[[towns.stonepit.change.shocks]]
+name = "Cave-in at the mine"
+effect = "site_output"
+site = "mine"
+start = 40
+duration = 30
+factor = 0.1
+
+[[shocks]]
+name = "Snow on the pass"
+between = ["harrow", "stonepit"]
+start = 80
+duration = 20
+factor = 0.0

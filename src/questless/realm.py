@@ -23,7 +23,7 @@ import hashlib
 import json
 import os
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -48,7 +48,16 @@ from questless.config import (
     read_toml,
     to_dict,
 )
+from questless.contracts.causes import (
+    BASELINE_DAYS,
+    DROP,
+    IMPORTED,
+    IMPORTS_FELL,
+    RECENT_DAYS,
+    scarcity,
+)
 from questless.contracts.model import Contract
+from questless.contracts.provenance import Evidence
 from questless.persistence import ReplayMismatch
 from questless.player import ActionError
 from questless.sim.alloc import split
@@ -60,6 +69,9 @@ from questless.sim.world import build_world
 FORMAT = "questless-realm/1"
 MOST = 1_000_000  # units on a road, or days: far more than any realm needs
 USE_DAYS = 7  # days averaged to tell how much of a good a town gets through
+
+
+STILL_SENT = 7  # days before a road's trouble in which a good must have used it
 
 
 @dataclass(frozen=True)
@@ -137,21 +149,50 @@ class Shipment:
     load: Mapping[str, int]  # goods and coin
 
 
+@dataclass(frozen=True, slots=True)
+class Cause:
+    """One fact behind a quest. ``town`` is where it was measured, or ``None`` for a road."""
+
+    town: str | None
+    text: str
+    evidence: Evidence | None = None  # of a town, which can be measured again
+    road: str | None = None
+    shock: str | None = None  # what slowed or closed the road
+
+
 def load_realm(path: str | Path) -> RealmConfig:
-    """Read a realm file. Each town's ``world`` is a path from the file's own folder, and its
+    """Read a realm file. ``[realm] extends`` merges it over another, as for worlds.
+    Each town's ``world`` is a path from the file's own folder, and its
     ``change`` is merged over that world as ``extends`` does."""
     path = Path(path).resolve()
-    data = read_toml(path)
+    data = _read_realm(path, ())
     try:
         towns = data.get("towns")
         if isinstance(towns, Mapping):
-            data["towns"] = {tid: _read_town(tid, t, path) for tid, t in towns.items()}
+            data["towns"] = {tid: _read_town(tid, t) for tid, t in towns.items()}
         return parse_realm(data)
     except ConfigError as exc:
         raise ConfigError(f"{path}: {exc}") from None
 
 
-def _read_town(town_id: str, table: Any, path: Path) -> dict[str, Any]:
+def _read_realm(path: Path, seen: tuple[Path, ...]) -> dict[str, Any]:
+    if path in seen:
+        raise ConfigError(f"{path}: circular 'extends'")
+    data = read_toml(path)
+    towns = data.get("towns")
+    for town in towns.values() if isinstance(towns, dict) else ():
+        if isinstance(town, dict) and isinstance(town.get("world"), str):
+            town["world"] = str(path.parent / town["world"])  # from the file that says it
+    top = data.get("realm")
+    parent = top.pop("extends", None) if isinstance(top, dict) else None
+    if parent is None:
+        return data
+    if not isinstance(parent, str):
+        raise ConfigError(f"{path}: realm.extends: expected the path of a file, got {parent!r}")
+    return _deep_merge(_read_realm((path.parent / parent).resolve(), (*seen, path)), data)
+
+
+def _read_town(town_id: str, table: Any) -> dict[str, Any]:
     where = f"towns.{town_id}"
     _keys(table, where, required={"world"}, optional={"name", "change"})
     if not isinstance(table["world"], str):
@@ -161,7 +202,7 @@ def _read_town(town_id: str, table: Any, path: Path) -> dict[str, Any]:
         raise ConfigError(f"{where}.change: expected a table")
     if "credits" in change:
         raise ConfigError(f"{where}.change.credits: the engine writes these")
-    world = _deep_merge(load_raw(path.parent / table["world"]), change)
+    world = _deep_merge(load_raw(table["world"]), change)
     return {"world": world, **{k: table[k] for k in ("name",) if k in table}}
 
 
@@ -545,11 +586,12 @@ class Realm:
         held = self.towns[town_id].world.ledger.holdings(trader_account(house))
         return {a: q for a, q in held.items() if a is not Asset.COIN}
 
-    def road_factor(self, route: str) -> float:
-        """The share of what a road carries that can set off today."""
+    def road_factor(self, route: str, day: int | None = None) -> float:
+        """The share of what a road carries that can set off today, or on another ``day``."""
+        day = self.day if day is None else day
         factor = 1.0
         for s in self.config.shocks:
-            if s.route == route and s.active(self.day):
+            if s.route == route and s.active(day):
                 factor *= s.factor
         return factor
 
@@ -571,6 +613,126 @@ class Realm:
     def contracts(self, status: str | None = None) -> list[tuple[str, Contract]]:
         """Every town's quests, as (town, quest). Ids start again in each town."""
         return [(t, c) for t, town in self.towns.items() for c in town.contracts(status)]
+
+    def explain(self, town_id: str, contract_id: str) -> list[str]:
+        """Why a quest exists, root causes first, following shortages into the towns that used to
+        send the goods. ``town(id).explain`` stops at the town's own records."""
+        return [
+            c.text if c.town in (None, town_id) else f"{self._name(c.town)}, {c.text}"
+            for c in self.causes(town_id, contract_id)
+        ]
+
+    def causes(self, town_id: str, contract_id: str) -> list[Cause]:
+        """``explain`` as data. What was found elsewhere comes before the fact it led to. No town
+        is asked the same thing twice, and nothing is said twice."""
+        contract = self.town(town_id).contract(contract_id)
+        found = self._follow(town_id, contract.provenance.chain, frozenset({town_id}), set())
+        return list(dict.fromkeys(found))
+
+    def _follow(
+        self,
+        town_id: str,
+        chain: Iterable[Evidence],
+        path: frozenset[str],
+        asked: set[tuple],
+    ) -> list[Cause]:
+        names = self.towns[town_id].world.display_names()
+        out: list[Cause] = []
+        for ev in chain:
+            if ev.kind == IMPORTS_FELL and ev.baseline_measure is not None:
+                good = Asset(ev.subject.removeprefix("market:"))
+                out += self._upstream(town_id, good, ev.baseline_measure[1], ev.tick, path, asked)
+            out.append(Cause(town_id, ev.render(names), ev))
+        return out
+
+    def _upstream(
+        self,
+        to: str,
+        good: Asset,
+        normal_end: int,
+        day: int,
+        path: frozenset[str],
+        asked: set[tuple],
+    ) -> list[Cause]:
+        """Why less of ``good`` reached ``to``: each neighbour that used to send it and sends less,
+        with whatever held up the road and whatever made it scarce there."""
+        out: list[Cause] = []
+        # What arrives today set off ``route.days`` ago.
+        usual = {
+            r.id: self.sent(r.other(to), to, good, normal_end - r.days, BASELINE_DAYS)
+            for r in self._routes_of(to)
+        }
+        for route in self._routes_of(to):
+            origin, normal = route.other(to), usual[route.id]
+            until, before = day - route.days, normal_end - route.days
+            now = self.sent(origin, to, good, until, RECENT_DAYS)
+            if not normal or normal < IMPORTED * sum(usual.values()) or now >= DROP * normal:
+                continue
+            for s in self.config.shocks:
+                if s.route == route.id and self._held_up(s, route, origin, good, until):
+                    where = f"the road between {self._name(origin)} and {self._name(to)}"
+                    what = "closed" if not s.factor else f"could carry {s.factor:.0%} of its usual"
+                    text = f"Day {s.start}: {s.name}: {where} {what}."
+                    out.append(Cause(None, text, road=route.id, shock=s.name))
+            question = (origin, good, before, until)
+            if origin not in path and question not in asked:
+                asked.add(question)
+                # Wagons load in the morning, so what they carried was settled the day before.
+                there = scarcity(self.towns[origin].world, good, before, until - 1)
+                out += self._follow(origin, there, path | {origin}, asked)
+            text = (
+                f"Day {until}: {self._name(origin)} sent {self._name(to)} {now:g} "
+                f"{str(good).replace('_', ' ')} a day (normal {normal:g})."
+            )
+            out.append(Cause(None, text, road=route.id))
+        return out
+
+    def _held_up(
+        self, shock: RouteShock, route: RouteConfig, origin: str, good: Asset, until: int
+    ) -> bool:
+        """Whether the shock left no room on the road on one of the last few days, for a good that
+        was still being sent when the trouble began. A slowed road that still had room to spare
+        kept nothing from being sent, and neither did a road that the good had stopped using."""
+        lately = range(until - RECENT_DAYS + 1, until + 1)
+        if not any(self._no_room(shock, route, origin, day) for day in lately):
+            return False
+        began = shock.start
+        for s in sorted(self.config.shocks, key=lambda s: -s.start):
+            if (
+                s.route == route.id
+                and s.start < began
+                and self._no_room(s, route, origin, began - 1)
+            ):
+                began = s.start  # one closure straight after another
+        to = route.other(origin)
+        before = self.sent(origin, to, good, began - 1, STILL_SENT)
+        return self.sent(origin, to, good, until, RECENT_DAYS) < DROP * before
+
+    def _no_room(self, shock: RouteShock, route: RouteConfig, origin: str, day: int) -> bool:
+        """Whether the shock was on and wagons from ``origin`` took all the road could carry."""
+        if shock.factor >= 1 or not shock.active(day):
+            return False
+        loaded = sum(
+            sum(q for good, q in s.load.items() if good != str(Asset.COIN))
+            for s in self.shipments
+            if s.route == route.id and s.origin == origin and s.left == day
+        )
+        return loaded >= int(route.carries * self.road_factor(route.id, day))
+
+    def sent(self, origin: str, to: str, good: str, until: int, days: int) -> float:
+        """Units a day that set off from one town to another in the ``days`` days to ``until``."""
+        first = max(until - days + 1, 0)
+        if until < first:
+            return 0.0
+        units = sum(
+            s.load.get(str(good), 0)
+            for s in self.shipments
+            if s.origin == origin and s.to == to and first <= s.left <= until
+        )
+        return round(units / (until - first + 1), 2)
+
+    def _name(self, town_id: str | None) -> str:
+        return self.config.towns[town_id].name if town_id else ""
 
     def carried(self) -> dict[tuple[str, str], Counter[str]]:
         """Units sent so far from one town to another, coin included."""

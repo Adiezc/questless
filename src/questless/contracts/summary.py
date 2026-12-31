@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 # The middle step that best explains the shortage, in order of preference.
 MIDDLE = (
     "production_drop",
+    "imports_fell",
     "robbed",
     "transport_backlog",
     "stocking_up",
@@ -68,6 +69,9 @@ def _middle(e: Evidence) -> str:
         )
     if e.kind == "transport_backlog":
         return f"{_num(e.value)} {good} sat waiting at the sites."
+    if e.kind == "imports_fell":
+        now, usual = _num(e.value), _num(e.baseline or 0)
+        return f"{good.capitalize()} coming by road fell to {now}/day from {usual}."
     if e.kind == "robbed":
         return f"Raiders carried off {_num(e.value)} {good} a day."
     if e.kind == "stocking_up":

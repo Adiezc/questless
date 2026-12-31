@@ -32,6 +32,8 @@ def unload(world: World, house: str, load: Mapping[str, int]) -> dict[Asset, int
     me = trader_account(house)
     for name, qty in sorted(load.items()):
         world.ledger.arrive(me, Asset(name), qty, tick=world.tick, reason="by road")
+        if name != Asset.COIN:
+            world.landed[Asset(name)] += qty
     sold: dict[Asset, int] = {}
     for good in world.goods:
         if held := world.ledger.balance(me, good):

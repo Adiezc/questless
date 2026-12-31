@@ -95,7 +95,10 @@ class TickStats:
     coin_gini: float = 0.0  # over NPC wallets after the market clears (M58)
     coin_top10_share: float = 0.0  # share of NPC coin held by the richest 10%
     wealth_gini: float | None = None  # NPC coin plus claims at their price (M60); None while off
-    came_in: Counter[Asset] = field(default_factory=Counter)  # bought from other towns' traders
+    landed: Counter[Asset] = field(
+        default_factory=Counter
+    )  # unloaded in other towns' traders' yards
+    came_in: Counter[Asset] = field(default_factory=Counter)  # bought from those traders
     went_out: Counter[Asset] = field(default_factory=Counter)  # and sold to them
     moves: list = field(default_factory=list)  # job switches today (mobility.Move); empty if off
 
@@ -119,6 +122,7 @@ class World:
     # What each player has bought from people today, by day and good. The actions rebuild it.
     bought: dict[tuple[int, Asset], Counter[str]] = field(default_factory=dict)
     # Units people bought from and sold to trading houses since the last day ended (sim/roads.py).
+    landed: Counter[Asset] = field(default_factory=Counter)
     came_in: Counter[Asset] = field(default_factory=Counter)
     went_out: Counter[Asset] = field(default_factory=Counter)
     actor: str = PLAYER  # whose turn it is while an action runs (questless.player)
@@ -154,7 +158,10 @@ class World:
         if self.config.steering is not None:
             steering.take_turn(self)
         stats = TickStats(
-            tick=self.tick, came_in=Counter(self.came_in), went_out=Counter(self.went_out)
+            tick=self.tick,
+            landed=Counter(self.landed),
+            came_in=Counter(self.came_in),
+            went_out=Counter(self.went_out),
         )
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
@@ -191,6 +198,7 @@ class World:
         if self.institutions:
             paid_out.update(institutions.lend(self))
         stats.market = clear_market(self, stats.produced, stats.consumed)
+        self.landed.clear()
         self.came_in.clear()
         self.went_out.clear()
         stats.prices = dict(self.prices)
@@ -396,7 +404,12 @@ class World:
         }
 
     def _road_state(self) -> dict:
-        crossed = {**self.ledger.crossings(), "came_in": self.came_in, "went_out": self.went_out}
+        # ``landed`` is left out: it's only evidence, and what arrived is among the crossings.
+        crossed = {
+            **self.ledger.crossings(),
+            "came_in": self.came_in,
+            "went_out": self.went_out,
+        }
         return {k: {str(a): q for a, q in sorted(v.items())} for k, v in crossed.items()}
 
     def state_hash(self) -> str:

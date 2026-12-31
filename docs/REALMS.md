@@ -1,7 +1,6 @@
 # Realms: worlds of several towns
 
-Status: towns, roads and trade work. A quest can't yet say that its cause lies in another town, the
-player can't travel, and one realm has one player (section 6).
+Status: towns, roads, trade and causes that cross towns work. The player can't travel yet, and one realm has one player (section 6).
 
 ```python
 from questless import Realm
@@ -17,6 +16,7 @@ realm.save("our-realm.json")
 ```bash
 uv run questless run three_valleys --brief     # each town, and what they sent each other
 uv run questless run two_stations              # the same idea in space
+uv run questless run hard_winter               # a mine caves in, and a road closes
 ```
 
 This is for the inside of one world, where every town has the same owner. Joining worlds that belong
@@ -62,6 +62,9 @@ duration = 20
 factor = 0.0                 # share of `carries` that can still set off
 ```
 
+`extends = "three_valleys.toml"` under `[realm]` starts from another realm file, as `hard_winter.toml` does.
+A list in the child, such as `[[routes]]` or `[[shocks]]`, replaces the parent's.
+
 Towns can come from different world files, with different goods and laws. They trade the goods that both know
 by the same id. A shared world, one with `[players]`, can't be a town yet.
 
@@ -83,6 +86,27 @@ While a road is closed its house sends nothing, coin included, and pays no haule
 A house deals only between its own two towns. A good passes through a town to a third only if people in
 the middle also use it.
 
+### Causes that cross towns
+
+When less of a good comes by road than usual, a quest says so, and the realm asks the towns that used to send
+it. `realm.explain("anvil", "C-0004")` follows the shortage back. Part of what it says:
+
+```text
+Stonepit, Day 40: The mine: cave-in at the mine factor set to 0.10 by an external shock.
+Stonepit, Day 63: Iron ore production output fell to 3.33/day (normal 37.60/day).
+Stonepit, Day 63: Tools production output fell to 0.67/day (normal 9.53/day).
+Day 64: Stonepit sent Anvil 0 tools a day (normal 2.17).
+Day 65: Market for tools: 0/day came by road (normal 2.23/day).
+```
+
+Causes come before what they led to. The days differ because wagons take time: what arrives on day 65 set off on
+day 64, bought from what Stonepit had after day 63. A road that closed, or that was slowed and full, is named too,
+if the good had still been using it in the week before. `realm.causes(...)` gives the same as
+data. `town.explain` and the quest's own record stop at the town's edge, so a town can still be checked alone.
+What the realm adds isn't stored: it's worked out from the towns' records and the list of wagons, and gives the
+same answer on any later day. It shows what fell together and in what order. It doesn't prove that the quest wouldn't
+exist otherwise, because a realm can't replay "what if" yet.
+
 ## 3. What stays true
 
 - **Nothing appears or vanishes.** Each town's ledger records what left and what arrived. After every
@@ -100,7 +124,7 @@ neighbours' trade as it was, and it would have been different.
 
 ## 4. What the tests show
 
-[`experiments/towns.py`](../experiments/towns.py) runs both realms for two years on 10 seeds: with the
+[`experiments/towns.py`](../experiments/towns.py) runs the two calm realms for two years on 10 seeds: with the
 towns cut off, with roads, and with roads and a common fund. These are medians, and
 [the full results](../experiments/results/towns.md) have every town.
 
@@ -142,9 +166,7 @@ These are two example realms, tuned so that no town is comfortable alone, and no
 
 ## 6. What's next
 
-1. **Causes that cross towns.** Anvil's smiths have no ore because Stonepit's mine fell in. Their quest
-   should say so. Today it stops at "ore went unsold to buyers who could pay" (M55.1).
-2. **Travel,** with coin and goods, and then several players across a realm's towns.
-3. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
+1. **Travel,** with coin and goods, and then several players across a realm's towns.
+2. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
    to run in less detail (M34.3 to M34.7).
-4. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.
+3. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.
