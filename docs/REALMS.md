@@ -99,10 +99,13 @@ Coin weighs nothing, and you take all of it unless you say how much.
 - You act only in the town where you are. On the road you can't act at all.
 - What you leave behind stays yours there. So do the jobs you took on, and their deadlines don't wait. A post you
   hold is looked after by a deputy.
-- Each town's guilds know you separately.
+- Each town's guilds know you separately, and its limits are its own. Where a world lets you run three guilds and
+  hold one post, you can do so in each town.
+- Starting a shock or a story event is a player's action too, so it needs you to be in that town.
 - You can't set off on a closed road. If it closes behind you, you still arrive.
 
-`realm.player()` says where you are, what you have with you and what you left elsewhere.
+`realm.player()` says where you are, what you have with you and what you left elsewhere. For jobs
+and for goods still on order, ask each town: `realm.town(id).player()`.
 
 ### Causes that cross towns
 

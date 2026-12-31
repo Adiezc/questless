@@ -498,9 +498,14 @@ class Realm:
     ) -> int:
         """The player sets off by road for the town ``to``, with ``goods`` and with ``coin`` (all
         they have unless you say). The rest stays theirs in the town they leave, and so do the jobs
-        they took on there, with their deadlines. Returns the day they arrive."""
+        they took on there, with their deadlines. Returns the day they arrive.
+        Raises ``UnknownIdError`` for a town the realm doesn't have."""
         if self.here is None or self.journey is not None:
             raise ActionError("you are already on the road")
+        if not isinstance(to, str):
+            raise ActionError(f"to: expected a town's id, got {to!r}")
+        if goods is not None and not isinstance(goods, Mapping):
+            raise ActionError(f"goods: expected units by good, got {goods!r}")
         here = self.town(self.here)
         self.town(to)
         route = next((r for r in self._routes_of(self.here) if to in r.between), None)
@@ -508,9 +513,13 @@ class Realm:
             raise ActionError(f"no road leads from {self.here} to {to}")
         if not self.road_factor(route.id):
             raise ActionError(f"the road from {self.here} to {to} is closed")
-        load = dict(sorted((goods or {}).items()))
+        load = dict(goods or {})
         for good, qty in load.items():
-            if good not in here.world.goods or good not in self.towns[to].world.goods:
+            if (
+                not isinstance(good, str)
+                or good not in here.world.goods
+                or good not in self.towns[to].world.goods
+            ):
                 raise ActionError(f"{good!r} isn't a good that both towns know")
             if type(qty) is not int or qty < 1:
                 raise ActionError(f"goods: expected a whole number above 0 of {good}, got {qty!r}")
@@ -519,6 +528,7 @@ class Realm:
         purse = here.world.ledger.balance(here._me, Asset.COIN)
         if coin is not None and (type(coin) is not int or not 0 <= coin <= purse):
             raise ActionError(f"can't take {coin!r} coin: you have {purse}")
+        load = dict(sorted(load.items()))
         args = {"to": to, "goods": dict(load), "coin": coin}
         if taken := purse if coin is None else coin:
             load[str(Asset.COIN)] = taken
