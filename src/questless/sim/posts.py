@@ -3,7 +3,7 @@
 """Posts: a player holds a job at an institution and makes its decisions.
 
 A judge rules on cases, a lender turns loans down, a teacher picks students, an insurer chooses
-whom to cover and an editor decides what to print. ``agenda`` lists
+whom to cover, an editor decides what to print and a pirate what to leave alone. ``agenda`` lists
 what is waiting today, with the facts and what the usual rule would do. The player's decisions stay
 inside the charter, so holding a post gives no power the institution didn't already have.
 
@@ -18,12 +18,14 @@ that owes them coin for a rescue. The deputy hears those.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from questless.sim import institutions as kit
-from questless.sim import press
+from questless.sim import press, raiders
 from questless.sim.institutions import Decision, Desk, Institution, LoanStatus
+from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -39,7 +41,7 @@ class Question:
     """Something waiting for whoever holds the post."""
 
     id: str  # "case:bank-0004", "loan:npc-0012", "loan:others" or "place:npc-0007"
-    kind: str  # "case", "loan", "place", "cover" or "story"
+    kind: str  # "case", "loan", "place", "cover", "story" or "raid"
     person: str | None  # NPC id; None for "loan:others" and stories
     choices: tuple[str, ...]
     usual: dict[str, Any]  # what happens if the player leaves it to the deputy
@@ -68,7 +70,7 @@ def leave(world: World, inst: Institution) -> None:
 def agenda(world: World, inst: Institution) -> list[Question]:
     """What is waiting at ``inst`` today: cases first, then loans, then places. It's read from the
     state of the world now, so someone may still change their mind before the day is over."""
-    kinds = (_cases, _loans, _places, _cover, _stories)
+    kinds = (_cases, _loans, _places, _cover, _stories, _raids)
     return [q for waiting in kinds for q in waiting(world, inst)]
 
 
@@ -218,6 +220,35 @@ def _stories(world: World, inst: Institution) -> list[Question]:
         )
         for i, rumour in press.rumours(world).items()
         if (story := inst.stories.get(i)) and story.short is not None and story.printed is None
+    ]
+
+
+def _raids(world: World, inst: Institution) -> list[Question]:
+    """What is waiting to come down the road. The captain can have a good left alone for the day."""
+    terms = inst.charter.raids
+    if terms is None or not inst.working:
+        return []
+    waiting: Counter[Asset] = Counter()
+    for npc in world.npcs_in_order():
+        if npc.site_account != npc.account:
+            for good in world.config.professions[npc.profession].output:
+                waiting[good] += world.ledger.balance(npc.site_account, good)
+    return [
+        Question(
+            id=f"raid:{good}",
+            kind="raid",
+            person=None,
+            choices=(raiders.ROB, raiders.SPARE),
+            usual={"choice": raiders.ROB},
+            facts={
+                "waiting_now": units,
+                "price": world.unit_price(good),
+                "ransom": terms.ransom,
+                "crew_can_stop": min(terms.reach * inst.working, world.config.law.max_reach),
+                "guards_can_save": raiders.guarded(world),
+            },
+        )
+        for good, units in sorted(waiting.items())
     ]
 
 

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Pirate crews. A new duty, `raids`, for any institution: a crew robs goods on their way to market,
+  owners can pay to get them back, and the guards save more when they're fed and armed. Quests name
+  raids as a cause. Players can join or found one only where the world's law sets `players_may_raid`.
+  New scenario: `pirate_road.toml`.
 - Votes on taxes and laws, where a world allows them. `[steering.vote.rules]` lists the rules players may
   change and how far, such as the tax on sales, the guards' wage or the highest loan fee. Four rights
   are protected from any vote unless the world's creator leaves them out. New action `propose_rule`,

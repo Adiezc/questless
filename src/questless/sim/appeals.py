@@ -100,7 +100,7 @@ def rescue(world: World, appeal: Appeal, giver: str, coin: int) -> None:
 
 def _in_need(world: World, inst: Institution) -> bool:
     books = world.stats[-1].institutions[inst.id]
-    if not books.needed:
+    if not books.needed or inst.charter.raids:  # nobody is asked to rescue pirates
         return False
     if inst.trouble_days:
         return True

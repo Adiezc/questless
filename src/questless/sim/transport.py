@@ -9,9 +9,11 @@ Ownership never changes in transit; goods move from ``npc_x@site`` to ``npc_x``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from questless.sim import raiders
 from questless.sim.alloc import allocate, split
 from questless.sim.behaviour import productivity
 from questless.sim.entities import MARKET, Role
@@ -28,6 +30,7 @@ class TransportReport:
     shipped: int
     fees_paid: int
     fees_waived: int  # owed by producers who had no coin; goods still ship
+    robbed: Mapping[Asset, int] = field(default_factory=dict)  # units raiders carried off
 
 
 def ship(world: World) -> TransportReport:
@@ -50,6 +53,7 @@ def ship(world: World) -> TransportReport:
     rng = world.rng.stream("transport")
     shipments = allocate(capacity, claims, rng)
 
+    arrived: dict[tuple[str, Asset], int] = {}
     shipped_value: dict[str, int] = {}
     for key, qty in shipments.items():
         if not qty:
@@ -60,6 +64,7 @@ def ship(world: World) -> TransportReport:
         world.ledger.transfer(
             npc.site_account, npc.account, shipped, qty, tick=world.tick, reason="haul"
         )
+        arrived[npc_id, shipped] = qty
         shipped_value[npc_id] = shipped_value.get(npc_id, 0) + qty * world.unit_price(shipped)
 
     # Producers pay into a pool that is split across merchants once per day, so small fees are
@@ -84,4 +89,5 @@ def ship(world: World) -> TransportReport:
         shipped=sum(shipments.values()),
         fees_paid=paid,
         fees_waived=waived,
+        robbed=raiders.raid(world, arrived) if world.institutions else {},
     )

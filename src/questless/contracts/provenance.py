@@ -37,7 +37,7 @@ class Evidence:
     #       | "pressure_vote" | "pressure_anyone" | "pressure_chance"
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
-    #       | "price_spike" | "stocking_up" | "unfilled_demand" | "need_persisted"
+    #       | "price_spike" | "stocking_up" | "robbed" | "unfilled_demand" | "need_persisted"
     #       | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
     #       | "claims_high" | "claims_unpaid"
@@ -128,6 +128,7 @@ TEMPLATES = {
     "hunger": "{pct} of {subject} went {hungry} (normally {base_pct}).",
     "price_spike": "{subject} price rose to {value} (was {baseline}).",
     "stocking_up": "{subject}: buyers asked for {baseline}/day, {value} of them only to put by.",
+    "robbed": "{subject}: raiders carried off {value}/day, when {baseline}/day was being made.",
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
@@ -174,6 +175,12 @@ def _put_by(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(s.market[Asset(good)].put_by for s in _window(world, tick, days)), 2)
 
 
+def _robbed(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that pirate crews carried off, not counting what was bought back."""
+    trips = [s.transport for s in _window(world, tick, days)]
+    return round(fmean(t.robbed.get(Asset(good), 0) if t else 0 for t in trips), 2)
+
+
 def _share(world: World, tick: int, profession: str, what: str, days: int) -> float:
     values = []
     for s in _window(world, tick, days):
@@ -195,6 +202,7 @@ METRICS: dict[str, Callable[..., float]] = {
     "produced": _produced,
     "demand": _demand,
     "put_by": _put_by,
+    "robbed": _robbed,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0
