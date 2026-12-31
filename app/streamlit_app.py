@@ -83,6 +83,7 @@ EVIDENCE_GROUP = {
     "price_spike": ("cause", "Market"),
     "stocking_up": ("cause", "Market"),
     "robbed": ("cause", "Raids"),
+    "imports_fell": ("cause", "Trade"),
     "transport_backlog": ("cause", "Bottleneck"),
     "unfilled_demand": ("cause", "Shortage"),
     "need_persisted": ("cause", "Need"),

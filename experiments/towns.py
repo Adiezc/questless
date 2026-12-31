@@ -4,8 +4,8 @@
 
     uv run python experiments/towns.py            # writes experiments/results/towns.md
 
-Runs each built-in realm three ways: its towns cut off from each other, joined by roads, and joined
-by roads with a common fund. Every arm has the same people and seeds.
+Runs both calm built-in realms three ways: their towns cut off from each other, joined by
+roads, and joined by roads with a common fund. Every arm has the same people and seeds.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from questless.realm import FundConfig, Realm, RealmConfig, load_realm
 from questless.sim.ledger import Asset
 
 OUT = Path(__file__).parent / "results" / "towns.md"
+REALMS = ("three_valleys", "two_stations")  # the calm ones
 ARMS = ("cut off", "roads", "roads and fund")
 TAIL = 120  # the last days, to see where things settle
 
@@ -81,7 +82,7 @@ def main() -> None:
     args = parser.parse_args()
     jobs = [
         (realm, name, seed, args.days)
-        for realm in realms()
+        for realm in REALMS
         for name in ARMS
         for seed in range(1, args.seeds + 1)
     ]
@@ -94,7 +95,7 @@ def main() -> None:
         f"over {args.seeds} seeds. A hungry day is one person going without for over two days. "
         "Coin left is the coin in the town at the end, as a share of what it began with.",
     ]
-    for realm in realms():
+    for realm in REALMS:
         lines += ["", f"## {load_realm(realms()[realm]).name}", "", *table(results, realm)]
     OUT.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))

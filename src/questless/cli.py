@@ -490,7 +490,7 @@ def _run_realm(args: argparse.Namespace) -> int:
         print("  prices: " + ", ".join(f"{_words(g)} {p:g}" for g, p in summary["prices"].items()))
         for c in [] if args.brief else town.contracts():
             print(f"  {c.id}  day {c.created_tick:>3}  {c.reason}  [{c.status.value}]")
-            for line in town.explain(c.id):
+            for line in realm.explain(town_id, c.id):
                 print(f"          · {line}")
     print()
     for (origin, to), load in sorted(realm.carried().items()):

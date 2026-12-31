@@ -13,6 +13,7 @@ from questless import Realm, Simulation, cli
 from questless.api import UnknownIdError
 from questless.bundled import realms
 from questless.config import ConfigError, load_scenario, to_dict
+from questless.contracts.provenance import measure
 from questless.persistence import ReplayMismatch, replay
 from questless.player import ActionError, apply_action
 from questless.realm import FundConfig, load_realm, parse_realm, realm_dict, with_seed
@@ -418,3 +419,84 @@ def test_a_fund_with_nothing_to_even_out_does_nothing(data):
     realm = Realm(dataclasses.replace(changed(data), fund=FundConfig(every=1, share=0.0)))
     realm.step(3)
     assert not any(a["action"] == "fund" for t in realm.towns.values() for a in t.world.actions)
+
+
+@pytest.fixture(scope="module")
+def winter():
+    realm = Realm.from_file("hard_winter")
+    seen = {}
+    for _ in range(120):
+        realm.step(1)
+        for town_id, c in realm.contracts():
+            seen.setdefault((town_id, c.id), realm.causes(town_id, c.id))
+    return realm, seen
+
+
+def test_a_quest_names_the_trouble_in_the_town_that_used_to_send_the_goods(winter):
+    realm, seen = winter
+    found = [
+        (key, causes)
+        for key, causes in seen.items()
+        if key[0] != "stonepit"
+        and any(c.town == "stonepit" and "cave-in" in c.text.lower() for c in causes)
+    ]
+    assert found
+    (town_id, contract_id), causes = found[0]
+    lines = realm.explain(town_id, contract_id)
+    assert any(line.startswith("Stonepit, Day 40: ") for line in lines)
+    kinds = [c.evidence.kind if c.evidence else "road" for c in causes]
+    assert "/day from" in realm.town(town_id).summarise(contract_id)
+    assert kinds.index("shock") < kinds.index("road") < kinds.index("imports_fell")
+
+
+def test_a_quest_names_the_closed_road(winter):
+    _, seen = winter
+    snowed = [c for causes in seen.values() for c in causes if c.shock == "Snow on the pass"]
+    assert snowed
+    assert "between Harrow and Stonepit closed" in snowed[0].text or (
+        "between Stonepit and Harrow closed" in snowed[0].text
+    )
+
+
+def test_causes_read_the_same_later_and_can_be_measured_again(winter):
+    realm, seen = winter
+    assert all(realm.causes(*key) == causes for key, causes in seen.items())
+    for causes in seen.values():
+        for c in causes:
+            if c.evidence is not None and c.evidence.measure is not None:
+                world = realm.town(c.town).world
+                assert measure(world, *c.evidence.measure) == c.evidence.value
+    for town_id in realm.towns:
+        assert not any(realm.town(town_id).audit().values())
+
+
+def test_looking_for_causes_changes_nothing(winter):
+    realm, _ = winter
+    quiet = Realm.from_file("hard_winter")
+    quiet.step(120)
+    assert quiet.state_hash() == realm.state_hash()
+
+
+def test_a_slowed_road_with_room_to_spare_is_not_blamed(data):
+    route = road(carries=1000)
+    realm = Realm(changed(data, routes=[route], shocks=[snow(5, 60, factor=0.9)]))
+    realm.step(60)
+    config = realm.config.routes[0]
+    assert not any(
+        realm._held_up(realm.config.shocks[0], config, origin, day)
+        for origin in config.between
+        for day in range(5, 60)
+    )
+
+
+def test_a_realm_can_extend_another(tmp_path):
+    base, winter = load_realm(THREE), load_realm(realms()["hard_winter"])
+    assert winter.routes == base.routes
+    assert winter.name == "Hard Winter"
+    (tmp_path / "a.toml").write_text('[realm]\nextends = "b.toml"\n')
+    (tmp_path / "b.toml").write_text('[realm]\nextends = "a.toml"\n')
+    with pytest.raises(ConfigError, match="circular"):
+        load_realm(tmp_path / "a.toml")
+    (tmp_path / "a.toml").write_text("[realm]\nextends = 3\n")
+    with pytest.raises(ConfigError, match="path of a file"):
+        load_realm(tmp_path / "a.toml")

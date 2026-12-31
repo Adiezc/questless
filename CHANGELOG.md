@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Quests in a realm can name trouble in another town. `Realm.explain()` and `Realm.causes()` follow a shortage
+  into the towns that used to send the goods, and name a road that closed. A realm file can extend another.
+  New realm: `hard_winter.toml`.
 - Realms: several towns that trade by road. A realm file lists towns, each any world file with changes, and
   the roads between them. On each road a trading house buys where a good is cheap and sells where it's dear,
   and towns can pool part of their taxes. `questless.Realm` in Python, and `questless run three_valleys`.
