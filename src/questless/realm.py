@@ -357,7 +357,10 @@ class Town(Simulation):
     def step(self, days: int = 1) -> list[str]:
         raise ActionError("the towns of a realm move together: realm.step(days)")
 
-    def save(self, path: str | Path) -> Path:
+    def save(self, path: str | Path, *, quick: bool = False) -> Path:
+        raise ActionError("a town is saved with its realm: realm.save(path)")
+
+    def save_snapshot(self, path: str | Path) -> None:
         raise ActionError("a town is saved with its realm: realm.save(path)")
 
     def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:

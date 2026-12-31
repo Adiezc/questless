@@ -237,6 +237,7 @@ def test_a_town_does_not_move_or_save_without_its_realm(tmp_path):
     for call in (
         town.step,
         lambda: town.save(tmp_path / "x.json"),
+        lambda: town.save_snapshot(tmp_path / "x.json"),
         lambda: town.bug_report("x"),
         lambda: town.but_for("C-0001"),
         town.story_effect,
