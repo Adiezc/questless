@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- `questless serve` runs a realm of several towns, for one player or several. Every address answers for the town the
+  player is in, `POST /v1/travel` takes them to another, and `GET /v1/realm` is the map. Under a promise, players
+  download the whole realm from `/v1/ark`, write down seals, and their keys open their places in a copy. New
+  `Realm.events()`, with the town of each event. Guide: [docs/GAME_API.md](docs/GAME_API.md#several-towns).
 - Realms can outlive whoever runs them too. One `[promise]` in the realm file covers every town, `Realm.act()` checks
   in, announces an end or hands over, and `questless ark` keeps all the towns, and everyone on the road between them, in one
   file. `questless run our-realm.json` takes a saved realm on. New realm: `lasting_valleys.toml`.

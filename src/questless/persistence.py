@@ -24,7 +24,7 @@ import secrets
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
 
 from questless import __version__, snapshot
 from questless.config import ScenarioConfig, parse_scenario, to_dict
@@ -32,6 +32,9 @@ from questless.events import EventLog
 from questless.player import apply_action
 from questless.promise import SealKey
 from questless.sim.world import World, build_world
+
+if TYPE_CHECKING:
+    from questless.realm import Realm
 
 FORMAT = "questless-save/1"
 RUNNING_FORMAT = "questless-running/1"
@@ -87,7 +90,9 @@ def _go_on(
                 watch(world)
 
 
-def to_save(world: World) -> dict[str, Any]:
+def to_save(world: World | Realm) -> dict[str, Any]:
+    if not isinstance(world, World):
+        return world.to_save()
     return {
         "format": FORMAT,
         "questless_version": __version__,
@@ -107,13 +112,13 @@ def save(world: World, path: str | Path) -> Path:
 
 def load(path: str | Path) -> World:
     """The world in a save, with whatever its running file has added since."""
-    return from_save(_read(Path(path)))
+    return from_save(read_save(Path(path)))
 
 
 def resume(path: str | Path) -> tuple[World, EventLog | None]:
     """The same world, from the snapshot beside the save if one fits it, and the events that are
     kept with it. Without one this is ``load``."""
-    data = _read(Path(path))
+    data = read_save(Path(path))
     found = snapshot.read(Path(path), data) if data.get("format") == FORMAT else None
     if found:
         world, log = found
@@ -126,7 +131,8 @@ def resume(path: str | Path) -> tuple[World, EventLog | None]:
     return from_save(data), None
 
 
-def _read(path: Path) -> dict[str, Any]:
+def read_save(path: Path) -> dict[str, Any]:
+    """What is in a save, with whatever its running file has added since."""
     while True:
         before = _seen(path)
         data = json.loads(path.read_text())
@@ -258,7 +264,7 @@ class RunningFile:
 
     The save and its running file share a random id, so neither is ever read with another's."""
 
-    def __init__(self, world: World, path: Path) -> None:
+    def __init__(self, world: World | Realm, path: Path) -> None:
         self.path = Path(os.path.realpath(path))
         self._beside = running_beside(path)
         if _seen(self._beside) and self._beside.stat().st_size and not _header(self._beside):
@@ -282,7 +288,7 @@ class RunningFile:
         mine = (os.fstat(self._file.fileno()).st_ino, self._size)
         return _seen(self.path) == self._whole and now is not None and now[:2] == mine
 
-    def add(self, world: World) -> None:
+    def add(self, world: World | Realm) -> None:
         """Write what has happened since the last call. After an ``OSError`` the file may end in
         half a line, so start another ``RunningFile``."""
         new = world.actions[self._written[1] :]
@@ -293,7 +299,7 @@ class RunningFile:
         self._written = (world.tick, len(world.actions))
         self._size += len(line)
 
-    def holds(self, world: World) -> bool:
+    def holds(self, world: World | Realm) -> bool:
         """Whether everything that has happened was written."""
         return self._written == (world.tick, len(world.actions))
 
@@ -310,7 +316,7 @@ class RunningFile:
                     self._beside.unlink()
 
 
-def write_whole(world: World, path: Path, running: str | None = None) -> None:
+def write_whole(world: World | Realm, path: Path, running: str | None = None) -> None:
     """A whole save. A crash part-way leaves the last good one."""
     path = Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -331,8 +337,8 @@ def _finish(out: BinaryIO, data: bytes) -> None:
 def from_save(data: dict[str, Any]) -> World:
     if data.get("format") == "questless-realm/1":
         raise ValueError(
-            "this is a realm of several towns. `questless run` takes one on, but it can't be used "
-            "here yet (docs/REALMS.md)"
+            "this is a realm of several towns, which this command can't read yet. `questless run`, "
+            "`serve` and `ark` can (docs/REALMS.md)"
         )
     if data.get("format") != FORMAT:
         raise ValueError(f"not a {FORMAT} file")

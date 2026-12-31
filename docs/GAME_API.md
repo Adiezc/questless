@@ -1,6 +1,6 @@
 # Connect a game
 
-`questless serve` runs one world and lets a game talk to it with ordinary web requests and JSON.
+`questless serve` runs a world and lets a game talk to it with ordinary web requests and JSON.
 Anything that can make a web request can use it: a web page, Godot, Unity, Unreal, or a script.
 
 ```bash
@@ -134,6 +134,31 @@ curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", 
 - **Keys are kept beside the save**, scrambled, in a file ending in `.keys`. Without `--save` they last until
   the server stops. After `/v1/restart` everyone joins again; stopping and starting the server keeps the keys.
 
+## Several towns
+
+`questless serve` also runs a [realm](REALMS.md), such as `three_valleys` for one player or `shared_valleys` for
+several. Every address above works. The ones about a town answer for the one the player is in, and say which that is
+in `/v1/world` and `/v1/player` (`town`). Two more addresses join them up:
+
+```bash
+curl $W/realm                                                 # the towns, the roads, and where you are
+curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' $W/travel
+```
+
+| Address | What it does |
+|---|---|
+| `GET /v1/realm` | The `towns`, the `roads` between them (`days`, and whether each is `open` today), the most units somebody `may_carry`, and your `journey`: the `town` you are in, or where you're going `to` and when it `arrives`, what is `with_you` and what you left `elsewhere`. In a shared realm also the `players`, and for the host the `town` each is in |
+| `POST /v1/travel` with `{"to": "stonepit"}` | Sets off, with `goods` if you like, and with all your coin unless `coin` says how much. Answers with the day it `arrives` |
+
+- **Add `?town=harrow`** to look at another town the player has been to, such as at the jobs they hold there. One
+  they have never seen answers 404. They can act only where they are.
+- **On the road** a player is in no town, so anything about a town needs `?town=`, and actions answer 409. The road
+  map, events and `/v1/ready` still work. With `--when-ready` the day waits for travellers too.
+- **With the host's key**, say which town (`?town=`) or which player (`?as=`).
+- **Each event has a `town`**, or `null` for news of the whole realm. A player's list has the past of the town where
+  everybody starts, and of the others what happened since they first got there.
+- **`/v1/step`** answers with `posted` as a list of ids for each town, because two towns can use the same id.
+
 ## When something is refused
 
 The answer has a 4xx status and says why, in words you can show a player (except a refused `press`, which can say how
@@ -184,7 +209,7 @@ and ask for what came after it:
 | `world.handed_over` | none | `keeper`, `since` |
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `player.gave` | the good, or `coin` | `to`, `qty`. In a shared world, everyone sees it |
-| `player.left`, `player.arrived` | the other town | `load`. Only in a realm ([REALMS.md](REALMS.md)), from Python |
+| `player.left`, `player.arrived` | the other town | `load`. Only in a [realm](#several-towns). Private |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
 | `guild.founded`, `guild.changed`, `guild.closed` | the guild, when a player founds, changes or closes one | its terms, except when closed |

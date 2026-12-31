@@ -39,7 +39,7 @@ from questless.config import ConfigError, _keys, _one_of, _pos_int, parse_scenar
 if TYPE_CHECKING:
     from questless.config import ScenarioConfig
     from questless.realm import Realm, RealmConfig
-    from questless.sim.world import World
+    from questless.sim.world import TickStats, World
     from questless.steering import SteeringConfig
 
     # What can make a promise: one world, or a realm of several towns, which makes one for them all.
@@ -448,7 +448,7 @@ def describe(cfg: KeptConfig, keeper: str | None = None) -> list[str]:
         f"It may {'keep its name' if p.keeps_name else 'be carried on only under another name'}. "
         f"Terms: {p.licence}."
     )
-    if cfg.players is not None and not hasattr(cfg, "towns"):  # the server for one world has keys
+    if cfg.players is not None:
         out.append("Your key opens your place in a copy too, wherever it runs.")
     out.append("No vote can change this promise, and it binds whoever carries the world on.")
     return out
@@ -499,20 +499,29 @@ class SealKey:
     founding: Mapping[str, Any]
 
     @classmethod
-    def new(cls, world: World) -> SealKey:
-        return cls(secrets.token_hex(32), json.loads(json.dumps(to_dict(world.original))))
+    def new(cls, world: Kept) -> SealKey:
+        from questless.realm import RealmConfig, realm_dict
 
-    def fits(self, world: World) -> bool:
+        rules = world.original
+        founding = realm_dict(rules) if isinstance(rules, RealmConfig) else to_dict(rules)
+        return cls(secrets.token_hex(32), json.loads(json.dumps(founding)))
+
+    def fits(self, world: Kept) -> bool:
         """Whether it is for this world: the same rules, whatever engine wrote them."""
+        from questless.realm import parse_realm
+
         try:
-            return parse_scenario(self.founding) == world.original
+            rules = parse_realm if "realm" in self.founding else parse_scenario
+            return rules(self.founding) == world.original
         except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             return False
 
 
-def seal(world: World, day: int, key: SealKey) -> str:
+def seal(world: Kept, day: int, key: SealKey) -> str:
     """The code for every rule the world began with, everybody's actions before ``day``, and how the
     day before ended. ``day`` must be over, or its actions could still grow."""
+    from questless.realm import Realm
+
     if not 0 <= day <= world.tick:
         raise ValueError(f"this world has reached day {world.tick}, not day {day}")
     digest = hashlib.sha256()
@@ -525,21 +534,25 @@ def seal(world: World, day: int, key: SealKey) -> str:
         if action["tick"] < day:
             add(action)
     if day:
-        s = world.stats[day - 1]
-        add(
-            {
-                "prices": {str(g): round(p, 9) for g, p in s.prices.items()},
-                "hungry": s.hungry_npcs,
-                "idle": s.idle_npcs,
-                "levy": s.upkeep,
-                "wages": s.wages_paid,
-                "coin_gini": round(s.coin_gini, 9),
-            }
-        )
+        if isinstance(world, Realm):
+            add({t: _totals(town.world.stats[day - 1]) for t, town in world.towns.items()})
+        else:
+            add(_totals(world.stats[day - 1]))
     return f"{day}:{hmac.new(bytes.fromhex(key.key), digest.digest(), 'sha256').hexdigest()[:40]}"
 
 
-def seal_matches(world: World, given: str, key: SealKey) -> bool:
+def _totals(s: TickStats) -> dict[str, Any]:
+    return {
+        "prices": {str(g): round(p, 9) for g, p in s.prices.items()},
+        "hungry": s.hungry_npcs,
+        "idle": s.idle_npcs,
+        "levy": s.upkeep,
+        "wages": s.wages_paid,
+        "coin_gini": round(s.coin_gini, 9),
+    }
+
+
+def seal_matches(world: Kept, given: str, key: SealKey) -> bool:
     found = re.fullmatch(r"\s*([0-9]{1,9}):([0-9a-fA-F]{40})\s*", given)
     if not found:
         raise ConfigError(

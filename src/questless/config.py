@@ -362,8 +362,8 @@ def read_toml(path: Path) -> dict[str, Any]:
 def refuse_realm(data: Mapping[str, Any], path: Path) -> None:
     if "realm" in data:
         raise ConfigError(
-            f"{path}: this is a realm of several towns, not one world. Use `questless run`, or "
-            "questless.Realm (docs/REALMS.md)"
+            f"{path}: this is a realm of several towns, not one world. Use `questless run` or "
+            "`serve`, or questless.Realm (docs/REALMS.md)"
         )
 
 

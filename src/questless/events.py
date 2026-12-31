@@ -27,6 +27,7 @@ from questless.steering import rule_record
 
 if TYPE_CHECKING:
     from questless.contracts.model import Contract
+    from questless.promise import Ending, Keeper
     from questless.sim.world import World
 
 FORMAT = "questless-events/1"
@@ -51,6 +52,23 @@ def visible(events: list[dict[str, Any]], player: str) -> list[dict[str, Any]]:
     other people have been trading."""
     seen = [e for e in events if e["type"] not in PRIVATE or e.get("player") == player]
     return [{**e, "seq": i} for i, e in enumerate(seen, 1)]
+
+
+def promise_news(
+    ending: Ending | None, before: Ending | None, new: list[Keeper], day: int
+) -> list[tuple[int, str, str, dict[str, Any]]]:
+    """What players should hear about who runs their world, and for how long: each piece's day,
+    type, text and data. ``new`` is whoever took over since ``before`` was how it stood."""
+    out: list[tuple[int, str, str, dict[str, Any]]] = []
+    for k in new:
+        text = f"{k.who} runs this world now: {k.why}"
+        out.append((k.tick, "world.handed_over", text, {"keeper": k.who, "since": k.since}))
+    if ending and ending != before:
+        text = f"This world will close. Its last day is {ending.last}: {ending.why}"
+        out.append((ending.tick, "world.closing", text, {"last": ending.last, "why": ending.why}))
+    elif before and not ending and not new:
+        out.append((day, "world.stays", "This world isn't closing after all.", {}))
+    return out
 
 
 class EventLog:
@@ -184,18 +202,11 @@ class EventLog:
             self._add(law["ended"], "law.ended", law["rule"], text, **{k: law[k] for k in keys})
 
     def _promise(self, world: World) -> None:
-        """What players should hear about who runs their world, and for how long."""
-        ending, before = world.standing.ending, self._ending
-        new = world.standing.keepers[self._keepers :]
-        for k in new:
-            text = f"{k.who} runs this world now: {k.why}"
-            self._add(k.tick, "world.handed_over", None, text, keeper=k.who, since=k.since)
-        if ending and ending != before:
-            text = f"This world will close. Its last day is {ending.last}: {ending.why}"
-            self._add(ending.tick, "world.closing", None, text, last=ending.last, why=ending.why)
-        elif before and not ending and not new:
-            self._add(world.tick, "world.stays", None, "This world isn't closing after all.")
-        self._ending, self._keepers = ending, len(world.standing.keepers)
+        s = world.standing
+        new = s.keepers[self._keepers :]
+        for day, type_, text, data in promise_news(s.ending, self._ending, new, world.tick):
+            self._add(day, type_, None, text, **data)
+        self._ending, self._keepers = s.ending, len(s.keepers)
 
     def _guilds(self, world: World) -> None:
         """Guilds that players founded, changed or closed."""

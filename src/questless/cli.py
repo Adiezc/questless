@@ -183,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     new.add_argument("--name", help="what to call the world (default: from the folder's name)")
 
-    srv = sub.add_parser("serve", help="run a world that a game can connect to over HTTP")
+    srv = sub.add_parser("serve", help="run a world or a realm that a game can connect to")
     srv.add_argument(
         "scenario",
         nargs="?",
@@ -540,9 +540,6 @@ def _ark(args: argparse.Namespace) -> int:
             )
             _say(f"Opened {checked.ark.name} in {args.folder}, on day {checked.world.tick}.")
             _say(f"Run it: python {_quoted(Path(args.folder, 'play.py'))}")
-            if isinstance(checked.world, Realm):
-                _say("Each run takes it on by a day, or more with --days. A server that players")
-                _say("join is still up to the game: Questless has none for several towns yet.")
             _say("That runs the engine from the ark. Only do it if you trust who gave it to you.")
             if args.keeper:
                 _say(f"{args.keeper} keeps it now, and the promise binds them as well.")
@@ -597,8 +594,6 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
             else "The seal does NOT fit. Either this isn't the history it was made for, or whoever "
             "ran the world lost its seal key since and had to make a new one."
         )
-    elif isinstance(world, Realm):
-        _say("This can't tell whether somebody made up another history.")
     elif world.original.promise:
         _say(
             "This can't tell whether somebody made up another history. A seal that a player "
@@ -646,7 +641,7 @@ def _run_realm(args: argparse.Namespace) -> int:
         if saved := _saved_realm(args.scenario):
             if args.seed is not None:
                 raise ValueError("a save keeps the seed it began with, so leave out --seed")
-            realm = Realm.from_save(saved)
+            realm = Realm.load(args.scenario)  # with what a killed server had yet to put there
         else:
             realm = Realm.from_file(args.scenario, seed=args.seed)
     except ReplayMismatch as exc:
@@ -842,18 +837,24 @@ def _quoted(path: Path) -> str:
 
 
 def _serve(args: argparse.Namespace) -> int:
-    from questless.config import load_scenario
-    from questless.server import Game, Server
+    from questless.config import ScenarioConfig, load_scenario
+    from questless.realm import RealmConfig, load_realm
+    from questless.server import Server
+    from questless.server import host as start
 
     save = Path(args.save) if args.save else None
     name = args.scenario or "world.toml"
-    config = None
+    config: ScenarioConfig | RealmConfig | None = None
     if save and save.exists() and args.scenario is None and not Path(name).exists():
         path = save  # a world somebody carries on has its history, and no file of its own
     else:
         try:
-            path = bundled.find_scenario(name)
-            config = load_scenario(path)
+            if _is_realm(name):
+                path = bundled.find_realm(name)
+                config = load_realm(path)
+            else:
+                path = bundled.find_scenario(name)
+                config = load_scenario(path)
         except BAD_INPUT as exc:
             return _bad_input(name, exc)
     game_dir: Path | None = Path(args.game) if args.game else path.parent / "game"
@@ -864,7 +865,7 @@ def _serve(args: argparse.Namespace) -> int:
         game_dir = None
     try:
         wait = args.when_ready * 60 if args.when_ready else None
-        game = Game(config, save=args.save, clock=args.day_every, when_ready=wait)
+        game = start(config, save=args.save, clock=args.day_every, when_ready=wait)
     except ReplayMismatch as exc:
         print(f"could not resume {args.save}: {exc}", file=sys.stderr)
         return 2
@@ -888,14 +889,15 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"could not save to {args.save}: {exc}", file=sys.stderr)
         server.server_close()
         return 2
-    print(one_line(f"{game.config.name} is running, on day {game.sim.day}."))
+    print(one_line(f"{game.config.name} is running, on day {game.day}."))
     if game.resumed and config is not None and game.config != config:
         print(f"{args.save} keeps the rules it started with, so {path.name}'s changes don't apply.")
     for warning in game.warnings:
         print(f"Warning: {warning}", file=sys.stderr)
     if game_dir:
         print(f"  Play:     {server.url}")
-    print(f"  For code: {server.url}/v1/world")
+    several = isinstance(game.config, RealmConfig)
+    print(f"  For code: {server.url}/v1/{'realm' if several else 'world'}")
     if game.shared:
         if server.made_key:
             print(f"  Host's key, new each time unless you set QUESTLESS_TOKEN: {server.token}")
