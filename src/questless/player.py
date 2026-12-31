@@ -307,6 +307,8 @@ def found_guild(world: World, guild_id: str, charter: dict[str, Any]) -> str:
         raise ActionError(str(exc)) from exc
     if gid in world.guilds:
         raise ActionError(f"{gid!r} is taken")
+    if terms["name"].casefold() in {g.name.casefold() for g in world.guilds.values()}:
+        raise ActionError(f"there is already a guild called {terms['name']!r}")
     trades = sorted({str(p) for g in world.config.guilds.values() for p in g.professions})
     for trade in terms["professions"]:
         if trade not in trades:
@@ -330,7 +332,7 @@ def run_guild(world: World, guild_id: str, **terms: Any) -> str:
     try:
         dues = terms.pop("dues_rate", None)
         rate = guild.dues_rate if dues is None else parse_dues(dues, "guild", world.config.law)
-        policy = dataclasses.replace(guild.policy, **parse_terms(terms, "guild"))
+        policy = dataclasses.replace(guild.policy, **parse_terms(terms, "guild", world.config.law))
     except ConfigError as exc:
         raise ActionError(str(exc)) from exc
     guild.dues_rate, guild.policy = rate, policy

@@ -288,7 +288,7 @@ def parse_guild(table: Any, where: str, law: CharteringConfig) -> dict[str, Any]
     isn't the founder's to choose, because the founder may be the one taking them."""
     required = {"name", "professions", "treasury", "dues_rate"}
     _keys(table, where, required=required, optional=set(GUILD_TERMS))
-    _limit(table, where, law)
+    _limit({"treasury": table["treasury"]}, where, law)
     trades = table["professions"]
     if not isinstance(trades, list | tuple) or not trades:
         raise ConfigError(f"{where}.professions: name at least one trade")
@@ -296,7 +296,9 @@ def parse_guild(table: Any, where: str, law: CharteringConfig) -> dict[str, Any]
         "name": _text(table["name"], f"{where}.name"),
         "professions": [str(t) for t in trades],
         "treasury": _nonneg_int(table["treasury"], f"{where}.treasury"),
-        **parse_terms({**GUILD_TERMS, **{k: table[k] for k in table if k in GUILD_TERMS}}, where),
+        **parse_terms(
+            {**GUILD_TERMS, **{k: table[k] for k in table if k in GUILD_TERMS}}, where, law
+        ),
         "dues_rate": parse_dues(table["dues_rate"], where, law),
     }
 
@@ -308,7 +310,8 @@ def parse_dues(value: Any, where: str, law: CharteringConfig) -> float:
     return dues
 
 
-def parse_terms(terms: Mapping[str, Any], where: str) -> dict[str, Any]:
+def parse_terms(terms: Mapping[str, Any], where: str, law: CharteringConfig) -> dict[str, Any]:
+    _limit(terms, where, law)
     shares = ("max_daily_relief_share", "loan_repay_share")
     return {
         k: (_fraction if k in shares else _nonneg_int)(v, f"{where}.{k}") for k, v in terms.items()

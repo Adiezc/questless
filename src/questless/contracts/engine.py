@@ -371,10 +371,16 @@ def _candidates(world: World, board: ContractBoard) -> list[Candidate]:
             covered_by=covered.get((s.subject, s.good)),
         )
         for s in needs
-        if s.subject != TRANSPORT
+        if s.subject != TRANSPORT and not _between_guilds(world, s.subject)
     ]
     individual.sort(key=lambda c: (-c.needs[0].days * c.needs[0].unmet, c.requester, c.good))
     return pooled_cands + transport_cands + individual
+
+
+def _between_guilds(world: World, npc_id: str) -> bool:
+    """Still on the books of a closed guild, because a quest is being done for them already."""
+    guild = world.guilds.get(world.npcs[npc_id].guild_id or "")
+    return guild is not None and not guild.is_open
 
 
 def _users(world: World, members: list[str], good: Asset) -> list[str]:
@@ -386,7 +392,7 @@ def _pooling_bodies(world: World) -> list[tuple[ContractKind, str, list[str], fl
     bodies: list[tuple[ContractKind, str, list[str], float, str | None]] = [
         (ContractKind.GUILD_SUPPLY, g.account, g.members, g.policy.emergency_threshold, gid)
         for gid, g in sorted(world.guilds.items())
-        if g.members
+        if g.members and g.is_open
     ]
     guards = [n.id for n in world.npcs_by_role(Role.GUARD)]
     if guards:
@@ -414,7 +420,7 @@ def _choose_funder(
     a single unit."""
     cfg = world.config.contracts
     guild = world.guilds.get(cand.guild_id) if cand.guild_id else None
-    if guild is not None:
+    if guild is not None and guild.is_open:
         guild_cap = int(
             world.ledger.balance(guild.account, Asset.COIN) * guild.policy.max_contract_share
         )

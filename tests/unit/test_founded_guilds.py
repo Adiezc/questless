@@ -70,12 +70,53 @@ def test_dearer_dues_drive_members_away():
 def test_the_new_guild_buys_a_members_loan():
     sim = town()
     miner, world = someone(sim, "miner"), sim.world
+    sim.run_guild("free", loan_limit=60)
     miner.carry[LOAN] = 50.0
     before = coin(sim, "guild:miners"), coin(sim, "guild:free")
     assert founded.take_over_debt(world, miner, world.guilds["free"])
     assert (coin(sim, "guild:miners"), coin(sim, "guild:free")) == (before[0] + 50, before[1] - 50)
-    miner.carry[LOAN] = 10_000.0
+    miner.carry[LOAN] = 61.0  # more than it lends
     assert not founded.take_over_debt(world, miner, world.guilds["free"])
+
+
+@pytest.mark.parametrize("scenario", ["bandits", "mine_disaster"])
+@pytest.mark.parametrize("accept", [True, False])
+def test_closing_in_the_middle_of_a_quest_is_safe(scenario, accept):
+    sim = Simulation.from_scenario(SCENARIOS / f"{scenario}.toml", seed=8)
+    sim.step(5)
+    everyone = ["miner", "blacksmith", "farmer", "merchant"]
+    sim.found_guild("free", {**MINE, "professions": everyone})
+    while not (live := [c for c in sim.world.contracts.live() if c.funder == "guild:free"]):
+        sim.step()
+    if accept:
+        sim.accept(live[0].id)
+    sim.close_guild("free")
+    guild = sim.world.guilds["free"]
+    assert guild.members and coin(sim, guild.account) == 0
+    sim.step(60)
+    assert not guild.members and coin(sim, guild.account) == 0
+    late = [c for c in sim.contracts() if c.funder == guild.account and c.created_tick > sim.day]
+    assert not late
+
+
+def test_a_loan_only_guild_is_no_help_to_someone_who_only_needs_food():
+    sim = town(relief_days=0, loan_limit=10_000)
+    farmer, world = someone(sim, "farmer"), sim.world
+    farmer.tool_condition = 1.0
+    assert not founded.can_help(world, world.guilds["free"], farmer)
+    sim.run_guild("free", relief_days=2, max_daily_relief_share=1)
+    assert founded.can_help(world, world.guilds["free"], farmer)
+
+
+def test_terms_are_part_of_the_state_and_of_the_news():
+    one, two = town(), town()
+    assert one.world.state_hash() == two.world.state_hash()
+    one.run_guild("free", loan_limit=100)
+    two.run_guild("free", loan_limit=5)
+    assert one.world.state_hash() != two.world.state_hash()
+    one.close_guild("free")
+    news = [e["type"] for e in one.events() if e["type"].startswith("guild.")]
+    assert news == ["guild.founded", "guild.changed", "guild.closed"]
 
 
 def test_a_founder_never_gets_back_more_than_they_put_in():
@@ -116,6 +157,7 @@ def test_coin_that_comes_back_after_closing_is_shared_too():
         ({"reward_premium": 9}, "reward_premium"),
         ({"max_daily_relief_share": 2}, "max_daily_relief_share"),
         ({"name": ""}, "name"),
+        ({"name": "miners guild"}, "already a guild called"),
     ],
 )
 def test_a_guild_charter_is_checked(changes, message):
@@ -133,6 +175,10 @@ def test_only_your_own_open_guild_can_be_run():
         sim.run_guild("free", reward_premium=9)
     with pytest.raises(ActionError, match="choose from"):
         sim.run_guild("free")
+    with pytest.raises(ActionError, match="at most 365"):
+        sim.run_guild("free", relief_days=400)
+    with pytest.raises(ActionError, match="loan_limit"):
+        sim.run_guild("free", loan_limit=10**5000)
     with pytest.raises(ActionError, match="taken"):
         sim.found_guild("free", MINE)
     sim.run_guild("free", loan_limit=80)

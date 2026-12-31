@@ -18,6 +18,7 @@ founder never gets back more than they put in.
 
 from __future__ import annotations
 
+from dataclasses import astuple, replace
 from typing import TYPE_CHECKING, Any
 
 from questless.sim.alloc import split
@@ -68,22 +69,28 @@ def trades(world: World, guild: Guild) -> tuple[Profession, ...]:
 
 
 def step(world: World) -> None:
-    """In the morning: some people think over their guild, and closed guilds share out what has
-    come back to them from quests nobody finished."""
+    """In the morning: some people think over their guild, and closed guilds let go of their last
+    members and share out what has come back to them from quests nobody finished."""
     mine = [g for _, g in sorted(world.guilds.items()) if g.founder is not None]
     if not mine:
         return
+    waiting = _waiting(world)
     for guild in mine:
         if not guild.is_open:
+            _let_go(world, guild, waiting)
             _share_out(world, guild)
-    # Quests are pooled by guild, so nobody moves while one is being done for them.
-    waiting = {b for c in world.contracts.live() for b in c.beneficiaries}
     for i, npc in enumerate(world.npcs_in_order()):
         if (world.tick + i) % THINK_DAYS or npc.id in waiting or npc.guild_id is None:
             continue
         best = preferred(world, npc)
         if best.id != npc.guild_id and take_over_debt(world, npc, best):
             enrol(world, npc, best)
+
+
+def _waiting(world: World) -> set[str]:
+    """People a quest is being done for. Quests are pooled by guild, so they don't move until it's
+    over: their new guild would ask for the same thing again."""
+    return {b for c in world.contracts.live() for b in c.beneficiaries}
 
 
 def preferred(world: World, npc: NPC) -> Guild:
@@ -109,20 +116,32 @@ def can_help(world: World, guild: Guild, npc: NPC) -> bool:
     """Whether the guild could get this person back to work today if they had no coin at all."""
     policy, treasury = guild.policy, world.ledger.balance(guild.account, Asset.COIN)
     relief = min(int(treasury * policy.max_daily_relief_share), treasury - policy.reserve)
-    if policy.relief_days and relief >= working_capital(world, npc.id, policy.relief_days):
+    # A day of food for every guild alike, so a bigger promise never counts against one.
+    if policy.relief_days and relief >= working_capital(world, npc.id, 1):
         return True
+    if not working_capital(world, npc.id, 0):
+        return False  # loans are only for what someone needs to work
     loan = loan_target(world, npc.id)
     return 0 < loan <= min(policy.loan_limit, treasury - policy.reserve // 2)
 
 
 def close(world: World, guild: Guild) -> None:
+    """It stops at once: no dues, help or new quests. Anyone a quest is being done for stays on its
+    books until that is over."""
     guild.is_open = False
+    guild.dues_rate = 0.0
+    guild.policy = replace(guild.policy, relief_days=0, loan_limit=0)
     guild.heirs = list(guild.members)
     for member in guild.heirs:
-        npc = world.npcs[member]
-        npc.carry.pop(LOAN, None)
-        enrol(world, npc, home_guild(world, npc.profession))
+        world.npcs[member].carry.pop(LOAN, None)
+    _let_go(world, guild, _waiting(world))
     _share_out(world, guild)
+
+
+def _let_go(world: World, guild: Guild, waiting: set[str]) -> None:
+    for member in [m for m in guild.members if m not in waiting]:
+        npc = world.npcs[member]
+        enrol(world, npc, home_guild(world, npc.profession))
 
 
 def _share_out(world: World, guild: Guild) -> None:
@@ -150,7 +169,11 @@ def _pay(world: World, guild: Guild, to: str, coin: int) -> None:
 def state(world: World) -> list[list[Any]]:
     """For the state hash. Empty in a world where nobody has founded a guild."""
     return [
-        [g.id, g.founder, g.is_open, g.put_in, g.dues_paid, g.dues_rate, g.heirs, g.joined, g.left]
+        [
+            *(g.id, g.name, g.founder, g.is_open, list(map(str, g.professions))),
+            *(g.put_in, g.dues_paid, g.dues_rate, list(astuple(g.policy))),
+            *(g.heirs, g.joined, g.left),
+        ]
         for _, g in sorted(world.guilds.items())
         if g.founder is not None
     ]

@@ -59,7 +59,9 @@ def home_guild(world: World, profession: Profession) -> Guild | None:
 
 def take_over_debt(world: World, npc: NPC, new: Guild | None) -> bool:
     """Before ``npc`` moves to ``new``, it buys any loan from the old guild. With no guild to take
-    it on, or one that can't afford it while keeping half its reserve, they stay where they are."""
+    it on, or one that can't afford it while keeping half its reserve, they stay where they are. A
+    loan to or from a player's guild must also be one the new guild might have made itself, so no
+    founder can lend freely and leave the world's guilds to pay for it."""
     old = world.guilds.get(npc.guild_id) if npc.guild_id else None
     debt = int(npc.carry.get(LOAN, 0))
     if not debt or old is new:
@@ -67,7 +69,7 @@ def take_over_debt(world: World, npc: NPC, new: Guild | None) -> bool:
     if new is None or old is None:
         return False
     spare = world.ledger.balance(new.account, Asset.COIN) - new.policy.reserve // 2
-    if spare < debt:
+    if spare < debt or ((old.founder or new.founder) and debt > new.policy.loan_limit):
         return False
     world.ledger.transfer(
         new.account,
