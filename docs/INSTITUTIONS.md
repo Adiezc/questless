@@ -270,14 +270,17 @@ A crew is an institution like the others: a treasury, seats, wages and a way to 
 rob goods on their way from the farms and the mine.
 
 - **Guards save some of it.** Each one who is fed and armed keeps `watch` units a day safe. A hungry
-  guard saves less, and one without a usable weapon saves nothing.
+  guard saves less, and one without a usable weapon saves nothing. With several crews about, the guards are split between
+  them.
 - **Owners can buy the rest back** for `ransom` of what it's worth. They keep their usual reserve of
   coin whatever happens, so some can't pay.
 - **What isn't bought back leaves the town,** and quests that follow from the shortage say so. The
   crew sells it for whatever coin outside traders have, which is often none.
 - **The crew keeps its starting coin and shares out the rest every night,** equally. A founder gets
-  back at most what they put in.
-- **The poorest people join,** and never guards. They keep their usual jobs, and nobody robs their own
+  back at most what they put in. A player with a seat gets the day's wage, and their deputy keeps the
+  share.
+- **It can't have other duties.** Otherwise people's premiums and loans would end up among the spoils.
+- **The poorest people join** when it starts, and never guards. They keep their usual jobs, and nobody robs their own
   shipmates.
 - **Nobody is asked to rescue one.** If it can't pay wages for `grace_days` it breaks up.
 
@@ -287,15 +290,15 @@ days on 20 seeds, and compared each with the same seed without a crew. Standard 
 | Version | Hungry days (all people) | Output | Carried off | Ransom paid | Crew broke up |
 |---|---|---|---|---|---|
 | No crew | 356 | 23,883 | 0 | 0 | - |
-| As it is: ransom is half the value | 1,672 more (315) | 20,582 | 682 units | 21,399 coin | 0 of 20 |
+| As it is: ransom is half the value | 1,680 more (317) | 20,577 | 681 units | 21,376 coin | 0 of 20 |
 | Ransom is a fifth of the value | 281 more (96) | 23,338 | 84 | 8,760 | 0 of 20 |
-| Ransom is the full value | 3,585 more (165) | 17,616 | 1,162 | 14,344 | 20 of 20, on days 111 to 164 |
+| Ransom is the full value | 3,542 more (160) | 17,682 | 1,172 | 14,358 | 20 of 20, on days 112 to 164 |
 | No ransom: it takes everything it can | 59 fewer (16) | 24,838 | 598 | 0 | 20 of 20, on day 21 |
 | Half ransom, and guards twice as good (`watch = 1`) | 23 more (7) | 23,862 | 6 | 10,265 | 0 of 20 |
 
 - **A crew that asks for less lasts longer.** Asking full price emptied everyone's pockets, and then
-  there was nobody left to rob. It shared out 3,573 coin before it broke up. At half price the crew
-  shared out 12,487 and was still going.
+  there was nobody left to rob. It shared out 13,287 coin before it broke up. At half price the crew
+  shared out 19,387 and was still going.
 - **Pure theft doesn't pay here,** because outside traders have no coin to buy the loot. That crew
   broke up in three weeks. The town was slightly less hungry afterwards, and we don't know why.
 - **Trouble feeds itself.** Robbed miners can't afford tools, so there's less ore and fewer weapons, and
@@ -315,6 +318,7 @@ with their money. Everything has a default, so you can leave it out.
 |---|---|---|
 | `players_may_work` | true | Whether players may hold posts |
 | `players_may_raid` | false | Whether players may found a pirate crew or work in one. A scenario can have crews either way |
+| `max_reach` | 60 | Most units a whole crew may be able to stop a day |
 | `watch` | 0.5 | Units a day one fed, armed guard keeps safe from raids |
 | `players_may_found`, `max_per_player`, `min_treasury` | true, 3, 100 | Who may start one, how many at once, and with how much |
 | `min_wage`, `max_loan_fee` | 1, 0.25 | Least wage and dearest loan |

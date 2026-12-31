@@ -80,7 +80,8 @@ def build_chain(
     top: list[int] = []
     if cand.kind is ContractKind.TRANSPORT:
         top += _transport_shocks(walk)
-        top += _hoarding(walk, cand.good)  # buyers going short is half of a haul quest
+        # Buyers going short is half of a haul quest.
+        top += [*_robbed(walk, cand.good), *_hoarding(walk, cand.good)]
     elif walk.base_tick >= RECENT_DAYS:
         top += _explain_scarcity(walk, cand.good, depth=0)
         if (idx := _price_spike(walk, cand.good, top)) is not None:

@@ -132,6 +132,56 @@ def test_players_are_pirates_only_where_the_law_allows():
     assert sum(e.qty for e in paid) <= 100
 
 
+def test_guards_save_as_much_however_big_the_crew():
+    days = {}
+    for reach in (40, 400):
+        sim = road(watch=2.0, ransom=0.0, reach=reach, law={"max_reach": 10_000})
+        sim.step(1)
+        day = books(sim)[0]
+        days[reach] = (day.loot, day.raids_stopped)
+        assert day.raids_stopped == raiders.guarded(road(watch=2.0).world)
+    assert days[40] == days[400]
+
+
+def test_several_crews_leave_owners_their_reserve_and_share_the_guards():
+    raw = load_raw(SCENARIOS / "pirate_road.toml")
+    crews = {f"crew{i}": {**raw["institutions"]["crew"], "name": f"Crew {i}"} for i in range(3)}
+    for charter in crews.values():
+        charter["raids"] = {"reach": 12, "ransom": 1.0}
+    raw["institutions"] = crews
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.step(1)
+    stopped = [b.raids_stopped for b in sim.world.stats[0].institutions.values()]
+    assert sum(stopped) == 14 and max(stopped) <= 6
+    world, ledger = sim.world, sim.world.ledger
+    owners = [n for n in world.npcs_in_order() if n.site_account != n.account]
+    before = {n.id: ledger.balance(n.id, Asset.COIN) for n in owners}
+    arrived = {(n.id, g): q for n in owners for g in (FOOD, ORE) if (q := ledger.balance(n.id, g))}
+    raiders.raid(world, arrived)
+    assert sum(ledger.balance(n, Asset.COIN) for n in before) < sum(before.values())
+    for n in owners:
+        assert ledger.balance(n.id, Asset.COIN) >= int(n.traits.thrift * before[n.id])
+
+
+def test_sparing_everything_is_not_put_down_to_the_guards():
+    sim = road(ransom=0.0)
+    sim.step(2)
+    sim.take_post("crew")
+    for q in sim.agenda():
+        sim.decide(q["id"], "spare")
+    sim.step()
+    assert books(sim)[-1].loot == books(sim)[-1].raids_stopped == 0
+    assert "raid_stopped" not in [e.kind for e in sim.world.institution_events]
+
+
+def test_a_crew_does_nothing_else_and_has_a_largest_size():
+    raw = load_raw(SCENARIOS / "pirate_road.toml")["institutions"]["crew"]
+    with pytest.raises(ConfigError, match="other duties"):
+        parse_charter({**raw, "deposits": {}}, "x", CharteringConfig())
+    with pytest.raises(ConfigError, match="at most 60 in all"):
+        parse_charter({**raw, "raids": {"reach": 13, "ransom": 0.5}}, "x", CharteringConfig())
+
+
 @pytest.mark.parametrize("bad", [{"reach": 0}, {"ransom": 1.5}, {"reach": 1.5}, {"extra": 1}])
 def test_bad_raids_are_refused(bad):
     raw = load_raw(SCENARIOS / "pirate_road.toml")["institutions"]["crew"]

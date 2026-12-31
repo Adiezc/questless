@@ -149,6 +149,7 @@ class CharteringConfig:
     players_may_found: bool = True
     players_may_work: bool = True  # hold a post, such as judge
     players_may_raid: bool = False  # found a pirate crew, or work in one
+    max_reach: int = 60  # most units a whole crew may be able to stop a day
     watch: float = 0.5  # units a day one fit, armed guard keeps safe from raids
     max_per_player: int = 3  # institutions one player may have running at once
     min_treasury: int = 100  # least coin a player must put in
@@ -275,6 +276,10 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
             reach=_pos_int(d["reach"], f"{at}.reach"),
             ransom=_fraction(d["ransom"], f"{at}.ransom"),
         )
+        if len(duties) > 1:
+            raise ConfigError(f"{where}: raids can't be combined with other duties")
+        if raids.reach * staff.seats > law.max_reach:
+            raise ConfigError(f"{at}.reach: a crew may stop at most {law.max_reach} in all here")
 
     return Charter(
         name=name,
@@ -397,6 +402,7 @@ def parse_chartering(table: Any) -> CharteringConfig:
                 "max_court_fee",
                 "max_days",
                 "max_per_player",
+                "max_reach",
                 "min_treasury",
                 "min_protected",
                 "min_wage",
