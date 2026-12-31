@@ -1,7 +1,7 @@
 # Shared worlds: many players in one world
 
-Status: the engine, the server, fast saving and giving things to each other work (steps 1 to 4 in
-section 8). Faster loading is still design. It covers M31.1 and leaves alt detection (the rest of M31)
+Status: the engine, the server, fast saving and giving things to each other work, and old
+worlds open fast (all five steps in section 8). It covers M31.1 and leaves alt detection (the rest of M31)
 for later.
 
 ```python
@@ -314,9 +314,16 @@ pass 100,000 actions in 14 months of world time.
    change writes everything again. If the save was replaced and nothing has happened since, stopping the server
    leaves the new one alone. Every line has the world's state hash, so opening the
    save still proves that nothing was changed or left out.
-2. **Snapshots.** Opening a save replays it from day 0. A stored copy of the state from a recent day would
-   make opening fast. The full replay stays available as the proof that nobody edited it. This is
-   the largest piece, and it can wait until worlds get old.
+2. **Snapshots** (done). Opening a save replays it from day 0, which took a server 131 seconds for a ten-year
+   `shared_town` with one player. A copy of the world from a recent day, in a file beside the save ending in `.snapshot`,
+   brings that to half a second, because only the days since are replayed. The server writes one when it stops and every 30
+   days, once a world is 100 days old. It takes about half a second and 1 MB at ten years.
+   In Python it's `sim.save(path, quick=True)` and `Simulation.load(path, quick=True)`.
+
+   The copy is a shortcut, never the record. One that is damaged, belongs to another save or comes from another version
+   of the engine is ignored, and the save is replayed in full. Whoever can write the file can change the world in it, so
+   `Simulation.load(path)` and `questless replay` never read it: they replay from day 0, and that is still the proof
+   that nobody edited a save. Opening a copy can't run code hidden in it.
 
 ## 8. Order of work
 
@@ -326,7 +333,7 @@ pass 100,000 actions in 14 months of world time.
 | 2, **done** | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
 | 3, **done** | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
 | 4, **done** | `give`, with its attacker scripts | Results published, good or bad |
-| 5 | Snapshots | A world of ten years opens in under a second and still verifies in full |
+| 5, **done** | Snapshots | A world of ten years opens in under a second and still verifies in full |
 
 Afterwards this makes room for juries, elections, players posting quests, alt detection, and
 [visitors from linked worlds](LINKED_WORLDS.md).
