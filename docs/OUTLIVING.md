@@ -69,15 +69,14 @@ ark.make("our-realm.json", "our-realm.ark")    # every town, the roads and every
 ```
 
 `questless ark check`, `drill` and `open` work on it as they do for one world. Whoever takes over steers every
-town that somebody steered. In an opened copy, `python play.py` takes the realm on by a day and
-saves it, or by more with `--days 30`.
+town that somebody steered. In an opened copy, `python play.py` starts the server, and players' old keys open their
+places in every town.
 
-`realm.act` also takes `announce_end`, `call_off_end` and `hand_over`. The realm's news is in `realm.promise()["news"]`
-and not in the towns' events, so a game must show an announced end itself.
+`realm.act` also takes `announce_end`, `call_off_end` and `hand_over`. `realm.events()` has the news for the whole realm
+with `town` set to `None`. The towns' own events don't have it.
 
-There is no server for realms yet. A game that runs one decides who may download a copy (ask `may_copy`), and
-keeps its own way of telling players apart, which an ark doesn't hold. Realms have no seals either, so nothing shows
-yet whether a copy's history was made up whole.
+`questless serve lasting_valleys --save our-realm.json` runs one for several players. Everything below is the same for a
+realm: the promise, the seals, the keys and downloading a copy.
 
 ## If you run a world
 
@@ -162,9 +161,7 @@ whoever runs one could use it in another.
   library, which is the best chance we know of.
 - **Open a very large world without being asked to.** A hostile file could fill your computer's memory or keep it busy
   for days. So `check`, `drill` and `open` want `--large` past about 400,000 things done, 100,000 days or 1,000 towns,
-  and for a world that would need more than about 2 GB of memory, such as 300 towns, or 8 towns after 90 years. An old
+  and for a world that would need more than about 2 GB of memory, such as 300 towns after a few years, or 8 towns after 90. An old
   world replays every day it had, which can take hours.
-- **Serve a realm.** A [realm](#worlds-of-several-towns) can make a promise and an ark. Questless has no server for one
-  yet, so handing out copies, keys and seals is up to the game that runs it.
 - **Take personal details out.** `questless ark check` points out what looks like an email address. It can't be removed
   without changing the history.

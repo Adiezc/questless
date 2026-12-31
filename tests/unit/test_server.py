@@ -13,13 +13,16 @@ import pytest
 
 from questless import Simulation, bundled
 from questless.config import load_scenario
+from questless.realm import load_realm
 from questless.server import MAX_BODY, Game, Handler, Server
+from questless.server import host as start
 
 FLOOD = {"effect": "site_output", "site": "farms", "duration": 5, "name": "Flood", "factor": 0.5}
 
 
 class Client:
     def __init__(self, server):
+        self.server = server
         self.port = server.server_address[1]
 
     def raw(self, method, path, body=None, headers=None):
@@ -45,7 +48,11 @@ class Client:
 
 @contextlib.contextmanager
 def serving(scenario="iron_shortage", *, save=None, clock=None, **options):
-    game = Game(load_scenario(bundled.find_scenario(scenario)), save=save, clock=clock)
+    if scenario in bundled.realms():
+        config = load_realm(bundled.find_realm(scenario))
+    else:
+        config = load_scenario(bundled.find_scenario(scenario))
+    game = start(config, save=save, clock=clock)
     server = Server(game, port=0, **options)
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     try:

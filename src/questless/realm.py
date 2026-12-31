@@ -18,6 +18,7 @@ goods are conserved over the whole realm, and the same file and actions always g
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import hashlib
 import json
@@ -29,7 +30,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from questless import __version__, promise, steering
+from questless import __version__, persistence, promise, steering
 from questless.api import Seat, Simulation, UnknownIdError
 from questless.bundled import find_realm
 from questless.config import (
@@ -61,6 +62,7 @@ from questless.contracts.causes import (
 )
 from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence
+from questless.events import PRIVATE, promise_news
 from questless.persistence import ReplayMismatch
 from questless.player import IN_A_NAME, ActionError
 from questless.promise import PromiseConfig, Standing
@@ -494,6 +496,11 @@ class Town(_NoWhatIf, Simulation):
         self.realm.actions.append(kept)
         return result
 
+    def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
+        result = super()._apply(player, action, args)
+        self.realm._heard(self)
+        return result
+
     def join(self, player_id: str, *, with_role: bool = False) -> Seat:
         raise ActionError("players join the whole realm: realm.join(player_id)")
 
@@ -550,6 +557,19 @@ class PlayerInRealm:
     def player(self) -> dict[str, Any]:
         return self._realm.player(self.id)
 
+    def events(self, since: int = 0) -> list[dict[str, Any]]:
+        """What this player may know has happened, in every town they had been to by then."""
+        return self._realm.events(since, player=self.id)
+
+
+@dataclass(frozen=True, slots=True)
+class News:
+    """One event of a realm (``Realm.events``)."""
+
+    event: Mapping[str, Any]
+    town: str | None  # ``None``: about the whole realm
+    been: int  # how many players had been to that town. They are kept in the order they came
+
 
 @dataclass
 class Realm:
@@ -563,6 +583,9 @@ class Realm:
     moving: bool = field(default=False, init=False)  # true while a day is being simulated
     day: int = field(default=0, init=False)
     standing: Standing = field(default_factory=Standing, init=False)  # how its promise stands
+    news: list[News] | None = field(default=None, init=False)  # once somebody follows it
+    _told: dict[str, int] = field(default_factory=dict, init=False)  # events heard, by town
+    _seen: dict[str, tuple[int, list[News]]] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
         self.config = with_seed(self.config, self.config.seed)  # it may have been replaced
@@ -598,18 +621,86 @@ class Realm:
         posted: dict[str, list[str]] = {t: [] for t in self.towns}
         for _ in range(days):
             self.moving = True
+            heard = len(self.news or [])
             try:
                 for town_id, town in self.towns.items():
                     posted[town_id] += Simulation.step(town)
+                    self._heard(town)
                 self.day += 1
                 self._hush()
                 self._arrive()
                 self._trade()
                 self._share_taxes()
+                if self.news is not None:
+                    # One town can already tell of the new morning when the next ends the old day.
+                    self.news[heard:] = sorted(self.news[heard:], key=lambda n: n.event["day"])
             finally:
                 self.moving = False
             self.check()
         return posted
+
+    # --- events ---------------------------------------------------------------------------------
+
+    def events(self, since: int = 0, *, player: str | None = None) -> list[dict[str, Any]]:
+        """What happened in every town, oldest first, after event number ``since``. It is
+        ``Simulation.events`` with a ``town`` in each, which is ``None`` for news of the whole
+        realm. ``player`` gives what that player may know: public events of towns they had been to
+        by then, the whole past of the town where everybody starts, and what they did themselves.
+        The first call on a realm already under way replays it once."""
+        seen, first = self._news_for(player), max(since, 0)
+        return [
+            copy.deepcopy({**n.event, "seq": i, "town": n.town})
+            for i, n in enumerate(seen[first:], first + 1)
+        ]
+
+    def event_count(self, player: str | None = None) -> int:
+        """The number of the latest event, 0 if there are none."""
+        return len(self._news_for(player))
+
+    def _news_for(self, player: str | None) -> list[News]:
+        self.follow()
+        assert self.news is not None
+        if player is None:
+            return self.news
+        self.seat(player)
+        # What somebody may see of an old event never changes, so only the new ones need a look.
+        upto, seen = self._seen.get(player, (0, []))
+        if upto == len(self.news):
+            return seen
+        order = {t: list(town.world.players) for t, town in self.towns.items()}
+        # Their place among those who came to each town: an event is theirs to read from then on.
+        came = {t: names.index(player) for t, names in order.items() if player in names}
+
+        def may_see(n: News) -> bool:
+            if n.town is None or n.event.get("player") == player:
+                return True
+            if n.event["type"] in PRIVATE:
+                return False
+            return n.town == self.config.start or came.get(n.town, n.been) < n.been
+
+        seen += [n for n in self.news[upto:] if may_see(n)]
+        self._seen[player] = len(self.news), seen
+        return seen
+
+    def follow(self) -> None:
+        """Keep the realm's events from now on, and collect those of the past."""
+        if self.news is not None:
+            return
+        if self.day or self.actions:
+            past = Realm.from_save(self.to_save(), follow=True)
+            self.news, self._told, self._seen = past.news, past._told, {}
+            return
+        self.news = []
+        for town in self.towns.values():
+            self._heard(town)
+
+    def _heard(self, town: Town) -> None:
+        if self.news is None:
+            return
+        events = town._events()
+        been = len(town.world.players)
+        self.news += [News(e, town.id, been) for e in events[self._told.get(town.id, 0) :]]
+        self._told[town.id] = len(events)
 
     # --- the founding promise -------------------------------------------------------------------
 
@@ -635,11 +726,17 @@ class Realm:
             raise ActionError(f"{action!r} is done in a town: realm.town(town_id)")
         entry = {"tick": self.day, "action": action, "args": args}
         kept = json.loads(json.dumps(entry))  # the log must not change if the caller's table does
+        ending, keepers = self.standing.ending, len(self.standing.keepers)
         try:
             result = getattr(promise, action)(self, **args)
         except ConfigError as exc:
             raise ActionError(str(exc)) from exc
         self.actions.append(kept)
+        if self.news is not None:
+            now, new = self.standing.ending, self.standing.keepers[keepers:]
+            for day, type_, text, data in promise_news(now, ending, new, self.day):
+                about = {"day": day, "type": type_, "subject": None, "text": text, "data": data}
+                self.news.append(News(about, None, 0))
         if action == "hand_over":
             assert self.config.promise is not None  # or that would have been refused
             passes = {"to": self.config.promise.power_passes_to, "keeper": result}
@@ -1205,14 +1302,18 @@ class Realm:
 
     @classmethod
     def load(cls, path: str | Path) -> Realm:
-        return cls.from_save(json.loads(Path(path).read_text()))
+        """The realm in a save, with whatever its running file has added since."""
+        return cls.from_save(persistence.read_save(Path(path)))
 
     @classmethod
-    def from_save(cls, data: dict[str, Any]) -> Realm:
-        """Play the realm again from its rules and actions, and check that it ends the same."""
+    def from_save(cls, data: dict[str, Any], *, follow: bool = False) -> Realm:
+        """Play the realm again from its rules and actions, and check that it ends the same.
+        ``follow`` keeps its events on the way (``events``)."""
         if not isinstance(data, dict) or data.get("format") != FORMAT:
             raise ValueError(f"not a {FORMAT} file")
         realm = cls(parse_realm(data["realm"]))
+        if follow:
+            realm.follow()
         by_day: dict[int, list[dict[str, Any]]] = defaultdict(list)
         for entry in data["actions"]:
             by_day[entry["tick"]].append(entry)

@@ -1,7 +1,7 @@
 # Realms: worlds of several towns
 
 Status: towns, roads, trade, causes that cross towns, travel, several players and quiet towns
-work, and so does a [founding promise](OUTLIVING.md#worlds-of-several-towns). Not over HTTP yet (section 6).
+work, and so do a [founding promise](OUTLIVING.md#worlds-of-several-towns) and [a server](#over-http).
 
 ```python
 from questless import Realm
@@ -146,6 +146,28 @@ Each town follows the rules of a [shared world](SHARED_WORLDS.md). What is diffe
 - A seat only opens towns the player has been to.
 - Whoever runs the realm isn't in any town, and can act in all of them.
 
+### Over HTTP
+
+```bash
+QUESTLESS_TOKEN=pick-something-long questless serve shared_valleys --save our-realm.json --when-ready 10
+```
+
+`questless serve` runs a realm as it runs one world, with keys for the players and the same limits: it is for a home
+or a private network, not the open internet. A game asks for the town the player is in without naming it, takes them
+to another with `POST /v1/travel`, and draws the map from `GET /v1/realm`:
+[GAME_API.md](GAME_API.md#several-towns).
+
+While a server has a save open, don't also take it on with `questless run --save`: the server writes its own history
+over it at the next change.
+
+In Python, `realm.events()` lists what happened in every town, each event with its `town`, and
+`realm.seat("ada").events()` leaves out what she may not know: other players' business, and what happened in a town
+before she first got there. The past of the `start` town is open to everybody.
+
+A server opens a realm by replaying it from day 0, about 7 seconds for each year of three towns. The copy that opens
+an old world in a second (`.snapshot`) is only made for single worlds. Every change is written down with a
+checksum of all the towns, which takes about a tenth of a second with 60 of them.
+
 ### Quiet towns
 
 Working out what each person does takes about 7 ms a day for a town of 100. That is nothing for three
@@ -278,4 +300,5 @@ Use quiet towns for the background of a big world, and don't draw conclusions ab
 1. Quiet towns take about a tenth of the time, not none, and every town starts in full. Thousands of towns
    would need ones that skip days altogether, and ones that are only made when somebody gets there
    (M34.5 and M34.6).
-2. `questless serve`, `check` (`ark check` works), `export`, the dashboard and `--tales` only know single worlds.
+2. `questless check` (`ark check` works), `web`, `export`, the dashboard and `--tales` only know single worlds.
+3. A copy of an old realm that opens fast, as single worlds have.

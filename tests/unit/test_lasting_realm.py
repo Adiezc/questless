@@ -4,8 +4,10 @@
 
 import copy
 import json
+import os
 import subprocess
 import sys
+import urllib.request
 import zipfile
 from datetime import date
 
@@ -77,7 +79,7 @@ def test_a_promise_covers_the_whole_realm(data, realm):
     said = realm.promise(date(2032, 1, 2))
     assert said["id"] == promise.promise_id(realm.config.promise)
     assert "Harbour Games promises at least 90 days" in said["text"][0]
-    assert not any("key" in line for line in said["text"])  # nothing keeps keys for a realm yet
+    assert "Your key opens your place in a copy too" in " ".join(said["text"])
     with pytest.raises(ActionError, match="2032-03-31 at the soonest"):
         realm.act("announce_end", last="2032-02-01", why="Money", today=DAY)
     assert not realm.may_copy("ada", date(2032, 1, 2))
@@ -202,14 +204,26 @@ def test_somebody_carries_a_realm_on(realm, one, tmp_path):
     assert keeper.who == "mira" and keeper.origin == realm.state_hash()
     assert theirs.promise(date(2032, 3, 2))["text"][0].startswith("mira promises")
     # It goes on with only what is in the folder.
-    ran = subprocess.run(
-        [sys.executable, "-I", str(tmp_path / "x" / "play.py"), "--days", "2"],
-        capture_output=True,
+    ran = subprocess.Popen(
+        [sys.executable, "-I", str(tmp_path / "x" / "play.py"), "--port", "0"],
+        stdout=subprocess.PIPE,
         text=True,
         cwd=tmp_path,
+        env={**os.environ, "QUESTLESS_TOKEN": "the-host"},
     )
-    assert ran.returncode == 0, ran.stderr
-    assert "It is day 6 now." in ran.stdout
+    with ran:
+        try:
+            url = next(line.split()[-1] for line in ran.stdout if "For code:" in line)
+            step = urllib.request.Request(
+                url.replace("realm", "step"),
+                b'{"days": 2}',
+                {"Authorization": "Bearer the-host", "Content-Type": "application/json"},
+            )
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(step, timeout=60) as answer:
+                assert json.load(answer)["day"] == 6
+        finally:
+            ran.terminate()
     later = Realm.load(tmp_path / "x" / "world.json")
     theirs.step(2)
     assert later.state_hash() == theirs.state_hash() and later.seat("ada").here == "stonepit"
@@ -232,8 +246,8 @@ def test_a_changed_realm_is_refused(one):
     rewrite(one, {ark.WORLD: json.dumps(save).encode()})
     with pytest.raises(ReplayMismatch):
         ark.check(one)
-    one.write_bytes(good)  # nothing makes seals for a realm yet, so a key for them is made up
-    keys["seal"] = {"key": "0" * 64, "founding": {}}
+    one.write_bytes(good)
+    keys["seal"] = {"key": "0" * 64, "founding": {}}  # for another world
     rewrite(one, {ark.KEYS: json.dumps(keys).encode()})
     with pytest.raises(ark.ArkError, match="seal key"):
         ark.check(one)
@@ -272,9 +286,9 @@ def test_a_crowd_takes_memory_whatever_it_owns(data):
         ark._plausible({"realm": many, "tick": 60, "actions": []}, large=False)
 
 
-def test_the_read_me_says_nothing_of_keys(one):
+def test_the_read_me_says_their_keys_still_work(one):
     with zipfile.ZipFile(one) as inside:
-        assert "keys.json" not in inside.read(ark.README).decode()
+        assert "keys.json lets their old keys" in inside.read(ark.README).decode()
 
 
 # --- the command line ---------------------------------------------------------------------------
@@ -287,10 +301,10 @@ def test_the_commands(one, realm, tmp_path, capsys):
     assert main(["ark", "make", str(save), "--out", str(tmp_path / "two.ark")]) == 0
     assert main(["ark", "check", str(one)]) == 0
     out = capsys.readouterr().out
-    assert "whole, and its history adds up" in out and "--seal" not in out
+    assert "whole, and its history adds up" in out and "(--seal)" in out
     assert main(["ark", "drill", str(one)]) == 0
     assert main(["ark", "open", str(one), str(tmp_path / "y"), "--practice"]) == 0
-    assert "none for several towns yet" in capsys.readouterr().out
+    assert "Run it: python" in capsys.readouterr().out
 
 
 def test_a_saved_realm_runs_on(realm, tmp_path, capsys):
@@ -303,8 +317,6 @@ def test_a_saved_realm_runs_on(realm, tmp_path, capsys):
     assert Realm.load(save).state_hash() == realm.state_hash()
     assert main(["run", save, "--seed", "3"]) == 2
     assert main(["promise", save]) == 0
-    assert main(["serve", "--save", save]) == 2
-    assert "realm of several towns" in capsys.readouterr().err
-    broken = persistence._read(tmp_path / "r.json") | {"state_hash": "0" * 64}
+    broken = persistence.read_save(tmp_path / "r.json") | {"state_hash": "0" * 64}
     (tmp_path / "r.json").write_text(json.dumps(broken))
     assert main(["run", save]) == 1
