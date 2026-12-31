@@ -301,6 +301,7 @@ server. The starter game and the web interface are for one player.
 
 Background reading: [blueprint](docs/BLUEPRINT.md) ·
 [bigger worlds](docs/WORLDS.md) · [linked worlds](docs/LINKED_WORLDS.md) ·
+[shared worlds](docs/SHARED_WORLDS.md) ·
 [crypto and blockchain assessment](docs/BLOCKCHAIN.md) (why there are no tokens or NFTs) ·
 [privacy and identity](docs/PRIVACY_AND_IDENTITY.md) · [real-world skills](docs/SKILLS.md) ·
 [research evidence](docs/RESEARCH.md) (peer-reviewed findings behind the levers).
