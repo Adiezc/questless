@@ -128,6 +128,8 @@ two_stations, cryos:            in full     quiet  seed to seed
 
 ## Quiet from day 60 instead (`close --after 60`, means over days 90 to 480)
 
+In `hard_winter`, Stonepit's mine is shut on days 40 to 69, so Stonepit falls quiet on day 100 there.
+
 ```
 three_valleys, anvil:            in full     quiet  seed to seed
   hungry a day                   1.25      0.63     ± 2.02
@@ -178,48 +180,49 @@ three_valleys, stonepit:            in full     quiet  seed to seed
 
 hard_winter, anvil:            in full     quiet  seed to seed
   hungry a day                   2.94      0.70     ± 2.62
-  food made                     92.80     87.42     ± 6.05
+  food made                     92.80     87.25     ± 6.05
   food used                     89.81     93.18     ± 3.19
-  food came in                   3.17      5.75     ± 1.39
+  food came in                   3.17      5.91     ± 1.39
   food went out                  6.06      0.00     ± 2.48
   food price                     3.39      3.50     ± 0.25
-  iron_ore made                  4.14     10.79     ± 3.55
-  iron_ore used                  2.64     14.82     ± 3.10
-  iron_ore came in               0.10      4.03     ± 0.15
+  iron_ore made                  4.14     11.13     ± 3.55
+  iron_ore used                  2.64     15.32     ± 3.10
+  iron_ore came in               0.10      4.24     ± 0.15
   iron_ore went out              1.62      0.00     ± 0.77
-  iron_ore price                 5.11      8.83     ± 3.30
-  tools made                     1.06      4.85     ± 1.20
-  tools used                     2.89      4.92     ± 1.13
-  tools came in                  1.85      0.08     ± 0.62
-  tools price                   51.31     18.87     ± 10.16
-  weapons made                   0.18      1.71     ± 0.24
-  weapons used                   1.16      1.61     ± 0.37
+  iron_ore price                 5.11      9.59     ± 3.30
+  tools made                     1.06      5.13     ± 1.20
+  tools used                     2.89      4.86     ± 1.13
+  tools came in                  1.85      0.01     ± 0.62
+  tools went out                 0.00      0.28     ± 0.00
+  tools price                   51.31     20.15     ± 10.16
+  weapons made                   0.18      1.69     ± 0.24
+  weapons used                   1.16      1.54     ± 0.37
   weapons came in                1.00      0.00     ± 0.29
   weapons went out               0.00      0.11     ± 0.00
-  weapons price                 68.41     29.04     ± 10.96
-  coin                        9132.38  10211.62     ± 1136.72
+  weapons price                 68.41     32.72     ± 10.96
+  coin                        9132.38  10652.88     ± 1136.72
 
 hard_winter, stonepit:            in full     quiet  seed to seed
-  hungry a day                   1.33      0.04     ± 0.82
-  food made                     77.83     73.34     ± 2.95
-  food used                     93.11    101.83     ± 4.00
-  food came in                  15.97     28.49     ± 3.53
+  hungry a day                   1.33      2.51     ± 0.82
+  food made                     77.83     69.77     ± 2.95
+  food used                     93.11     94.87     ± 4.00
+  food came in                  15.97     25.07     ± 3.53
   food went out                  0.37      0.00     ± 0.90
-  food price                     4.11      4.30     ± 0.19
-  iron_ore made                 20.79     30.63     ± 5.41
-  iron_ore used                 18.59     19.26     ± 4.95
+  food price                     4.11      4.17     ± 0.19
+  iron_ore made                 20.79     26.14     ± 5.41
+  iron_ore used                 18.59     15.63     ± 4.95
   iron_ore came in               0.63      0.00     ± 0.26
-  iron_ore went out              2.61     11.52     ± 0.88
-  iron_ore price                 8.15      5.33     ± 0.85
-  tools made                     5.66      6.90     ± 1.59
-  tools used                     3.95      6.23     ± 0.70
-  tools went out                 1.68      0.72     ± 0.95
-  tools price                   35.03     16.60     ± 9.70
-  weapons made                   2.42      1.82     ± 0.62
-  weapons used                   1.52      1.69     ± 0.19
-  weapons went out               0.91      0.14     ± 0.42
-  weapons price                 51.94     23.94     ± 13.91
-  coin                       22517.88  22272.88     ± 1784.74
+  iron_ore went out              2.61     10.43     ± 0.88
+  iron_ore price                 8.15      6.90     ± 0.85
+  tools made                     5.66      5.21     ± 1.59
+  tools used                     3.95      4.71     ± 0.70
+  tools went out                 1.68      0.48     ± 0.95
+  tools price                   35.03     20.32     ± 9.70
+  weapons made                   2.42      1.74     ± 0.62
+  weapons used                   1.52      1.64     ± 0.19
+  weapons went out               0.91      0.09     ± 0.42
+  weapons price                 51.94     30.33     ± 13.91
+  coin                       22517.88  22696.75     ± 1784.74
 
 two_stations, cryos:            in full     quiet  seed to seed
   hungry a day                   0.91      0.00     ± 1.44

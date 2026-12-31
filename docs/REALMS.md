@@ -252,7 +252,8 @@ other towns quiet from day 120, for 480 days. Figures: [quiet_towns.md](../exper
 - **After waking:** expect more quests for a while. In Three Valleys, two towns that had been quiet for about 80
   days posted 90 between them in the next 60 days over 8 seeds, against 28 in the same towns never quiet. Two
   seeds made up two thirds of the 90. The likely reason is that a quiet town makes too many tools and then drops back. Trouble not
-  long before it goes quiet makes this worse: after a flooded mine, Stonepit posted 103 against 20 over 6 seeds.
+  long before it goes quiet makes this worse: after a flooded mine, Stonepit posted 103 against 20 over 6
+  seeds in a one-off test, and none of them named the flood.
 
 Use quiet towns for the background of a big world, and don't draw conclusions about tools or trade from one.
 
