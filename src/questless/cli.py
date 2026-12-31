@@ -493,6 +493,8 @@ def _run(args: argparse.Namespace) -> int:
         print()
     if sim.world.config.story is not None:
         _print_story(sim)
+    if sim.config.steering is not None:
+        _print_rules(sim)
     for inst_id, inst in sim.institutions().items():
         print(
             f"{inst['name']}: {inst['standing'].replace('_', ' ')}, {inst['cash']} coin in cash, "
@@ -642,6 +644,22 @@ def _print_story(sim: Simulation) -> None:
         for label, key in (("With the story", "with"), ("Without it", "without")):
             seen = effect[key]
             print(f"  {label}: {seen['quests']} quests, {seen['hungry_days']} days spent {hungry}.")
+    print()
+
+
+def _print_rules(sim: Simulation) -> None:
+    """The rules players changed, in a world that lets them."""
+    seen = sim.steering()
+    if not seen["rules_by_vote"]:
+        return
+    if sim.config.story is None:  # otherwise the story desk has said it
+        for who in seen["who"]:
+            print(f"Who steers: {who}")
+    for right in seen["rights"]:
+        print(f"Protected: {right['text']}")
+    print(f"Rules changed by vote: {len(seen['rule_changes']) or 'none'}")
+    for c in seen["rule_changes"]:
+        print(f"  Day {c['day']}: {c['text']} Proposed by {c['by']}: {c['why']}")
     print()
 
 

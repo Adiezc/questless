@@ -113,6 +113,7 @@ def check(path: str | Path, seeds: int = 5, days: int | None = None) -> Report:
     _unused(cfg, worlds, report)
     _shocks(cfg, length, report)
     _pressures(cfg, host, worlds, report)
+    _votes(cfg, report)
     _quests(cfg, worlds, report)
     _institutions(cfg, worlds, report)
     return report
@@ -207,6 +208,13 @@ def _pressures(
             why = "nobody was there to start them"
         line = f"not tried, because {why}: {', '.join(left)}"
         (report.facts if host is None else report.look).append(line)
+
+
+def _votes(cfg: ScenarioConfig, report: Report) -> None:
+    if cfg.steering and cfg.steering.vote and (rules := cfg.steering.vote.rules):
+        report.facts.append(
+            f"not tried, because nobody was there to vote: changing {', '.join(rules)}"
+        )
 
 
 def _quests(cfg: ScenarioConfig, worlds: list[World], report: Report) -> None:

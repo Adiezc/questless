@@ -79,7 +79,7 @@ class Game:
         self.resumed = bool(self.save and self.save.exists())
         if self.save and self.resumed:
             self.sim = Simulation.load(self.save)
-            self.config = self.sim.world.config
+            self.config = self.sim.world.original
         else:
             self.sim = Simulation.from_scenario(config)
             self.config = config

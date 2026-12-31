@@ -70,7 +70,9 @@ Off unless a scenario has a `[story]` table. The `press` action starts one of th
 an ordinary shock, and costs `strength × |1 - factor| × days × places` points. A `hoarding` pressure
 costs `min(days, strength × (factor - 1) × usual stock ÷ daily use)`. Rules in
 [STORY_DESK.md](STORY_DESK.md). A `[steering]` table says who may use `press`. Votes that carried and
-the day's dice are applied at the start of the day's tick, votes first. Rules in
+the day's dice are applied at the start of the day's tick, votes first. A vote can also change one of
+the rules in `[steering.vote.rules]`, from that tick on; the save keeps the rules the world began with
+and the vote in its log. Rules in
 [STEERING.md](STEERING.md).
 
 ## Hoarding
