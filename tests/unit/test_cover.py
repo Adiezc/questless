@@ -175,6 +175,20 @@ def test_unused_premiums_go_back_however_it_ends(kind):
     assert "refunded" in [e.kind for e in sim.world.institution_events]
 
 
+@pytest.mark.parametrize("cash", [0, 3])
+def test_a_refund_is_reported_only_as_far_as_it_was_paid(cash):
+    sim = town(treasury=100)
+    inst = sim.world.institutions["mutual"]
+    for npc in sim.world.npcs_in_order()[:10]:
+        inst.members[npc.id] = kit.Member(0, str(npc.profession), paid_in=5)
+    kit.pay(sim.world, inst.account, "town", kit.cash(sim.world, inst) - cash, "test")
+    kit.wind_up(sim.world, inst, "failed")
+    told = [e.facts for e in sim.world.institution_events if e.kind == "refunded"]
+    assert len(told) == bool(cash)
+    if told:
+        assert told[0]["coin"] == cash and told[0]["due"] == 50 and told[0]["count"] <= cash
+
+
 def test_a_member_whose_cover_is_used_up_pays_nothing():
     sim = town()
     npc = worked(sim, 0, *[0] * 7)

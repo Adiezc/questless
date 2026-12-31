@@ -178,7 +178,7 @@ EVENTS = {
     "graduated": "{student} finished a course at {name}: skill {before} to {after}.",
     "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
     "closing": "{founder} closed {name}. It owed its customers {owed} coin and had {cash} in cash.",
-    "refunded": "{name} gave {count} members back {coin} coin in premiums it never needed.",
+    "refunded": "{name} gave {count} members {coin} of the {due} coin in premiums it never needed.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
 }
 
@@ -421,11 +421,13 @@ def _pay_claims(world: World, inst: Institution) -> None:
             tell(world, inst, "rescue_lost", founder=r.giver, coin=r.principal - coin)
     inst.rescues = []
     # Premiums nobody needed go back to members before the founder or town gets anything.
+    due = sum(inst.refunds.values())
     back = allocate(cash(world, inst), inst.refunds.items(), world.rng.stream("institutions"))
+    back = {npc_id: coin for npc_id, coin in back.items() if coin}
     for npc_id, coin in sorted(back.items()):
         pay(world, inst.account, npc_id, coin, "premium returned")
     if back:
-        tell(world, inst, "refunded", count=len(back), coin=sum(back.values()))
+        tell(world, inst, "refunded", count=len(back), coin=sum(back.values()), due=due)
     inst.refunds = {}
     to = inst.founder if inst.charter.if_it_fails.remainder == FOUNDER_GETS else TOWN
     pay(world, inst.account, to, cash(world, inst), "institution remainder")
