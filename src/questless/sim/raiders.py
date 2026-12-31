@@ -69,7 +69,7 @@ def raid(world: World, arrived: dict[tuple[str, Asset], int]) -> dict[Asset, int
     for crew in out:
         # Nobody robs their own shipmates.
         marks = {k: qty for k, qty in left.items() if qty and k[0] not in crew.staff}
-        saved = min(strength[crew.id], sum(marks.values()), watch[crew.id])
+        saved = min(strength[crew.id], sum(marks.values()), watch.get(crew.id, 0))
         spared: set[Asset] = set()
         if saved < min(strength[crew.id], sum(marks.values())):
             spared = _spared(crew, {good for _, good in marks})

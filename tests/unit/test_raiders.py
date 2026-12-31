@@ -176,6 +176,18 @@ def test_more_crews_take_no_more_than_the_law_and_the_guards_allow(watch, most):
     assert max(taken) == most
 
 
+def test_a_small_crew_squeezed_out_by_large_ones_does_no_harm():
+    raw = load_raw(SCENARIOS / "pirate_road.toml")
+    one = {**raw["institutions"]["crew"], "staff": {"title": "pirate", "seats": 1, "wage": 1}}
+    raw["institutions"] = {
+        f"crew{i}": {**one, "name": f"Crew {i}", "raids": {"reach": reach, "ransom": 0.0}}
+        for i, reach in enumerate((60, 60, 1))
+    }
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.step(20)
+    assert max(sum(s.transport.robbed.values()) for s in sim.world.stats) <= 60
+
+
 def test_sparing_everything_is_not_put_down_to_the_guards():
     sim = road(ransom=0.0)
     sim.step(2)
