@@ -623,8 +623,8 @@ class Realm:
         ]
 
     def causes(self, town_id: str, contract_id: str) -> list[Cause]:
-        """``explain`` as data. What was found elsewhere comes before the fact it led to. Each town
-        is asked once about each good, and nothing is said twice."""
+        """``explain`` as data. What was found elsewhere comes before the fact it led to. No town
+        is asked the same thing twice, and nothing is said twice."""
         contract = self.town(town_id).contract(contract_id)
         found = self._follow(town_id, contract.provenance.chain, frozenset({town_id}), set())
         return list(dict.fromkeys(found))
@@ -634,7 +634,7 @@ class Realm:
         town_id: str,
         chain: Iterable[Evidence],
         path: frozenset[str],
-        asked: set[tuple[str, Asset]],
+        asked: set[tuple],
     ) -> list[Cause]:
         names = self.towns[town_id].world.display_names()
         out: list[Cause] = []
@@ -652,7 +652,7 @@ class Realm:
         normal_end: int,
         day: int,
         path: frozenset[str],
-        asked: set[tuple[str, Asset]],
+        asked: set[tuple],
     ) -> list[Cause]:
         """Why less of ``good`` reached ``to``: each neighbour that used to send it and sends less,
         with whatever held up the road and whatever made it scarce there."""
@@ -674,8 +674,9 @@ class Realm:
                     what = "closed" if not s.factor else f"could carry {s.factor:.0%} of its usual"
                     text = f"Day {s.start}: {s.name}: {where} {what}."
                     out.append(Cause(None, text, road=route.id, shock=s.name))
-            if origin not in path and (origin, good) not in asked:
-                asked.add((origin, good))
+            question = (origin, good, before, until)
+            if origin not in path and question not in asked:
+                asked.add(question)
                 # Wagons load in the morning, so what they carried was settled the day before.
                 there = scarcity(self.towns[origin].world, good, before, until - 1)
                 out += self._follow(origin, there, path | {origin}, asked)
@@ -692,24 +693,31 @@ class Realm:
         """Whether the shock left no room on the road on one of the last few days, for a good that
         was still being sent when the trouble began. A slowed road that still had room to spare
         kept nothing from being sent, and neither did a road that the good had stopped using."""
+        lately = range(until - RECENT_DAYS + 1, until + 1)
+        if not any(self._no_room(shock, route, origin, day) for day in lately):
+            return False
         began = shock.start
         for s in sorted(self.config.shocks, key=lambda s: -s.start):
-            if s.route == route.id and s.start < began <= s.start + s.duration:
+            if (
+                s.route == route.id
+                and s.start < began
+                and self._no_room(s, route, origin, began - 1)
+            ):
                 began = s.start  # one closure straight after another
         to = route.other(origin)
-        recent = self.sent(origin, to, good, until, RECENT_DAYS)
-        if recent >= DROP * self.sent(origin, to, good, began - 1, STILL_SENT):
+        before = self.sent(origin, to, good, began - 1, STILL_SENT)
+        return self.sent(origin, to, good, until, RECENT_DAYS) < DROP * before
+
+    def _no_room(self, shock: RouteShock, route: RouteConfig, origin: str, day: int) -> bool:
+        """Whether the shock was on and wagons from ``origin`` took all that the road could carry."""
+        if shock.factor >= 1 or not shock.active(day):
             return False
-        for day in range(until - RECENT_DAYS + 1, until + 1):
-            if shock.factor < 1 and shock.active(day):
-                loaded = sum(
-                    sum(q for good, q in s.load.items() if good != str(Asset.COIN))
-                    for s in self.shipments
-                    if s.route == route.id and s.origin == origin and s.left == day
-                )
-                if loaded >= int(route.carries * self.road_factor(route.id, day)):
-                    return True
-        return False
+        loaded = sum(
+            sum(q for good, q in s.load.items() if good != str(Asset.COIN))
+            for s in self.shipments
+            if s.route == route.id and s.origin == origin and s.left == day
+        )
+        return loaded >= int(route.carries * self.road_factor(route.id, day))
 
     def sent(self, origin: str, to: str, good: str, until: int, days: int) -> float:
         """Units a day that set off from one town to another in the ``days`` days to ``until``."""

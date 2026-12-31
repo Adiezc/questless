@@ -13,6 +13,7 @@ from questless import Realm, Simulation, cli
 from questless.api import UnknownIdError
 from questless.bundled import realms
 from questless.config import ConfigError, load_scenario, to_dict
+from questless.contracts.causes import _imports_fell, _Walk
 from questless.contracts.provenance import measure
 from questless.persistence import ReplayMismatch, replay
 from questless.player import ActionError, apply_action
@@ -498,7 +499,48 @@ def test_a_closed_road_is_blamed_only_for_goods_that_still_used_it(data):
     assert not blamed(first, 45), "none had set off for ten days"
 
 
-def test_goods_waiting_unsold_are_not_a_road_that_failed():
+@pytest.mark.parametrize(("factor", "blamed"), [(1.0, True), (0.9, True), (0.0, False)])
+def test_a_harmless_slowdown_does_not_hide_a_closed_road(data, factor, blamed):
+    """The road had wagons in the week before it closed, unless it was closed all along."""
+    realm = Realm(changed(data, routes=[road()], shocks=[snow(2, 100, factor), snow(40, 10)]))
+    carried(realm, range(20, 40), {"tools": 3})
+    route, closure = realm.config.routes[0], realm.config.shocks[1]
+    assert realm._held_up(closure, route, "stonepit", Asset("tools"), 45) is blamed
+
+
+def test_a_neighbour_who_sends_as_much_as_ever_is_not_named(data):
+    realm = Realm(changed(data, routes=[road()]))
+    realm.step(50)
+    tools = Asset("tools")
+
+    def named():
+        return realm._upstream("harrow", tools, 40, 49, frozenset({"harrow"}), set())
+
+    carried(realm, range(50), {"tools": 3})
+    assert not named()
+    carried(realm, range(44), {"tools": 3})
+    assert [c.text for c in named() if c.road] == [
+        "Day 47: Stonepit sent Harrow 0 tools a day (normal 3)."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("unsold", "made", "cited"),
+    [(0, 0, True), (9, 0, True), (10, 0, False), (0, 80, True), (0, 100, False)],
+)
+def test_when_fewer_wagons_count_as_a_cause(data, unsold, made, cited):
+    """Not while a usual day's goods wait in the yards, or if the road never brought a tenth."""
+    realm = Realm(changed(data))
+    realm.step(40)
+    world, tools = realm.town("anvil").world, Asset("tools")
+    for day, stats in enumerate(world.stats):
+        stats.landed[tools] = stats.came_in[tools] = 10 if day <= 35 else 0
+        stats.produced[tools] = made
+    world.stats[0].came_in[tools] -= unsold
+    assert bool(_imports_fell(_Walk(world, 35, 36), tools)) is cited
+
+
+def test_what_landed_is_what_wagons_brought_and_is_sold_or_in_the_yards():
     realm = Realm.from_file("three_valleys", seed=2)
     realm.step(120)
     for town_id, town in realm.towns.items():

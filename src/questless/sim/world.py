@@ -404,9 +404,9 @@ class World:
         }
 
     def _road_state(self) -> dict:
+        # ``landed`` is left out: it's only evidence, and what arrived is among the crossings.
         crossed = {
             **self.ledger.crossings(),
-            "landed": self.landed,
             "came_in": self.came_in,
             "went_out": self.went_out,
         }
