@@ -33,6 +33,7 @@ GOLDEN = {
     "iron_shortage": "d16203bcafa38475e29d9898a1d21a05ba8a7246136732fe17f61d26f6f7fea8",
     "legitimacy_spiral": "e9f9d051d895acda19e89eb084e203b2e2b63da8d45aa3995d4fe2a3577b5df3",
     "mine_disaster": "f2104b1cf8400d0a54568330289311376778249c5a4aef86973b3b40dfc8ba2d",
+    "pirate_road": "4e172571803099510e924184b39681da97925a43ae3f6a0321ad5915a689ac6b",
     "reactor_failure": "b3021de48d1f35e3f2f3705f9570d63e31e9a26722f049b65da59ceaae8af9a4",
     "station": "fbd0f243ba08127dcfa3e6acb3f645737470516c00c7035c6f4e87a62af94897",
     # The same as station and baseline: a story desk nobody has used changes nothing.

@@ -11,6 +11,7 @@ Starting from the contract's good, each step asks the recorded statistics a conc
     of inputs? (recurse on inputs)
 - Was transport capacity cut?
 - Did word of a shortage make people hoard it, so that much of what buyers asked for was to put by?
+- Did pirates carry much of it off on the way to market?
 - Did the price spike?
 
 Only facts that pass their threshold become evidence, every measured fact carries its metric key
@@ -42,6 +43,7 @@ DROP = 0.85  # production below this share of normal counts as a drop
 SHARE_RISE = 0.15  # rise in a profession's idle/hungry/broken share that counts
 PRICE_SPIKE = 1.25
 PUT_BY = 0.2  # share of what buyers ask for that must be hoarding before word of it is a cause
+ROBBED = 0.1  # share of what is made that must be carried off before raids are a cause
 MAX_DEPTH = 3
 SHOCK_MARGIN = 7  # days a shock's effect can outlast it (stocks run down after it ends)
 # A site's output counts as recovered from a shock once its 7-day mean is back above
@@ -78,13 +80,14 @@ def build_chain(
     top: list[int] = []
     if cand.kind is ContractKind.TRANSPORT:
         top += _transport_shocks(walk)
-        top += _hoarding(walk, cand.good)  # buyers going short is half of a haul quest
+        # Buyers going short is half of a haul quest.
+        top += [*_robbed(walk, cand.good), *_hoarding(walk, cand.good)]
     elif walk.base_tick >= RECENT_DAYS:
         top += _explain_scarcity(walk, cand.good, depth=0)
         if (idx := _price_spike(walk, cand.good, top)) is not None:
             top = [idx]
     else:  # too early to know what is normal, but hoarding is counted without comparing
-        top += _hoarding(walk, cand.good)
+        top += [*_robbed(walk, cand.good), *_hoarding(walk, cand.good)]
 
     offset = len(walk.chain)
     for i, ev in enumerate(extra):
@@ -136,14 +139,15 @@ def _peak_key(good: Asset, shock) -> tuple:
 
 
 def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> list[int]:
-    """Evidence that less of the good was made than usual, or that people hoarded it, or both."""
+    """Evidence that less was made than usual, that it was robbed or that people hoarded it."""
     if depth > MAX_DEPTH or good in walk.visited:
         return []
     walk.visited.add(good)
     if depth > 0:
         _note_parent(walk, good)
     drop = _production_drop(walk, good, depth)
-    return [*([drop] if drop is not None else []), *_hoarding(walk, good)]
+    drops = [drop] if drop is not None else []
+    return [*drops, *_robbed(walk, good), *_hoarding(walk, good)]
 
 
 def _production_drop(walk: _Walk, good: Asset, depth: int) -> int | None:
@@ -221,6 +225,31 @@ def _share_rise(
             baseline_measure=(("share", str(prof), what, BASELINE_DAYS), walk.base_tick),
         )
     )
+
+
+def _robbed(walk: _Walk, good: Asset) -> list[int]:
+    """Pirates carrying the good off before it reached the market. What owners bought back doesn't
+    count, because it got there."""
+    world = walk.world
+    key, made_key = ("robbed", str(good), RECENT_DAYS), ("produced", str(good), RECENT_DAYS)
+    lost, made = measure(world, key, world.tick), measure(world, made_key, world.tick)
+    if not lost or lost < ROBBED * made:
+        return []
+    return [
+        walk.add(
+            Evidence(
+                world.tick,
+                "robbed",
+                f"market:{good}",
+                "units_carried_off_per_day",
+                lost,
+                threshold=round(ROBBED * made, 2),
+                baseline=made,
+                measure=(key, world.tick),
+                baseline_measure=(made_key, world.tick),
+            )
+        )
+    ]
 
 
 def _hoarding(walk: _Walk, good: Asset) -> list[int]:

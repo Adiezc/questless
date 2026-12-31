@@ -99,6 +99,7 @@ def test_scenario_summary_numbers_belong_to_the_named_good(scenario):
                     f"{good.capitalize()} output fell to {value}/day from {baseline}."
                 ),
                 "transport_backlog": f"{value} {good} sat waiting at the sites.",
+                "robbed": f"Raiders carried off {value} {good} a day.",
                 "stocking_up": (
                     f"Buyers asked for {baseline} {good} a day, {value} of them only to put by."
                 ),

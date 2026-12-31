@@ -33,6 +33,7 @@ SCENARIOS = {
     "Bank Run": "bank_run.toml",
     "Insured Town": "insured_town.toml",
     "Gazette Town": "gazette_town.toml",
+    "Pirate Road": "pirate_road.toml",
     "Chartered Town (calm)": "chartered_town.toml",
     "Baseline (no shocks)": "baseline.toml",
     "Sci-fi: Reactor Failure": "reactor_failure.toml",
@@ -81,6 +82,7 @@ EVIDENCE_GROUP = {
     "hunger": ("cause", "Effect"),
     "price_spike": ("cause", "Market"),
     "stocking_up": ("cause", "Market"),
+    "robbed": ("cause", "Raids"),
     "transport_backlog": ("cause", "Bottleneck"),
     "unfilled_demand": ("cause", "Shortage"),
     "need_persisted": ("cause", "Need"),
@@ -286,7 +288,9 @@ def post_panel(inst_id: str, inst: dict) -> None:
     s = sim()
     if not inst["player_has_post"]:
         elsewhere = any(i["player_has_post"] for i in s.institutions().values())
-        if not elsewhere and s.config.law.players_may_work:
+        law = s.config.law
+        allowed = law.players_may_raid or "raids" not in inst["duties"]
+        if not elsewhere and law.players_may_work and allowed:
             st.button(
                 f"Work here as {plain(inst['title'])}",
                 key=f"take-{inst_id}",
@@ -330,6 +334,13 @@ def post_panel(inst_id: str, inst: dict) -> None:
                     f"made over the last {f['over_days']} days, against "
                     f"{f['usual_a_day']:g} before the talk began. The talk "
                     f"dies down in {f['ends_in_days']} days."
+                )
+            elif q["kind"] == "raid":
+                st.text(
+                    f"{qid.partition(':')[2].replace('_', ' ').capitalize()}: {f['waiting_now']} "
+                    f"waiting to come down the road, worth {f['price']} coin each. Your crew can "
+                    f"stop {f['crew_can_stop']} units a day in all, and the guards can save "
+                    f"{f['guards_can_save']}."
                 )
             elif not q["person"]:
                 st.text("Anyone who asks for a loan today and you haven't decided on")
@@ -789,8 +800,8 @@ with inst_tab:
     institutions = s.institutions()
     if not institutions:
         st.caption(
-            "This world has no banks, courts, universities, insurers or newspapers. "
-            "Load Bank Run, Insured Town, Gazette Town or Chartered Town to see some."
+            "This world has no banks, courts, universities, insurers, newspapers or pirate crews. "
+            "Load Bank Run, Insured Town, Gazette Town, Pirate Road or Chartered Town to see some."
         )
     for inst_id, inst in institutions.items():
         st.subheader(inst["name"])
@@ -802,6 +813,9 @@ with inst_tab:
                 st.metric("People covered", inst["members"])
             elif "news" in inst["duties"]:
                 st.metric("Readers", inst["readers"])
+            elif "raids" in inst["duties"]:
+                books = inst["books"] or {"loot": 0}
+                st.metric("Carried off today", books["loot"])
             else:
                 st.metric("Lent out", inst["lent_out"])
         history = [
