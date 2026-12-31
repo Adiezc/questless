@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows
   `.snapshot`, once it is 100 days old: a ten-year world opens in half a second instead of two minutes. In
   Python, `sim.save(path, quick=True)` and `Simulation.load(path, quick=True)`. `questless replay` and an
   ordinary `load` still replay from day 0, which proves that a save wasn't edited.
+- `questless serve` no longer shows a save, or the files beside it, when it is kept in the game's folder.
 - `questless serve --save` adds a line per change to a file beside the save, ending in `.running`, instead of
   writing everything again, so saving stays fast in a world with 100,000 actions. Stopping the server
   leaves one whole save. Older saves open as before. An older Questless doesn't read the

@@ -5,6 +5,7 @@
 import json
 import os
 import pickle
+import shutil
 import subprocess
 import sys
 
@@ -15,6 +16,7 @@ from questless.bots import ScriptedPlayer
 from questless.player import ActionError
 from questless.server import SNAPSHOT_FROM, Game
 from tests.conftest import SCENARIOS
+from tests.unit.test_server import serving
 
 ALL = sorted(p.stem for p in SCENARIOS.glob("*.toml"))
 
@@ -113,7 +115,7 @@ def test_an_ordinary_load_never_reads_the_copy(tmp_path, replays):
 
 
 def _other_code(path, monkeypatch):
-    monkeypatch.setattr(snapshot, "_code", lambda: "another engine")
+    monkeypatch.setattr(snapshot, "_CODE", "another engine")
 
 
 def _cut(path, monkeypatch):
@@ -225,3 +227,48 @@ def test_a_server_does_without_a_copy_it_cannot_write(tmp_path, monkeypatch, cap
     assert "could not write" in capsys.readouterr().err
     game.close()
     assert Simulation.load(path).day == SNAPSHOT_FROM
+
+
+def test_an_engine_updated_while_a_world_runs_does_not_pass_as_the_new_one(tmp_path):
+    """From the review: the copy must name the code that made it, not what is on disk by then."""
+    shutil.copytree(SCENARIOS.parent / "src" / "questless", tmp_path / "questless")
+    code = (
+        "import sys, pathlib; from questless import Simulation, snapshot\n"
+        "assert pathlib.Path(snapshot.__file__).is_relative_to(sys.argv[2])\n"
+        "rules = pathlib.Path(sys.argv[2], 'questless', 'sim', 'world.py')\n"
+        "rules.write_text(rules.read_text() + '\\n# a new rule\\n')\n"
+        "sim = Simulation.from_scenario(sys.argv[3]); sim.step(5)\n"
+        "sim.save(sys.argv[1], quick=True)"
+    )
+    path = tmp_path / "w.json"
+    args = [str(path), str(tmp_path), str(SCENARIOS / "drought.toml")]
+    env = {**os.environ, "PYTHONPATH": str(tmp_path)}
+    subprocess.run([sys.executable, "-c", code, *args], check=True, env=env, cwd=tmp_path)
+    after = "import sys; from questless import snapshot; print(snapshot._CODE)"
+    new = subprocess.run(
+        [sys.executable, "-c", after], check=True, env=env, cwd=tmp_path, capture_output=True
+    )
+    header = json.loads(snapshot.beside(path).read_bytes().split(b"\n", 1)[0])
+    assert header["code"] != new.stdout.decode().strip()
+
+
+def test_only_classes_a_world_is_made_of_are_allowed():
+    allowed = snapshot._ours()
+    assert not [m for m, _ in allowed if not m.startswith(snapshot._WITH_STATE)]
+    for cls in allowed.values():  # none may do anything of its own as it is read
+        assert not {"__reduce__", "__reduce_ex__", "__del__"} & vars(cls).keys()
+
+
+def test_a_save_in_the_game_folder_is_never_shown(tmp_path):
+    (tmp_path / "index.html").write_text("a game")
+    (tmp_path / "game.js").write_text("its script")
+    save = tmp_path / "game"
+    save.with_name("game.old").write_text("an older world")
+    with serving("shared_town", save=save, game_dir=tmp_path, token="host") as c:
+        c.post("/v1/players", {"id": "ada"}, Authorization="Bearer host")
+        c.post("/v1/step", {"days": SNAPSHOT_FROM}, Authorization="Bearer host")
+        kept = ["game", "game.running", "game.snapshot", "game.keys", "game.old"]
+        for name in kept:
+            assert (tmp_path / name).exists()
+            assert c.raw("GET", f"/{name}")[0] == 404
+        assert c.raw("GET", "/")[0] == c.raw("GET", "/game.js")[0] == 200

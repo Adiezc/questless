@@ -50,6 +50,7 @@ SNAPSHOT_FROM = 100
 SNAPSHOT_EVERY = 30
 # Actions of a shared world that also change what the engine doesn't keep: keys, and who's done.
 ELSEWHERE = {"join": "/v1/players", "ready": "/v1/ready"}
+KEPT = ("", ".old", ".running", ".snapshot", ".keys")  # what a save and the files beside it end in
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 # Fixed, because on Windows other programs can change what the system calls a script, and a browser
 # won't run one that arrives as plain text.
@@ -481,6 +482,15 @@ class Game:
                 self.running = persistence.RunningFile(self.sim.world, self.save)
                 self.unsaved = self.stopped = False
 
+    def keeps(self, file: Path) -> bool:
+        """Whether this is the save or something kept beside it, which hold what everybody did."""
+        if self.save is None:
+            return False
+        real = Path(os.path.realpath(self.save))
+        given = self.save.parent.resolve() / self.save.name  # the keys go by the name it was given
+        names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}
+        return str(file).removesuffix(".part").casefold() in names
+
     def _keep_copy(self, every: int) -> None:
         """Leave a copy of an old world beside its save, so that it opens fast next time. It takes
         about half a second, and does without if it can't be written."""
@@ -701,7 +711,7 @@ class Handler(BaseHTTPRequestHandler):
         if any(p.startswith(".") or "\\" in p or ":" in p or "\0" in p for p in parts):
             raise _no_such(self.path)
         file = root.joinpath(*parts).resolve()
-        if not file.is_relative_to(root) or not file.is_file():
+        if not file.is_relative_to(root) or not file.is_file() or self.server.game.keeps(file):
             raise _no_such(self.path)
         kind = (
             FILE_TYPES.get(file.suffix.lower())

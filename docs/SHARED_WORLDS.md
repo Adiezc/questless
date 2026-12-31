@@ -323,7 +323,9 @@ pass 100,000 actions in 14 months of world time.
    The copy is a shortcut, never the record. One that is damaged, belongs to another save or comes from another version
    of the engine is ignored, and the save is replayed in full. Whoever can write the file can change the world in it, so
    `Simulation.load(path)` and `questless replay` never read it: they replay from day 0, and that is still the proof
-   that nobody edited a save. Opening a copy can't run code hidden in it.
+   that nobody edited a save. A copy is a Python pickle. The reader accepts only the engine's own data classes, so that
+   a harmful one can't name anything that runs code, but a copy is still only for the computer that made it: don't
+   open one from somebody you don't trust.
 
 ## 8. Order of work
 

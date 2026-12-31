@@ -12,12 +12,12 @@ is in it, so it proves nothing about the past: ``questless replay`` never reads 
 
 The state is pickled, because that opens ten years in a third of a second. An ordinary pickle can
 run any code, so this one may only name the engine's own data classes and a few plain containers.
+That is a second line of defence: a snapshot is for the computer that made it.
 """
 
 from __future__ import annotations
 
 import enum
-import functools
 import gc
 import hashlib
 import io
@@ -49,6 +49,17 @@ _PLAIN = {
     ("random", "Random"): random.Random,
 }
 
+# Where the classes a world is made of are.
+_WITH_STATE = (
+    "questless.charter",
+    "questless.config",
+    "questless.contracts.",
+    "questless.events",
+    "questless.sim.",
+    "questless.steering",
+    "questless.story",
+)
+
 
 def beside(save: Path) -> Path:
     real = Path(os.path.realpath(save))
@@ -62,7 +73,7 @@ def write(save: Path, world: World, log: EventLog) -> None:
     body = zlib.compress(_pickled((bare, log)), 1)
     header = {
         "format": FORMAT,
-        "code": _code(),
+        "code": _CODE,
         "scenario": _digest(to_dict(world.original)),
         "tick": world.tick,
         "actions": len(world.actions),
@@ -86,7 +97,7 @@ def read(save: Path, data: dict[str, Any]) -> tuple[World, EventLog] | None:
         actions = data["actions"][:done]
         if (
             header["format"] != FORMAT
-            or header["code"] != _code()
+            or header["code"] != _CODE
             or header["body"] != hashlib.sha256(body).hexdigest()
             or header["scenario"] != _digest(data["scenario"])
             or header["tick"] > data["tick"]
@@ -140,7 +151,7 @@ def _ours() -> dict[tuple[str, str], type]:
     return {
         (cls.__module__, cls.__qualname__): cls
         for name, module in list(sys.modules.items())
-        if name.startswith("questless.")
+        if name.startswith(_WITH_STATE)
         for cls in list(vars(module).values())
         if isinstance(cls, type)
         and cls.__module__ == name
@@ -157,7 +168,6 @@ def _digest(data: Any) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-@functools.cache
 def _code() -> str:
     """Tells this engine and Python from any other, so that a changed rule or field never meets a
     state it didn't make."""
@@ -166,6 +176,10 @@ def _code() -> str:
     for path in sorted(root.rglob("*.py")):
         digest.update(str(path.relative_to(root)).encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()
+
+
+# Read as the engine loads, because its files may be updated while a world runs.
+_CODE = _code()
 
 
 @contextmanager
