@@ -47,6 +47,7 @@ MOST_FILES = 20_000
 # A stranger's ark mustn't fill the memory or run for days, so past these it takes ``large``.
 MOST_WORLD = 64 * 1024**2  # bytes of a world or its keys: about 400,000 actions
 MOST_DAYS = 100_000  # of history
+MOST_TOWNS, MOST_PEOPLE = 1_000, 100_000  # of a realm, before anything happens in it
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -209,7 +210,8 @@ def pack(contents: Contents, out: IO[bytes], skip: Callable[[Path], bool] | None
 def make(save: str | Path, out: str | Path, *, game: str | Path | None = None) -> Ark:
     """Make an ark from the save of a world or a realm, replaying it first, and read it back."""
     save, out = Path(save), Path(out)
-    world = _from_save(persistence._read(save))
+    data = persistence._read(save)
+    world = _from_save(data)
     players, seal_key = persistence.read_keys(save)
     players = {p: h for p, h in players.items() if p in world.players}
     folder = Path(game) if game else None
@@ -234,12 +236,30 @@ def make(save: str | Path, out: str | Path, *, game: str | Path | None = None) -
         os.replace(part, out)
     finally:
         part.unlink(missing_ok=True)
-    return replace(made, path=out)
+    large = is_large(len(contents.world), world.tick) or _crowded(data)
+    return replace(made, path=out, large=large)
 
 
 def is_large(world: int, days: int) -> bool:
     """Whether a world of so many bytes and days needs ``large`` to be opened."""
     return world > MOST_WORLD or days > MOST_DAYS
+
+
+def _crowded(save: dict[str, Any]) -> bool:
+    """Whether a save is of a realm with so many towns or people that building it takes ``large``.
+    A few kilobytes are enough to ask for a thousand people. This only reads, and whatever has the
+    wrong form is left for the realm to refuse."""
+    realm = save.get("realm")
+    towns = realm.get("towns") if isinstance(realm, dict) else None
+    if not isinstance(towns, dict):
+        return False
+    people = 0
+    for town in towns.values():
+        with contextlib.suppress(AttributeError, KeyError, TypeError):
+            for trade in town["world"]["professions"].values():
+                if type(trade["count"]) is int:
+                    people += max(trade["count"], 0)
+    return len(towns) > MOST_TOWNS or people > MOST_PEOPLE
 
 
 _LARGE = "If you trust whoever made it, and have the time and memory, add --large"
@@ -304,6 +324,9 @@ def _game_files(
     return found, [line.encode("utf-8", "replace").decode() for line in left_out]
 
 
+_KEYS_LINE = "keys.json lets their old keys open their places again. It doesn't hold the keys."
+
+
 def _readme(world: World | Realm) -> str:
     cfg = world.original
     keeper = world.standing.keepers[-1].who if world.standing.keepers else None
@@ -327,7 +350,7 @@ def _readme(world: World | Realm) -> str:
         "game/ is the game, if it is included.",
         "",
         "It holds what every player did, trades and votes too, under the ids they played by.",
-        "keys.json lets their old keys open their places again. It doesn't hold the keys.",
+        *([] if isinstance(world, Realm) else [_KEYS_LINE]),  # nothing makes keys for a realm yet
         "",
         "WHAT THE PLAYERS WERE PROMISED",
         "",
@@ -350,6 +373,7 @@ class Ark:
     path: Path
     manifest: dict[str, Any]
     same_engine: bool  # whether the engine inside is the one that is reading it
+    large: bool = False  # as far as ``make`` can tell, whether opening it takes ``large``
 
     @property
     def name(self) -> str:
@@ -533,6 +557,10 @@ def _plausible(save: dict[str, Any], large: bool) -> None:
         raise ArkError(f"{WORLD} says it reached day {until!r}")
     if until > MOST_DAYS and not large:
         raise ArkError(f"{WORLD} says it reached day {until}, which would take long. {_LARGE}")
+    if _crowded(save) and not large:
+        raise ArkError(
+            f"{WORLD} has over {MOST_TOWNS:,} towns or {MOST_PEOPLE:,} people in it. {_LARGE}"
+        )
     before = 0
     for action in actions:
         day = action["tick"]

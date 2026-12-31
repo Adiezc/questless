@@ -163,6 +163,21 @@ def test_a_town_cannot_make_its_own_promise(data):
         parse_realm(out)
 
 
+def test_a_successors_name_is_given_on_purpose(data):
+    realm = changed(data)
+    with pytest.raises(ActionError, match="sign of life before anybody joins"):
+        realm.join("ada")
+    realm.act("check_in", today=DAY)
+    before = realm.state_hash()
+    with pytest.raises(ActionError, match="set with_role"):
+        realm.join("mira")
+    assert realm.state_hash() == before and not realm.players
+    realm.join("mira", with_role=True)
+    realm.join("ada")
+    assert realm.may_copy("mira", date(2032, 1, 2)) and not realm.may_copy("ada", date(2032, 1, 2))
+    assert Realm.from_save(realm.to_save()).state_hash() == realm.state_hash()
+
+
 # --- arks ---------------------------------------------------------------------------------------
 
 
@@ -232,6 +247,27 @@ def test_an_address_in_any_town_is_pointed_out(data, tmp_path):
     assert any("email address" in note for note in ark.check(made.path).notes)
 
 
+@pytest.mark.parametrize("most", ["MOST_TOWNS", "MOST_PEOPLE"])
+def test_a_crowded_realm_is_refused_before_it_is_built(one, tmp_path, monkeypatch, capsys, most):
+    monkeypatch.setattr(ark, most, 2)
+    save, two = str(tmp_path / "s" / "realm.json"), str(tmp_path / "two.ark")
+    assert main(["ark", "make", save, "--out", two]) == 0
+    assert "takes --large" in capsys.readouterr().out
+    assert ark.check(one, large=True)
+
+    def build(*args):
+        raise AssertionError("it was built")
+
+    monkeypatch.setattr(ark, "_from_save", build)
+    with pytest.raises(ark.ArkError, match="--large"):
+        ark.check(one)
+
+
+def test_the_read_me_says_nothing_of_keys(one):
+    with zipfile.ZipFile(one) as inside:
+        assert "keys.json" not in inside.read(ark.README).decode()
+
+
 # --- the command line ---------------------------------------------------------------------------
 
 
@@ -257,6 +293,9 @@ def test_a_saved_realm_runs_on(realm, tmp_path, capsys):
     realm.step(3)
     assert Realm.load(save).state_hash() == realm.state_hash()
     assert main(["run", save, "--seed", "3"]) == 2
+    assert main(["promise", save]) == 0
+    assert main(["serve", "--save", save]) == 2
+    assert "realm of several towns" in capsys.readouterr().err
     broken = persistence._read(tmp_path / "r.json") | {"state_hash": "0" * 64}
     (tmp_path / "r.json").write_text(json.dumps(broken))
     assert main(["run", save]) == 1

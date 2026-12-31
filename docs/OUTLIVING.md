@@ -60,7 +60,7 @@ town can't make its own. If players are to steer after a handover, every town mu
 from questless import Realm, ark
 
 realm = Realm.from_file("lasting_valleys")
-realm.act("check_in", today="2032-01-01")      # a sign of life; also announce_end, call_off_end, hand_over
+realm.act("check_in", today="2032-01-01")      # a sign of life, with the real date. Needed before anybody joins
 realm.promise()["text"]                        # what players were promised, in words, to show them
 realm.join("ada")
 realm.may_copy("ada")                          # whether the promise lets her take a copy today
@@ -71,6 +71,9 @@ ark.make("our-realm.json", "our-realm.ark")    # every town, the roads and every
 `questless ark check`, `drill` and `open` work on it as they do for one world. Whoever takes over steers every
 town that somebody steered. In an opened copy, `python play.py` takes the realm on by a day and
 saves it, or by more with `--days 30`.
+
+`realm.act` also takes `announce_end`, `call_off_end` and `hand_over`. The realm's news is in `realm.promise()["news"]`
+and not in the towns' events, so a game must show an announced end itself.
 
 There is no server for realms yet. A game that runs one decides who may download a copy (ask `may_copy`), and
 keeps its own way of telling players apart, which an ark doesn't hold. Realms have no seals either, so nothing shows
@@ -157,7 +160,7 @@ whoever runs one could use it in another.
 - **Pay for servers, or moderate them.**
 - **Run on a Python of 2060.** The engine inside is ordinary source code that uses nothing but Python's standard
   library, which is the best chance we know of.
-- **Open a very large world without being asked to.** Past about 400,000 things done, or 100,000 days, `check`,
+- **Open a very large world without being asked to.** Past about 400,000 things done, 100,000 days, or a realm of 1,000 towns or 100,000 people, `check`,
   `drill` and `open` want `--large`, because a hostile file could fill your computer's memory or keep it busy for days. An old
   world replays every day it had, which can take hours.
 - **Serve a realm.** A [realm](#worlds-of-several-towns) can make a promise and an ark. Questless has no server for one

@@ -329,6 +329,11 @@ def _finish(out: BinaryIO, data: bytes) -> None:
 
 
 def from_save(data: dict[str, Any]) -> World:
+    if data.get("format") == "questless-realm/1":
+        raise ValueError(
+            "this is a realm of several towns. `questless run` takes one on, but it can't be used "
+            "here yet (docs/REALMS.md)"
+        )
     if data.get("format") != FORMAT:
         raise ValueError(f"not a {FORMAT} file")
     world = replay(parse_scenario(data["scenario"], source="save"), data["actions"], data["tick"])

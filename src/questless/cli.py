@@ -482,15 +482,17 @@ def _credits(args: argparse.Namespace) -> int:
 
 
 def _promise(args: argparse.Namespace) -> int:
-    from questless.config import load_scenario
-    from questless.realm import load_realm
+    from questless.config import ScenarioConfig, load_scenario
+    from questless.realm import RealmConfig, load_realm, parse_realm
 
     try:
-        cfg = (
-            load_realm(bundled.find_realm(args.scenario))
-            if _is_realm(args.scenario)
-            else load_scenario(bundled.find_scenario(args.scenario))
-        )
+        cfg: ScenarioConfig | RealmConfig
+        if saved := _saved_realm(args.scenario):
+            cfg = parse_realm(saved["realm"])
+        elif _is_realm(args.scenario):
+            cfg = load_realm(bundled.find_realm(args.scenario))
+        else:
+            cfg = load_scenario(bundled.find_scenario(args.scenario))
     except BAD_INPUT as exc:
         return _bad_input(args.scenario, exc)
     print(cfg.name)
@@ -519,7 +521,7 @@ def _ark(args: argparse.Namespace) -> int:
             _say("It holds everything players did, their private trades and votes too.")
             for line in made.manifest["left_out"]:
                 _say(f"Left out: {line}")
-            if ark.is_large(made.manifest["files"][ark.WORLD]["size"], made.manifest["day"]):
+            if made.large:
                 _say("This is a very large world, so opening or checking it takes --large.")
             _say(f"Try it: questless ark drill {_quoted(Path(args.out))}")
             return 0

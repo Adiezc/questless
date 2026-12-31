@@ -674,7 +674,8 @@ class Realm:
     def join(self, player_id: str, *, with_role: bool = False) -> PlayerInRealm:
         """Add a player to a realm with ``[players]``. They begin in the realm's ``start`` town with
         its starting coin, once. ``with_role`` allows an id that any town's ``[steering]`` gives a
-        part to."""
+        part to, or that the ``[promise]`` names as a successor. A realm with a promise needs a
+        first sign of life before anybody joins, because without one it counts as abandoned."""
         if not self.shared:
             raise ActionError("this realm has one player (it has no [players] table)")
         if not isinstance(player_id, str):
@@ -686,6 +687,17 @@ class Realm:
                 raise ActionError(
                     f"{player_id!r} has a part in steering {town_id}. To give it to this player, "
                     "set with_role"
+                )
+        if self.config.promise:
+            if player_id in self.config.promise.successors and not with_role:
+                raise ActionError(
+                    f"{player_id!r} may carry this realm on and take a copy of it. To give that to "
+                    "this player, set with_role"
+                )
+            if self.standing.last_sign is None:
+                raise ActionError(
+                    "this realm made a promise, so give a sign of life before anybody joins: "
+                    'realm.act("check_in", today="2032-01-01"), with today\'s real date'
                 )
         start = self.config.start
         args = {"player_id": player_id, **({"with_role": True} if with_role else {})}
