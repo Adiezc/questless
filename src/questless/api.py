@@ -277,8 +277,7 @@ class Simulation:
     ) -> str:
         """As the storyteller, start a pressure today (docs/STORY_DESK.md). In a world with
         ``[steering]``, ``by`` says who is asking. ``check`` is a game master's d20 check:
-        ``{"attempt": "...", "difficulty": 15, "modifier": 4}`` (docs/STEERING.md).
-        An ``aim`` and ``days`` make it a law that ends by itself and is judged on its aim."""
+        ``{"attempt": "...", "difficulty": 15, "modifier": 4}`` (docs/STEERING.md)."""
         extra = {k: v for k, v in (("by", by), ("check", check)) if v is not None}
         return self.act("press", pressure=pressure, days=days, why=why, strength=strength, **extra)
 

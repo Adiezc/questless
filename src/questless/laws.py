@@ -56,12 +56,23 @@ def _report(world: World, change: steering.RuleChange) -> dict[str, Any]:
     held = min(world.tick, change.until if end is None else end)
     before = average(world, aim, change.tick - (change.until - change.tick), change.tick)
     during = average(world, aim, change.tick, held)
+    # As things stood while it held, so the report on a finished law never changes.
+    so_far = world.rule_changes[: world.rule_changes.index(change)]
+    lasting = [c.after for c in so_far if c.rule == change.rule and c.until is None]
+    back = lasting[-1] if lasting else steering.rule_now(world.original, change.rule)
+    became = None
+    if status == "ended":
+        became = back
+    elif status == "replaced":
+        rest = world.rule_changes[len(so_far) + 1 :]
+        became = next(c.after for c in rest if c.rule == change.rule)
     met = None if during is None else reached(aim, during)
     return {
         "proposal": p.id,
         "rule": change.rule,
         "value": change.after,
-        "goes_back_to": steering.lasting_value(world, change.rule),
+        "goes_back_to": back,
+        "became": became,  # what the rule was once it ended
         "text": steering.rule_text(world, change),
         "by": p.by,
         "why": p.why,
@@ -73,14 +84,19 @@ def _report(world: World, change: steering.RuleChange) -> dict[str, Any]:
         "before": before,
         "during": during,
         "reached": met,
-        "result": _result(aim, before, during, met, status),
+        "result": _result(world, aim, before, during, met, status),
     }
 
 
 def _result(
-    aim: Aim, before: float | None, during: float | None, met: bool | None, status: str
+    world: World,
+    aim: Aim,
+    before: float | None,
+    during: float | None,
+    met: bool | None,
+    status: str,
 ) -> str:
-    text = f"Aim: {in_words(aim)}."
+    text = f"Aim: {in_words(world, aim)}."
     if during is None or met is None:
         return f"{text} It {'never ran for a day' if status != 'in_force' else 'starts today'}."
     if before is not None:
@@ -99,10 +115,12 @@ class LawEffect:
 
     proposal: str
     aim: Aim
+    name: str  # the measure, in the world's words
     days: int
     with_it: tuple[float, ...]
     without_it: tuple[float, ...]
-    # False if something else a player did couldn't be repeated without the law.
+    # False if in any of the replays something a player did couldn't be repeated, because of the
+    # missing law or the tiny changes.
     conclusive: bool
 
     @property
@@ -122,7 +140,7 @@ class LawEffect:
             low, high = figure(self.aim, min(values)), figure(self.aim, max(values))
             return low if low == high else f"{low} to {high}"
 
-        name = named(self.aim)
+        name = self.name
         text = (
             f"{name[:1].upper()}{name[1:]}, on average over {self.days} days: "
             f"{span(self.with_it)} with the law, {span(self.without_it)} without it. "
@@ -130,11 +148,11 @@ class LawEffect:
         text += {
             "helped": "Every run did better with the law.",
             "hurt": "Every run did worse with the law.",
-            "no difference": "The law changed nothing here.",
+            "no difference": "The law made no difference to this figure.",
             "can't tell": "The runs overlap, so nobody can tell whether the law did anything.",
         }[self.verdict]
         if not self.conclusive:
-            text += " Some of what players did couldn't be repeated, so this is a guess."
+            text += " Some replays couldn't repeat everything players did, so this is a guess."
         return text
 
 
@@ -168,13 +186,14 @@ def effect(world: World, proposal: str) -> LawEffect:
     small = nudges(world.original)  # the first is None: no change at all
     real = average(world, aim, law.tick, until)
     assert real is not None
-    with_it = [real, *(run(frozenset(), n)[0] for n in small[1:])]
+    with_law = [run(frozenset(), n) for n in small[1:]]
     without = [run(frozenset({proposal}), n) for n in small]
     return LawEffect(
         proposal,
         aim,
+        named(world, aim),
         until - law.tick,
-        tuple(with_it),
+        (real, *(value for value, _ in with_law)),
         tuple(value for value, _ in without),
-        conclusive=without[0][1],
+        conclusive=all(repeated for _, repeated in [*with_law, *without]),
     )

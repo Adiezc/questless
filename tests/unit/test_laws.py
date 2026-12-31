@@ -4,7 +4,7 @@
 
 import pytest
 
-from questless import Simulation, laws
+from questless import Simulation, attribution, audit, laws
 from questless.aims import MEASURES, OF_A_GOOD, Aim, average, parse_aim, reached
 from questless.audit import rebuild
 from questless.cli import main
@@ -47,7 +47,7 @@ def test_a_law_ends_by_itself_and_reports():
     assert law["during"] == round(sum(hungry[13:18]) / 5, 4)
     assert law["text"] == "Tax on sales: 5% to 10%, until day 18."
     asked = sim.steering()["proposals"][0]
-    assert asked["text"] == "Tax on sales: 10%, for 5 days. Aim: people going without at most 5%."
+    assert asked["text"] == "Tax on sales: 10%, for 5 days. Aim: people who are hungry at most 5%."
     assert (asked["aim"], asked["days"]) == (FED, 5)
 
 
@@ -81,6 +81,70 @@ def test_voting_again_renews_a_law_and_dropping_it_lets_it_end():
     assert sim.config.town.market_tax == 0.05
 
 
+def test_a_law_can_be_renewed_until_the_morning_it_goes():
+    sim = town()
+    carry(sim, TAX, 0.1, aim=FED, days=10)
+    sim.step(13)  # the morning of day 13: the law still stands until the day runs
+    assert sim.config.town.market_tax == 0.1
+    carry(sim, TAX, 0.1, aim=FED, days=10)
+    sim.step(1)
+    assert sim.config.town.market_tax == 0.05  # it goes, and comes back when the vote is counted
+    sim.step(3)
+    assert sim.config.town.market_tax == 0.1
+
+
+def test_the_report_on_a_finished_law_never_changes():
+    sim = town("voting_town")
+    carry(sim, TAX, 0.1, aim=FED, days=3)
+    sim.step(8)
+    before = sim.steering()["laws"][0]
+    assert before["goes_back_to"] == before["became"] == 0.05
+    carry(sim, TAX, 0.2)
+    sim.step(5)
+    assert sim.steering()["laws"][0] == before
+    carry(sim, TAX, 0.1, aim=FED, days=3)
+    carry(sim, TAX, 0.15, by="ben")
+    sim.step(5)
+    late = sim.steering()["laws"][1]
+    assert (late["goes_back_to"], late["became"], late["status"]) == (0.2, 0.15, "replaced")
+
+
+def test_a_replay_that_missed_a_players_deed_is_called_a_guess(monkeypatch):
+    sim = town()
+    p = carry(sim, WAGE, 12, aim=FED, days=5)
+    sim.step(9)
+    assert sim.law_effect(p).conclusive
+    real = audit._replay_lenient
+    for missed in range(7):
+        count = iter(range(7))
+
+        def one_misses(*args, missed=missed, count=count):
+            twin, dropped, rejected = real(*args)
+            return twin, dropped, [3] if next(count) == missed else rejected
+
+        monkeypatch.setattr(audit, "_replay_lenient", one_misses)
+        effect = sim.law_effect(p)
+        assert not effect.conclusive and "so this is a guess" in effect.render()
+
+
+def test_a_law_ends_on_time_in_the_replays_behind_a_quests_cause():
+    sim = town()
+    carry(sim, WAGE, 12, aim=FED, days=20)
+    sim.step(40)
+    shocks = frozenset(range(len(sim.world.modifiers.shocks)))
+    twin = attribution._replay(sim.world, shocks, None, sim.day, laws=1)
+    assert twin.config.town.guard_wage == 7 and twin.prices == sim.world.prices
+
+
+def test_a_plain_change_for_good_keeps_the_hash_it_had_before_laws_could_end():
+    sim = town("voting_town")
+    carry(sim, TAX, 0.1)
+    sim.step(4)
+    state = sim.world.state_dict()
+    assert set(state["rules"][0]) == {"tick", "rule", "before", "after", "proposal"}
+    assert not {"aim", "days"} & set(state["proposals"][0])
+
+
 def test_a_law_goes_back_to_the_last_change_that_was_for_good():
     sim = town("voting_town")
     carry(sim, TAX, 0.08)
@@ -112,15 +176,24 @@ def test_a_temporary_law_can_be_made_permanent_or_struck_down():
 
 def test_a_world_can_ask_every_law_for_an_aim_and_an_end():
     sim = town()
-    for terms in ({}, {"aim": FED, "days": 91}):
+    for value, terms in (
+        (0.1, {}),
+        (0.1, {"aim": FED, "days": 91}),
+        (0.05, {"aim": FED, "days": 91}),
+    ):
         with pytest.raises(ActionError, match="must have an aim and end within 90 days"):
-            sim.propose_rule("ana", TAX, 0.1, "Because.", **terms)
+            sim.propose_rule("ana", TAX, value, "Because.", **terms)
     with pytest.raises(ActionError, match="already"):
         sim.propose_rule("ana", TAX, 0.05, "Because.")
     sim.propose_rule("ana", TAX, 0.1, "Because.", aim=FED, days=90)
     assert "must say what it aims at, and ends within 90 days" in sim.steering()["who"][0]
     assert parse_scenario(to_dict(sim.config)) == sim.config
-    for vote in ({"laws_end_within": 0}, {"laws_end_within": True}, {"rules": {}}):
+    for vote in (
+        {"laws_end_within": 0},
+        {"laws_end_within": 3651},
+        {"laws_end_within": True},
+        {"rules": {}},
+    ):
         with pytest.raises(ConfigError):
             data = load_raw(SCENARIOS / "council_station.toml" if "rules" in vote else PROVING)
             data["steering"]["vote"].update({"laws_end_within": 9} | vote)
@@ -137,6 +210,8 @@ PROVING = SCENARIOS / "proving_town.toml"
         ({"days": 5}, "both an aim and days"),
         ({"aim": FED, "days": 0}, "days"),
         ({"aim": FED, "days": True}, "days"),
+        ({"aim": FED, "days": 3651}, "at most 3650"),
+        ({"aim": FED, "days": 10**4299}, "at most 3650"),
         ({"aim": "food", "days": 5}, "expected a table"),
         ({"aim": {"measure": "joy", "at_most": 1}, "days": 5}, "not one of"),
         ({"aim": {"measure": ["hungry"], "at_most": 1}, "days": 5}, "not one of"),
@@ -194,6 +269,7 @@ def test_laws_survive_a_save_and_are_announced_once(tmp_path):
     news = [e for e in sim.events() if e["type"] in ("rule.changed", "law.ended")]
     assert [(e["type"], e["day"]) for e in news] == [("rule.changed", 8), ("law.ended", 14)]
     assert news[0]["data"]["until"] == 14 and news[1]["data"]["aim"] == FED
+    assert news[1]["data"]["became"] == 0.05
     days = [e["day"] for e in sim.events()]
     assert days == sorted(days)
     path = tmp_path / "save.json"
@@ -270,7 +346,7 @@ def test_the_replay_without_a_law_keeps_every_later_vote_in_step():
 )
 def test_verdicts(with_it, without_it, at_most, verdict):
     aim = Aim("hungry", at_most, 0.05)
-    assert laws.LawEffect("P-0001", aim, 9, with_it, without_it, True).verdict == verdict
+    assert laws.LawEffect("P-0001", aim, "x", 9, with_it, without_it, True).verdict == verdict
 
 
 def test_only_laws_with_an_aim_have_an_effect_to_test():

@@ -58,6 +58,7 @@ if TYPE_CHECKING:
 
 CHANCE = "chance"  # who started a pressure when nobody did; no person may use the name
 LONGEST_NAME = 60  # characters
+LONGEST_LAW = 3650  # days a law that ends may run
 WEAKEST_ROLL = 0.25  # the least strength chance gives a pressure
 
 # How a check can turn out, best first, with the share of the pressure's strength that is left.
@@ -341,6 +342,8 @@ def _vote(table: Any, where: str) -> Vote:
     ends = table.get("laws_end_within")
     if ends is not None and not rules:
         raise ConfigError(f"{where}.laws_end_within: only means something with {where}.rules")
+    if ends is not None and _pos_int(ends, f"{where}.laws_end_within") > LONGEST_LAW:
+        raise ConfigError(f"{where}.laws_end_within: at most {LONGEST_LAW}")
     return Vote(
         voting_days=_pos_int(table["voting_days"], f"{where}.voting_days"),
         majority=_majority(table.get("majority", 0.55), f"{where}.majority"),
@@ -353,7 +356,7 @@ def _vote(table: Any, where: str) -> Vote:
         pressures=pressures,
         rules=rules,
         rights=_rights(table.get("rights", list(RIGHTS)), f"{where}.rights") if rules else (),
-        laws_end_within=None if ends is None else _pos_int(ends, f"{where}.laws_end_within"),
+        laws_end_within=ends,
         window=_window(table, where),
     )
 
@@ -732,7 +735,8 @@ def propose_rule(
     if (aim is None) != (days is None):
         raise ConfigError("a law that ends needs both an aim and days")
     goal = None if aim is None else parse_aim(world, aim)
-    days = None if days is None else _pos_int(days, "days")
+    if days is not None and _pos_int(days, "days") > LONGEST_LAW:
+        raise ConfigError(f"days: a law can run for at most {LONGEST_LAW} days")
     now, lasting = published_value(world, rule), lasting_value(world, rule)
     longest = rules.laws_end_within
     puts_back = days is None and value == lasting
@@ -1089,7 +1093,7 @@ def proposals(world: World) -> list[dict[str, Any]]:
             text = f"{rule_name(world, p.rule)}: {_said(p.rule, p.value)}"
             asks = {"rule": p.rule, "value": p.value}
             if p.aim is not None and p.days is not None:
-                text += f", for {_days(p.days)}. Aim: {in_words(p.aim)}"
+                text += f", for {_days(p.days)}. Aim: {in_words(world, p.aim)}"
                 asks |= {"aim": aim_dict(p.aim), "days": p.days}
             asks["text"] = f"{text}."
         shown = {

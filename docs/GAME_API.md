@@ -140,7 +140,7 @@ and ask for what came after it:
 | `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job |
 | `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
 | `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal`, and `until` for a law that ends |
-| `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `aim`, `before`, `during`, `reached` |
+| `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `became` (what the rule is now), `aim`, `before`, `during`, `reached` |
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |

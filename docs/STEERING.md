@@ -191,11 +191,11 @@ sim.propose_rule(
 )
 ```
 
-An aim is one of these, with `at_most` or `at_least`. All are shares from 0 to 1, except the price.
+A law can run for at most 3,650 days. An aim is one of these, with `at_most` or `at_least`. All are shares from 0 to 1, except the price.
 
 | `measure` | What is averaged over the days the law holds |
 |---|---|
-| `hungry` | People who go without something they need each day |
+| `hungry` | People who go without the world's staple, such as food, or oxygen on a station |
 | `idle` | People with no work |
 | `unpaid_wages` | Guards' wages the town couldn't pay |
 | `richest_tenth` | Coin held by the richest tenth |
@@ -219,19 +219,20 @@ the road from day 15 to day 34. On day 37 people propose the law above, and it h
 
 | | Before | While it held |
 |---|---|---|
-| People going without | 25.57% | 0% |
+| People who are hungry | 25.57% | 0% |
 
 The aim was reached. But the bandits had already gone, and `sim.law_effect("P-0001")` says so:
 
-> People going without, on average over 30 days: 0% with the law, 0% without it. The law changed nothing here.
+> People who are hungry, on average over 30 days: 0% with the law, 0% without it. The law made no difference
+> to this figure.
 
 It replays the run with the law and without it, four times each, with tiny changes to what the town
 makes. If the law's runs all beat the others, or all fall short of them, it says that. If the two groups
 overlap, it says nobody can tell. A law proposed on day 17 to raise the tax on sales to 20% for 60 days gives
 13.12% to 14.27% with it and 12.2% to 13.07% without: every run did worse with the law.
 
-Four runs each is a small sample, and they all share the same town and the same trouble. So the answer is
-about this run, not about whether such a law is a good idea in general.
+Four runs each is a small sample, and they all share the same town and the same trouble. If a replay couldn't repeat
+everything players did, it says the result is a guess. So the answer is about this run, not about whether such a law is a good idea in general.
 
 ## Chance
 

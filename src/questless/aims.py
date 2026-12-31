@@ -36,9 +36,9 @@ def _shortage(stats: TickStats, good: str | None) -> float:
 # Name -> how it reads in a sentence, and the day's figure. The two in ``OF_A_GOOD`` need a good,
 # and a price is in coin; everything else is a share.
 MEASURES: dict[str, tuple[str, Callable[[TickStats, str | None], float]]] = {
-    "hungry": ("people going without", lambda s, _: s.hungry_npcs / _people(s)),
+    "hungry": ("people who are {hungry}", lambda s, _: s.hungry_npcs / _people(s)),
     "idle": ("people with no work", lambda s, _: s.idle_npcs / _people(s)),
-    "unpaid_wages": ("guards' wages left unpaid", _unpaid),
+    "unpaid_wages": ("wages of {guards} left unpaid", _unpaid),
     "richest_tenth": ("coin held by the richest tenth", lambda s, _: s.coin_top10_share),
     "price": ("price of {good}", lambda s, good: s.prices[Asset(good or "")]),
     "shortage": ("demand for {good} left unmet", _shortage),
@@ -99,13 +99,18 @@ def reached(aim: Aim, value: float) -> bool:
     return value <= aim.target if aim.at_most else value >= aim.target
 
 
-def named(aim: Aim) -> str:
-    return MEASURES[aim.measure][0].format(good=(aim.good or "").replace("_", " "))
+def named(world: World, aim: Aim) -> str:
+    """The measure in this world's own words."""
+    labels = world.config.labels
+    return MEASURES[aim.measure][0].format(
+        good=(aim.good or "").replace("_", " "), hungry=labels.hungry, guards=labels.guards
+    )
 
 
 def figure(aim: Aim, value: float) -> str:
     return f"{value:g} coin" if aim.measure == "price" else f"{value * 100:.12g}%"
 
 
-def in_words(aim: Aim) -> str:
-    return f"{named(aim)} at {'most' if aim.at_most else 'least'} {figure(aim, aim.target)}"
+def in_words(world: World, aim: Aim) -> str:
+    which = "most" if aim.at_most else "least"
+    return f"{named(world, aim)} at {which} {figure(aim, aim.target)}"

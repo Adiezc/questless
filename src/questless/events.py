@@ -133,7 +133,7 @@ class EventLog:
             self._laws_ended.add(law["proposal"])
             how = "is up" if law["status"] == "ended" else "was replaced"
             text = f"The law from {law['proposal']} {how}. {law['result']}"
-            keys = ("proposal", "status", "aim", "before", "during", "reached")
+            keys = ("proposal", "status", "became", "aim", "before", "during", "reached")
             self._add(law["ended"], "law.ended", law["rule"], text, **{k: law[k] for k in keys})
 
     def _guilds(self, world: World) -> None:
