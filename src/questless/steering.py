@@ -101,7 +101,8 @@ RIGHTS = {
     "institutions, below half of what it was at the start.",
     "take_part": "Take part: where players could start institutions or take posts from the start, "
     "no vote can stop them. Nor can one ask for more coin to start one than a new player "
-    "begins with, or set wages there above what {guards} began with.",
+    "begins with, or set wages there above what {guards} began with, unless the "
+    "world began with more.",
 }
 MOST_LEVY, MOST_TAX = 0.05, 0.25  # a day, and of each sale; unless the world starts higher
 
@@ -928,8 +929,11 @@ def rights(world: World) -> list[dict[str, str]]:
     """The rights no vote can remove here, in words."""
     vote = world.config.steering.vote if world.config.steering else None
     most = _right_limits(world.original)["keep_property"]
+    # Votes can't touch the higher bands, but the top-up is added to those too.
+    town, top_up = world.original.town, _top_up(world.original)
+    highest = max((rate for _, rate in (*town.levy_brackets, *town.levy_percentiles)), default=0.0)
     words = {
-        "levy": _percent(_most_levy(world.original)),
+        "levy": _percent(max(_most_levy(world.original), round(highest + top_up, 9))),
         "tax": _percent(most["town.market_tax"][1]),
         "guards": world.config.labels.guards,
     }

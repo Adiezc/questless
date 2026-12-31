@@ -861,6 +861,20 @@ def test_a_world_that_starts_past_a_limit_keeps_its_own_figure():
         parse_scenario(data)
 
 
+@pytest.mark.parametrize("band", [{"threshold": 250}, {"percentile": 0.9}])
+def test_the_levy_players_are_told_counts_the_higher_bands(band):
+    data = load_raw(VOTING)
+    data["town"]["levy_brackets"] = [band | {"rate": 0.045}]
+    sim = Simulation.from_scenario(parse_scenario(data))
+    assert "levy past 6.5%," in sim.steering()["rights"][0]["text"]
+    data["steering"]["vote"]["rules"]["town.upkeep_rate"] = [
+        0.0,
+        0.04,
+    ]  # the base rate gains nothing
+    with pytest.raises(ConfigError, match="keep_property"):
+        parse_scenario(data)
+
+
 def test_votes_on_rules_follow_the_same_voting_rules():
     data = load_raw(COUNCIL)
     data["steering"]["vote"]["rules"] = {"town.market_tax": [0.0, 0.2]}

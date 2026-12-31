@@ -164,7 +164,8 @@ with these four rights:
 | `fair_pay` | Cut the guards' wage, or the least wage at new institutions, below half of where it started |
 | `take_part` | Stop players starting institutions or taking posts, or set the number they can run to zero, if the world began by allowing it. Nor ask for more coin to start one than a new player begins with, set the least wage there above what guards began with, or make new courts leave a borrower more coin than a new player begins with |
 
-If the world itself starts past one of these limits, its starting figure is the limit instead.
+If the world itself starts past one of these limits, its starting figure is the limit instead. Higher tax
+bands count too: with a top band of 8% and a top-up of 2%, players are told the levy can reach 10%.
 
 To protect fewer, list the ones to keep: `rights = ["keep_property", "fair_pay"]` under
 `[steering.vote]`, or `rights = []` for none. If your limits would break a right, the world won't load,
