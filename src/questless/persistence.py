@@ -44,7 +44,7 @@ def replay(
         by_tick[entry["tick"]].append(entry)
     for tick in range(until + 1):
         for entry in by_tick.get(tick, []):
-            apply_action(world, entry["action"], **entry["args"])
+            apply_action(world, entry["action"], player=entry.get("player"), **entry["args"])
             if watch:
                 watch(world)
         if tick < until:

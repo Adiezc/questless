@@ -130,7 +130,8 @@ insurer the hole includes claims it hasn't paid and ten more days of claims at t
 read again every day,
 so it can go up or down while the appeal is open.
 
-`sim.support` still gives coin as a gift, at any time.
+`sim.support` still gives coin as a gift, at any time. If the institution closes, what's left of gifts
+from anyone but its founder goes to the town.
 
 We ran `bank_run.toml` on 20 seeds with a player who puts in all the coin they have (600) whenever
 the bank asks. It failed on 16 without help. With help it survived to day 240 on 5 of those 16, and

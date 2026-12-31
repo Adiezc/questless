@@ -11,37 +11,38 @@ after a small change, so read large differences only.
 | Players | Jobs posted | Delivered | Players with any work | Median gain in coin | Hungry days |
 |---|---|---|---|---|---|
 | 0 | 33.5 (24 to 49) | 0 (0 to 0) | 0 (0 to 0) | 0 (0 to 0) | 6 (0 to 78) |
-| 1 | 13.5 (7 to 20) | 13.5 (7 to 19) | 1 (1 to 1) | 500 (194 to 713) | 118 (44 to 179) |
-| 2 | 15 (7 to 19) | 14 (7 to 18) | 2 (2 to 2) | 267.25 (136.5 to 404.5) | 169.5 (44 to 196) |
-| 4 | 16.5 (7 to 21) | 16 (7 to 21) | 4 (3 to 4) | 123.75 (71.5 to 202.5) | 153 (44 to 221) |
-| 8 | 14.5 (7 to 21) | 14.5 (7 to 21) | 6 (5 to 7) | 52 (30 to 94) | 124.5 (44 to 221) |
-| 16 | 14.5 (7 to 21) | 14.5 (7 to 21) | 8 (5 to 13) | 11.25 (0 to 37.5) | 124.5 (44 to 221) |
+| 1 | 12 (9 to 24) | 12 (8 to 20) | 1 (1 to 1) | 465 (281 to 758) | 128.5 (57 to 205) |
+| 2 | 11.5 (9 to 27) | 10.5 (9 to 20) | 2 (2 to 2) | 191.25 (119.5 to 366.5) | 144.5 (75 to 213) |
+| 4 | 14.5 (8 to 21) | 14.5 (8 to 21) | 4 (4 to 4) | 120 (63 to 239.5) | 136 (75 to 206) |
+| 8 | 13 (7 to 22) | 12.5 (7 to 22) | 8 (7 to 8) | 50 (36.5 to 93) | 115 (44 to 195) |
+| 16 | 14.5 (7 to 24) | 14.5 (7 to 24) | 11 (7 to 14) | 33.75 (0 to 56) | 151.5 (44 to 218) |
 
 **Eight honest players in a bigger town**
 
 | People | Jobs posted | Delivered | Players with any work | Median gain in coin |
 |---|---|---|---|---|
-| 100 | 14.5 (7 to 21) | 14.5 (7 to 21) | 6 (5 to 7) | 52 (30 to 94) |
-| 200 | 38 (22 to 63) | 37.5 (21 to 62) | 7 (6 to 8) | 178.5 (81.5 to 648.5) |
-| 400 | 97 (83 to 112) | 96 (82 to 111) | 7.5 (7 to 8) | 878.25 (455 to 1201) |
+| 100 | 13 (7 to 22) | 12.5 (7 to 22) | 8 (7 to 8) | 50 (36.5 to 93) |
+| 200 | 47 (20 to 64) | 46 (19 to 63) | 8 (8 to 8) | 223 (131.5 to 620) |
+| 400 | 86 (77 to 96) | 85 (76 to 94) | 8 (8 to 8) | 776 (505.5 to 896.5) |
 
 **Friends who buy up the food**
 
 | Hoarders | Hungry days, a limit each | Hungry days, one shared limit | Top food price, a limit each | Top food price, one shared limit |
 |---|---|---|---|---|
 | 0 | 6 (0 to 78) | 6 (0 to 78) | 5.05 (4.5 to 6.1) | 5.05 (4.5 to 6.1) |
-| 1 | 8 (0 to 79) | 8 (0 to 79) | 5 (4.5 to 7.2) | 5 (4.5 to 7.2) |
-| 4 | 10 (0 to 58) | 15.5 (2 to 125) | 4.9 (4.4 to 5.6) | 5 (4.1 to 7.5) |
-| 8 | 169 (31 to 1436) | 36.5 (0 to 886) | 5.2 (4.6 to 15.7) | 5.75 (4.7 to 8.8) |
+| 1 | 7.5 (0 to 89) | 7.5 (0 to 89) | 4.9 (4.6 to 7.2) | 4.9 (4.6 to 7.2) |
+| 4 | 13.5 (0 to 41) | 23.5 (0 to 82) | 4.85 (4.4 to 5.6) | 4.9 (4.2 to 6.4) |
+| 8 | 152.5 (31 to 502) | 83.5 (0 to 112) | 5.2 (4.6 to 5.6) | 5.6 (4.9 to 7.3) |
 
 **Jobs delivered by eight honest players, beside others who block jobs**
 
-| Blockers | No limit | Three at once | An earned limit |
-|---|---|---|---|
-| 0 | 14.5 (7 to 21) | 14.5 (7 to 21) | 14.5 (7 to 24) |
-| 1 | 0 (0 to 0) | 16.5 (10 to 26) | 20.5 (11 to 29) |
-| 2 | 0 (0 to 0) | 13 (7 to 19) | 24.5 (9 to 32) |
-| 4 | 0 (0 to 0) | 0 (0 to 0) | 21.5 (13 to 26) |
+| Blockers | No limit | Three at once | Earned | Earned, and taking turns |
+|---|---|---|---|---|
+| 0 | 14.5 (7 to 21) | 14.5 (7 to 21) | 13.5 (7 to 24) | 12.5 (7 to 22) |
+| 1 | 0 (0 to 0) | 17.5 (10 to 25) | 20 (11 to 29) | 19.5 (12 to 27) |
+| 2 | 0 (0 to 0) | 13 (7 to 19) | 24 (9 to 32) | 26 (9 to 33) |
+| 4 | 0 (0 to 0) | 0 (0 to 0) | 21.5 (13 to 28) | 22.5 (14 to 27) |
+| 4 patient | not run | 0 (0 to 0) | 0 (0 to 3) | 6.5 (2 to 11) |
 
 ## Drought
 
@@ -50,37 +51,38 @@ after a small change, so read large differences only.
 | Players | Jobs posted | Delivered | Players with any work | Median gain in coin | Hungry days |
 |---|---|---|---|---|---|
 | 0 | 20 (8 to 67) | 0 (0 to 0) | 0 (0 to 0) | 0 (0 to 0) | 465.5 (393 to 529) |
-| 1 | 16 (10 to 81) | 15.5 (10 to 40) | 1 (1 to 1) | 1002.5 (610 to 2692) | 460 (393 to 664) |
-| 2 | 22.5 (9 to 60) | 19.5 (9 to 39) | 2 (2 to 2) | 481.75 (412 to 1130) | 461 (359 to 597) |
-| 4 | 20.5 (9 to 54) | 19.5 (9 to 53) | 4 (3 to 4) | 270.75 (201 to 530) | 461 (361 to 615) |
-| 8 | 20.5 (9 to 55) | 19.5 (9 to 54) | 7 (5 to 8) | 115.5 (53.5 to 287) | 461 (361 to 616) |
-| 16 | 20.5 (9 to 55) | 19.5 (9 to 54) | 11 (6 to 14) | 37.25 (0 to 119) | 461 (361 to 616) |
+| 1 | 17 (10 to 42) | 15 (9 to 32) | 1 (1 to 1) | 968 (651 to 1394) | 466.5 (392 to 518) |
+| 2 | 37.5 (9 to 61) | 32 (9 to 41) | 2 (2 to 2) | 783.25 (302 to 984) | 462 (375 to 647) |
+| 4 | 20 (10 to 55) | 20 (9 to 52) | 4 (4 to 4) | 246.25 (112 to 667) | 466.5 (381 to 632) |
+| 8 | 25.5 (11 to 51) | 24 (11 to 51) | 8 (8 to 8) | 141.75 (59.5 to 312.5) | 491 (376 to 551) |
+| 16 | 28.5 (11 to 59) | 27.5 (11 to 59) | 14.5 (9 to 16) | 69.5 (30 to 190.5) | 457 (366 to 643) |
 
 **Eight honest players in a bigger town**
 
 | People | Jobs posted | Delivered | Players with any work | Median gain in coin |
 |---|---|---|---|---|
-| 100 | 20.5 (9 to 55) | 19.5 (9 to 54) | 7 (5 to 8) | 115.5 (53.5 to 287) |
-| 200 | 19 (15 to 70) | 18.5 (15 to 68) | 8 (6 to 8) | 201.25 (109.5 to 435) |
-| 400 | 24 (17 to 81) | 21.5 (15 to 70) | 8 (6 to 8) | 124.5 (35.5 to 382.5) |
+| 100 | 25.5 (11 to 51) | 24 (11 to 51) | 8 (8 to 8) | 141.75 (59.5 to 312.5) |
+| 200 | 17.5 (14 to 75) | 17.5 (14 to 73) | 8 (8 to 8) | 223 (56 to 540) |
+| 400 | 31.5 (21 to 98) | 25 (17 to 87) | 8 (8 to 8) | 113.25 (40 to 738.5) |
 
 **Friends who buy up the food**
 
 | Hoarders | Hungry days, a limit each | Hungry days, one shared limit | Top food price, a limit each | Top food price, one shared limit |
 |---|---|---|---|---|
 | 0 | 465.5 (393 to 529) | 465.5 (393 to 529) | 7.4 (7.1 to 7.5) | 7.4 (7.1 to 7.5) |
-| 1 | 502 (406 to 572) | 502 (406 to 572) | 8.3 (7.9 to 8.4) | 8.3 (7.9 to 8.4) |
-| 4 | 591.5 (468 to 708) | 544 (444 to 681) | 8.9 (8.7 to 9) | 8.5 (8.3 to 8.6) |
-| 8 | 629.5 (527 to 747) | 539.5 (444 to 669) | 9 (8.8 to 9.1) | 8.5 (8.3 to 8.6) |
+| 1 | 512 (384 to 585) | 512 (384 to 585) | 8.3 (7.9 to 8.4) | 8.3 (7.9 to 8.4) |
+| 4 | 599.5 (506 to 682) | 564 (456 to 681) | 8.9 (8.7 to 9) | 8.5 (8.2 to 8.6) |
+| 8 | 613.5 (532 to 743) | 566 (460 to 690) | 9 (8.8 to 9.1) | 8.5 (8.2 to 8.6) |
 
 **Jobs delivered by eight honest players, beside others who block jobs**
 
-| Blockers | No limit | Three at once | An earned limit |
-|---|---|---|---|
-| 0 | 19.5 (9 to 54) | 19.5 (9 to 54) | 17.5 (9 to 49) |
-| 1 | 0 (0 to 0) | 9 (2 to 18) | 13.5 (5 to 59) |
-| 2 | 0 (0 to 0) | 5 (0 to 24) | 13 (7 to 45) |
-| 4 | 0 (0 to 0) | 0 (0 to 0) | 10 (4 to 39) |
+| Blockers | No limit | Three at once | Earned | Earned, and taking turns |
+|---|---|---|---|---|
+| 0 | 19.5 (11 to 50) | 19.5 (11 to 50) | 17.5 (11 to 55) | 24 (11 to 51) |
+| 1 | 0 (0 to 0) | 9 (2 to 18) | 13.5 (5 to 59) | 16.5 (5 to 60) |
+| 2 | 0 (0 to 0) | 5 (0 to 24) | 13 (8 to 45) | 13 (8 to 60) |
+| 4 | 0 (0 to 0) | 0 (0 to 0) | 10 (4 to 39) | 10 (4 to 36) |
+| 4 patient | not run | 0 (0 to 0) | 23 (0 to 37) | 10 (3 to 36) |
 
 ## Mine disaster
 
@@ -89,34 +91,35 @@ after a small change, so read large differences only.
 | Players | Jobs posted | Delivered | Players with any work | Median gain in coin | Hungry days |
 |---|---|---|---|---|---|
 | 0 | 101.5 (65 to 116) | 0 (0 to 0) | 0 (0 to 0) | 0 (0 to 0) | 843 (88 to 1415) |
-| 1 | 78 (67 to 101) | 45 (38 to 56) | 1 (1 to 1) | 3653.5 (2981 to 4848) | 695.5 (503 to 1368) |
-| 2 | 87.5 (67 to 107) | 55 (44 to 62) | 2 (2 to 2) | 2325.75 (1593 to 2583.5) | 1291 (575 to 1416) |
-| 4 | 80.5 (65 to 96) | 69 (56 to 84) | 4 (4 to 4) | 1068.25 (796.5 to 1501.5) | 989 (547 to 1422) |
-| 8 | 75 (68 to 101) | 75 (68 to 100) | 7 (6 to 7) | 489.25 (444 to 856) | 713 (568 to 1395) |
-| 16 | 75 (68 to 101) | 75 (68 to 100) | 12 (11 to 14) | 238.75 (161 to 432.5) | 713 (568 to 1395) |
+| 1 | 72 (64 to 94) | 41.5 (40 to 57) | 1 (1 to 1) | 3221.5 (3095 to 4963) | 592.5 (524 to 1395) |
+| 2 | 79.5 (58 to 111) | 48.5 (36 to 62) | 2 (2 to 2) | 1766.5 (1133.5 to 2729.5) | 762 (344 to 1433) |
+| 4 | 68 (56 to 87) | 60 (49 to 81) | 4 (4 to 4) | 895.75 (612.5 to 1525.5) | 653 (348 to 1253) |
+| 8 | 72 (59 to 95) | 72 (59 to 92) | 8 (8 to 8) | 495.25 (291.5 to 761) | 684 (343 to 1367) |
+| 16 | 69.5 (65 to 98) | 69 (65 to 94) | 14.5 (13 to 16) | 227 (119.5 to 326) | 725.5 (566 to 1355) |
 
 **Eight honest players in a bigger town**
 
 | People | Jobs posted | Delivered | Players with any work | Median gain in coin |
 |---|---|---|---|---|
-| 100 | 75 (68 to 101) | 75 (68 to 100) | 7 (6 to 7) | 489.25 (444 to 856) |
-| 200 | 96 (83 to 132) | 95.5 (82 to 131) | 8 (7 to 8) | 960.75 (733.5 to 1449.5) |
-| 400 | 134.5 (109 to 156) | 133 (108 to 154) | 8 (7 to 8) | 1931.75 (1549 to 2384) |
+| 100 | 72 (59 to 95) | 72 (59 to 92) | 8 (8 to 8) | 495.25 (291.5 to 761) |
+| 200 | 94 (74 to 107) | 93 (74 to 106) | 8 (8 to 8) | 920 (711.5 to 1180) |
+| 400 | 115.5 (111 to 144) | 113.5 (106 to 142) | 8 (8 to 8) | 1491.25 (1347 to 1971) |
 
 **Friends who buy up the food**
 
 | Hoarders | Hungry days, a limit each | Hungry days, one shared limit | Top food price, a limit each | Top food price, one shared limit |
 |---|---|---|---|---|
 | 0 | 843 (88 to 1415) | 843 (88 to 1415) | 10.4 (8.6 to 16) | 10.4 (8.6 to 16) |
-| 1 | 1125.5 (220 to 1369) | 1125.5 (220 to 1369) | 13.7 (8.6 to 16) | 13.7 (8.6 to 16) |
-| 4 | 859.5 (249 to 1406) | 1404.5 (774 to 1433) | 10.75 (8.9 to 16) | 16 (10.8 to 16) |
-| 8 | 1527.5 (743 to 1541) | 1416 (727 to 1438) | 16 (10.7 to 16) | 16 (9.2 to 16) |
+| 1 | 768.5 (243 to 1377) | 768.5 (243 to 1377) | 10.45 (8.1 to 16) | 10.45 (8.1 to 16) |
+| 4 | 662 (233 to 1418) | 1390 (587 to 1424) | 9.6 (7.8 to 16) | 16 (10.4 to 16) |
+| 8 | 1523.5 (864 to 1547) | 1410.5 (751 to 1429) | 15.95 (10.1 to 16) | 16 (11.1 to 16) |
 
 **Jobs delivered by eight honest players, beside others who block jobs**
 
-| Blockers | No limit | Three at once | An earned limit |
-|---|---|---|---|
-| 0 | 75 (68 to 100) | 75 (68 to 100) | 74 (71 to 100) |
-| 1 | 0 (0 to 0) | 67.5 (50 to 75) | 65 (54 to 74) |
-| 2 | 0 (0 to 0) | 36.5 (31 to 60) | 79.5 (53 to 91) |
-| 4 | 0 (0 to 0) | 0 (0 to 0) | 56 (50 to 80) |
+| Blockers | No limit | Three at once | Earned | Earned, and taking turns |
+|---|---|---|---|---|
+| 0 | 75 (68 to 100) | 75 (68 to 100) | 80.5 (69 to 100) | 72 (59 to 92) |
+| 1 | 0 (0 to 0) | 67.5 (50 to 75) | 64 (54 to 77) | 65 (52 to 92) |
+| 2 | 0 (0 to 0) | 37 (31 to 60) | 79.5 (53 to 89) | 66 (46 to 88) |
+| 4 | 0 (0 to 0) | 0 (0 to 0) | 56.5 (53 to 80) | 53.5 (49 to 82) |
+| 4 patient | not run | 0 (0 to 0) | 47 (36 to 69) | 52 (35 to 61) |

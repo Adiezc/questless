@@ -173,8 +173,11 @@ def _repay(world: World, inst: Institution) -> None:
         soon = math.ceil(kit.CLAIM_DAYS * kit.claims_a_day(world, inst))
         reserve += max(soon, kit.feared_claims(world, inst))
         spare = min(kit.own_money(world, inst) - reserve, kit.free_cash(world, inst))
+        spare -= kit.not_for(inst, r.giver)
         coin = min(spare, r.principal + r.bonus)
         if coin <= 0:
+            if kit.not_for(inst, r.giver):
+                continue  # only the founder waits for that
             break
         kit.pay(world, inst.account, r.giver, coin, "rescue repaid")
         principal = min(coin, r.principal)

@@ -148,7 +148,10 @@ and ask for what came after it:
 
 When people are `hoarding`, the shock's `data` also has a `good`.
 
-In Python, `Simulation.events()` gives the same list without a server.
+In Python, `Simulation.events()` gives the same list without a server. In a
+[shared world](SHARED_WORLDS.md), which the server doesn't run yet, an event about somebody's action also
+has a `player`, `player.joined` announces each new one, and `sim.seat("ada").events()` leaves out other
+people's trades.
 
 **What stays the same.** Within `questless-events/1` and `questless-api/1`, fields and event types
 may be added but not removed, renamed or given another meaning. So ignore what you don't recognise.

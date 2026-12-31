@@ -218,6 +218,8 @@ Over HTTP, use the actions `press`, `propose`, `propose_rule` and `vote`, and `G
 
 - **Know who is who.** The engine believes the name it's given. Your game must make sure nobody plays
   the studio, votes twice under two names or takes extra turns as "anyone".
+  In a [shared world](SHARED_WORLDS.md) the engine fills in who is acting, so there it's enough that one
+  person has one id.
 - **Use made-up ids, not real names.** The names given in `by` are shown to everyone. How each person
   voted isn't shown, but it is in the save file. Members' votes are shown, because they speak for others.
 - **Expect hidden things to leak where anyone can act.** Players aren't told how long a pressure will

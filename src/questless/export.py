@@ -172,6 +172,8 @@ def export(
     """
     if player is not None and player not in STRATEGIES:
         raise ConfigError(f"player: expected one of {', '.join(STRATEGIES)}, got {player!r}")
+    if player is not None and load_scenario(scenario).players is not None:
+        raise ConfigError("player: this world is for several players, so none was put in it")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     all_arms = arms(scenario, policies)

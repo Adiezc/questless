@@ -16,12 +16,22 @@ from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
 from questless.metrics import gini, top_share
-from questless.sim import appeals, claims, founded, institutions, legitimacy, mobility, press
+from questless.sim import (
+    appeals,
+    claims,
+    founded,
+    institutions,
+    legitimacy,
+    mobility,
+    players,
+    press,
+)
 from questless.sim.appeals import Appeal
 from questless.sim.entities import (
     ESCROW,
     IN_TRANSIT,
     MARKET,
+    NEWCOMERS,
     NPC,
     OUTSIDE,
     PLAYER,
@@ -100,7 +110,12 @@ class World:
     needs: NeedTracker = field(default_factory=NeedTracker)
     contracts: ContractBoard = field(default_factory=ContractBoard)
     actions: list[dict] = field(default_factory=list)  # player action log, for replay
-    pending_caravans: list[tuple[int, str, int]] = field(default_factory=list)
+    # Arrival day, good, units and the account that ordered them.
+    pending_caravans: list[tuple[int, str, int, str]] = field(default_factory=list)
+    players: dict[str, players.Player] = field(default_factory=dict)  # empty in a solo world
+    # What each player has bought from people today, by day and good. The actions rebuild it.
+    bought: dict[tuple[int, Asset], Counter[str]] = field(default_factory=dict)
+    actor: str = PLAYER  # whose turn it is while an action runs (questless.player)
     tick: int = 0
     legitimacy: float = 1.0  # the town's authority, 0-1; only moves when enabled (M48)
     claims: dict[str, claims.Claim] = field(default_factory=dict)  # M60; empty while off
@@ -135,6 +150,7 @@ class World:
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
         founded.step(self)
+        players.step(self)
         start_coin = {
             n.id: self.ledger.balance(n.account, Asset.COIN) for n in self.npcs_in_order()
         }
@@ -285,6 +301,11 @@ class World:
         return [n for n in self.npcs_in_order() if professions[n.profession].role is role]
 
     @property
+    def shared(self) -> bool:
+        """Whether several people play here."""
+        return self.config.players is not None
+
+    @property
     def goods(self) -> tuple[Asset, ...]:
         """The goods this world trades, in the scenario's order."""
         return tuple(self.config.goods)
@@ -346,7 +367,8 @@ class World:
                 [s.subject, str(s.good), s.days, s.calm_days] for s in self.needs.states.values()
             ),
             "reputation": {g.id: dict(sorted(g.reputation.items())) for g in self.guilds.values()},
-            "caravans": sorted(self.pending_caravans),
+            # A solo world has one owner, and leaving it out keeps its hash.
+            "caravans": sorted(c if self.shared else c[:3] for c in self.pending_caravans),
             "actions": len(self.actions),
             "rng": repr(self.rng.getstate()),
             # Only when on, so worlds without the feature keep their hashes.
@@ -358,6 +380,7 @@ class World:
             **({"proposals": [asdict(p) for p in self.proposals]} if self.proposals else {}),
             **({"rules": [asdict(c) for c in self.rule_changes]} if self.rule_changes else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
+            **({"players": players.state(self)} if self.shared else {}),
         }
 
     def state_hash(self) -> str:
@@ -422,7 +445,10 @@ def build_world(config: ScenarioConfig) -> World:
             guilds[gid] = guild
 
     ledger.open_account(TOWN, {Asset.COIN: config.town.treasury})
-    ledger.open_account(PLAYER, {Asset.COIN: config.player_wallet})
+    if config.players is None:
+        ledger.open_account(PLAYER, {Asset.COIN: config.player_wallet})
+    else:
+        ledger.open_account(NEWCOMERS, {Asset.COIN: config.player_wallet * config.players.places})
     ledger.open_account(ESCROW)
     ledger.open_account(MARKET)
     ledger.open_account(IN_TRANSIT)
