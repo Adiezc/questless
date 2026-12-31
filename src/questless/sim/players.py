@@ -13,6 +13,10 @@ Two rules keep one person, or a few friends, from taking every job in town and d
 - **Others go first.** On a job's first day on the board, only people who haven't taken a job in
   the last ``turn_days`` can have it. After that anyone can.
 
+Where a world lets players give each other things (``may_give``), nobody can give anything
+unless they hold at least their starting coin afterwards. So a second account can pass on what it
+earned, never what it was handed for joining.
+
 The engine knows ids and nothing else about anybody. The game has to make sure one person has one.
 """
 
@@ -107,6 +111,14 @@ def let_down(world: World, holder: str) -> None:
         player.jobs = max((job_limit(world, holder) or 0) - 1, 0)
         if player.jobs == 0:
             player.second_chance = world.tick + world.config.players.second_chance_days
+
+
+def spare(world: World, holder: str) -> int:
+    """How much more coin than their starting coin ``holder`` has, so how much they may give away.
+    Goods don't count. If they did, an account could keep some that nobody will buy in place of
+    its starting coin, and pass the coin on. Below zero for somebody who has less than they
+    started with."""
+    return world.ledger.balance(holder, Asset.COIN) - world.original.player_wallet
 
 
 def step(world: World) -> None:

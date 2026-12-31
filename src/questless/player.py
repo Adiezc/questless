@@ -236,6 +236,33 @@ def sell(world: World, good: str, qty: int) -> int:
     return sum(bought.values())
 
 
+def give(world: World, to: str, what: str, qty: int) -> int:
+    """Give another player ``qty`` coin (``what="coin"``) or units of a good. Whoever gives must
+    hold at least their starting coin afterwards, whichever it is. Returns ``qty``."""
+    if not world.shared:
+        raise ActionError("this world has one player, so there is nobody to give to")
+    assert world.config.players is not None
+    if not world.config.players.may_give:
+        raise ActionError("this world doesn't let players give each other things")
+    if not isinstance(to, str) or to not in world.players:
+        raise ActionError(f"no player {to!r}")
+    receiver = players.account(to)
+    if receiver == world.actor:
+        raise ActionError("that's you")
+    asset = Asset.COIN if what == Asset.COIN else _good(world, what)
+    qty = _positive(qty)
+    held = world.ledger.balance(world.actor, asset)
+    if held < qty:
+        raise ActionError(f"you have {held} {what}")
+    if (short := (qty if asset == Asset.COIN else 0) - players.spare(world, world.actor)) > 0:
+        raise ActionError(
+            "you can only give away what you've gained: that would leave you "
+            f"{short} coin short of the {world.original.player_wallet} you started with"
+        )
+    world.ledger.transfer(world.actor, receiver, asset, qty, tick=world.tick, reason="gift")
+    return qty
+
+
 def caravan(world: World, good: str, qty: int) -> int:
     """Order goods from outside. Returns the arrival tick."""
     asset = _good(world, good)
@@ -611,6 +638,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "accept": accept,
     "buy": buy,
     "sell": sell,
+    "give": give,
     "caravan": caravan,
     "deliver": deliver,
     "abandon": abandon,

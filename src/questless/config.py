@@ -265,6 +265,7 @@ class PlayersConfig:
     second_chance_days: int = 30  # the wait after losing the right to hold any
     turn_days: int = 20  # after taking a job, others get new ones first for this long; 0 is off
     idle_post_days: int = 7  # days away before a post goes back to the deputy
+    may_give: bool = False  # whether players may give each other coin and goods
 
 
 @dataclass(frozen=True)
@@ -1051,7 +1052,7 @@ def _levy_brackets(town: Mapping[str, Any]) -> tuple[tuple[int, float], ...]:
     return tuple(out)
 
 
-_NOT_COUNTS = {"buy_share_each", "turn_days"}  # of ``[players]``: checked separately
+_NOT_COUNTS = {"buy_share_each", "may_give", "turn_days"}  # of ``[players]``: checked separately
 
 
 def _players(table: Any) -> PlayersConfig:
@@ -1064,7 +1065,10 @@ def _players(table: Any) -> PlayersConfig:
     whole = {k: _pos_int(table[k], f"players.{k}") for k in table.keys() & known - _NOT_COUNTS}
     if "turn_days" in table:
         whole["turn_days"] = _nonneg_int(table["turn_days"], "players.turn_days")
-    return PlayersConfig(buy_share_each=share, **whole)
+    may_give = table.get("may_give", False)
+    if not isinstance(may_give, bool):
+        raise ConfigError(f"players.may_give: expected true or false, got {may_give!r}")
+    return PlayersConfig(buy_share_each=share, may_give=may_give, **whole)
 
 
 def _buy_share(value: Any) -> float:
