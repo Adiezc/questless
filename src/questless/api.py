@@ -806,5 +806,16 @@ class Seat(Simulation):
     def step(self, days: int = 1) -> list[str]:
         raise ActionError("only whoever runs this world can move time")
 
+    def seat(self, player_id: str) -> Seat:
+        raise ActionError("only whoever runs this world can hand out seats")
+
+    def save(self, path: str | Path) -> Path:
+        raise ActionError(
+            "only whoever runs this world can save it: a save holds what everyone did"
+        )
+
+    def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
+        raise ActionError("only whoever runs this world can report it: a report holds the save")
+
     def story_desk(self) -> dict[str, Any]:
         raise ActionError("only whoever runs this world can see the storyteller's points")

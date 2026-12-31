@@ -302,6 +302,11 @@ def _replay_lenient(
         by_tick[entry["tick"]].append(entry)
     dropped: list[int] = []
     rejected: list[int] = []
+    # A player whose action is left out was still there that day, so they don't lose a post for it.
+    seen: dict[int, set[str]] = defaultdict(set)
+    for entry in real.actions:
+        if "player" in entry:
+            seen[entry["tick"]].add(entry["player"])
     for tick in range(until + 1):
         for entry in by_tick.get(tick, []):
             args = dict(entry["args"])
@@ -318,6 +323,8 @@ def _replay_lenient(
                 apply_action(world, entry["action"], player=entry.get("player"), **args)
             except ActionError:
                 rejected.append(tick)
+        for who in seen[tick] & world.players.keys():
+            world.players[who].last_seen = tick
         if tick < until:
             world.step()
     return world, dropped, rejected

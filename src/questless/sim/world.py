@@ -113,6 +113,8 @@ class World:
     # Arrival day, good, units and the account that ordered them.
     pending_caravans: list[tuple[int, str, int, str]] = field(default_factory=list)
     players: dict[str, players.Player] = field(default_factory=dict)  # empty in a solo world
+    # What each player has bought from people today, by day and good. The actions rebuild it.
+    bought: dict[tuple[int, Asset], Counter[str]] = field(default_factory=dict)
     actor: str = PLAYER  # whose turn it is while an action runs (questless.player)
     tick: int = 0
     legitimacy: float = 1.0  # the town's authority, 0-1; only moves when enabled (M48)

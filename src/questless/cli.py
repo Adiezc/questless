@@ -586,7 +586,7 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"could not resume {args.save}: {exc}", file=sys.stderr)
         return 2
     except BAD_INPUT as exc:
-        return _bad_input(args.save, exc)
+        return _bad_input(args.save or args.scenario, exc)
     try:
         server = Server(
             game,

@@ -20,7 +20,8 @@ sim.save("our-world.json")
 vote. What one does, the others feel, because there is one market and one board of jobs.
 
 A world without a `[players]` table is a solo world, with one account called `player`.
-`questless serve` and the dashboard are still for solo worlds, and say so if you give them a shared one.
+`questless serve` and `questless web` are still for solo worlds, and say so if you give them a shared one.
+The dashboard doesn't offer one yet.
 
 ## 1. What must stay true
 
@@ -83,8 +84,7 @@ then stop. In the iron shortage they were quick enough to do all the honest work
 block the rest, and the other eight got nothing. Taking turns gave them some work in every run. It has
 a price: in the drought the median with patient blockers fell from 23 to 10, though the worst run
 went from none to 3. It also spreads work out. With eight honest players and no blockers, all eight found some,
-instead of six or seven. Making everybody lose all their places at the first job that runs out was tried too, on 6
-seeds, and changed almost nothing.
+instead of six or seven.
 
 Patient blockers still cost the others a lot. Rules can make that slow and tiring. Removing
 somebody who does it is up to whoever runs the world.
@@ -155,14 +155,14 @@ actions out of a replay doesn't reshuffle everybody else's luck.
 
 **In Python**, `sim.join("ada")` gives Ada's seat, and `sim.seat("ada")` gives it again later. A seat has
 the methods a simulation has. `player()`, `agenda()`, `quote()` and `events()` show what belongs to
-that player, and `step()` is refused. `sim.players()` lists what everyone may know about everyone.
+that player. `step()`, `save()` and other people's seats are refused. `sim.players()` lists what everyone may know about everyone.
 
 **Where one human was assumed:**
 
 | In a solo world | In a shared world |
 |---|---|
 | One player takes a post | Refused while somebody else holds it. Each institution still has one player's post |
-| Someone away keeps a post for good | It goes back to the deputy after `idle_post_days` |
+| Someone away keeps a post for good | It goes back to the deputy after `idle_post_days` without an action. A judge with no cases has nothing to decide, so any other action keeps it. In step 2, saying you're done for the day will too |
 | Caravans on the way have no owner | Each one records who ordered it |
 | An accepted job can only be the player's | Only the person who took it can deliver it or give it back, and giving it back counts like letting it run out |
 | The state hash leaves out who took a job | Shared worlds include the owners of jobs and caravans, so a changed owner can't pass a check |
@@ -197,7 +197,11 @@ walks away with both wallets. That worked when it was tried. So now what's left 
 institution goes to the town when it closes and never to its founder. Whatever it spent counts as
 the founder's own money first, so gifts can't quietly pay the bills instead.
 
-Smaller routes stay open, such as a rescuer's bonus or a wage for sitting in a friend's court.
+Gifts don't repay a founder's own rescue either. A post was a second way round: a charter can promise
+any wage, so one friend could pay another a whole purse for one day's work. In a shared world a post pays
+a player a guard's wage at most, and nothing from an institution they founded. The deputy keeps the rest.
+
+Smaller routes stay open, such as a rescuer's bonus or a guard's wage for sitting in a friend's court.
 An attacker script for each belongs in `experiments/stress/`. What limits them all is that joining
 hands out at most `places` wallets, ever. The engine can make cheating visible and poorly paid.
 Making sure one person has one id is the game's job.
@@ -233,7 +237,7 @@ live on while everybody sleeps uses the clock.
 | Everyone | Only that player and the host |
 |---|---|
 | Who took, delivered, gave back or missed a job | Coin and goods |
-| Who founded, closed or rescued an institution, and who holds a post | What they bought, sold and ordered |
+| Who founded, closed, rescued or gave coin to an institution and how much, and who holds a post | What they bought, sold and ordered |
 | Rulings and proposals | How they voted, except someone voting for a guild or town: those votes are public already |
 
 Private means the server doesn't say it. Prices and stocks move when somebody buys, and everyone can

@@ -373,3 +373,127 @@ def test_tools_for_one_player_say_so(tmp_path):
         Game(load_scenario(SCENARIOS / "shared_town.toml"))
     with pytest.raises(ConfigError, match="several players"):
         export(SCENARIOS / "shared_town.toml", tmp_path, seeds=[1], days=1, player="local")
+
+
+# --- found by the review --------------------------------------------------------------------------
+
+
+def _school(**changes):
+    charter = {
+        "name": "The Pipe",
+        "treasury": 600,
+        "staff": {"title": "teacher", "seats": 1, "wage": 595},
+        "courses": {
+            "tuition": 1,
+            "days": 20,
+            "skill_gain": 0.1,
+            "places": 1,
+            "study_share": 0.25,
+        },
+        "if_it_fails": {"grace_days": 3, "pay_first": ["students"], "remainder": "founder"},
+    }
+    return {**charter, **changes}
+
+
+def _work_a_day(sim, seat):
+    asked = seat.agenda()
+    assert asked
+    for q in asked:
+        seat.decide(q["id"], "admit")
+    sim.step()
+
+
+def test_support_in_a_solo_world_leaves_the_hash_it_always_had():
+    sim = Simulation.from_scenario(SCENARIOS / "chartered_town.toml")
+    sim.step(5)
+    sim.support("bank", 20)
+    sim.step(15)
+    # Computed before there were shared worlds.
+    assert sim.world.state_hash() == (
+        "24e679e88fa4768f3e3ee224afd36f046e6de83d0b2d6b6b20ff8a125b7d0215"
+    )
+
+
+def test_a_post_cannot_carry_a_purse_to_a_friend():
+    sim = shared("chartered_town")
+    ada, alt = sim.join("ada"), sim.join("alt")
+    alt.found("pipe", _school())
+    ada.take_post("pipe")
+    before = ada.player()["coin"]
+    _work_a_day(sim, ada)
+    assert 0 < ada.player()["coin"] - before <= sim.world.config.town.guard_wage
+
+
+def test_a_founder_gets_no_wage_from_their_own_institution():
+    sim = shared("chartered_town")
+    ada, alt = sim.join("ada"), sim.join("alt")
+    ada.found("pipe", _school(treasury=100, staff={"title": "teacher", "seats": 1, "wage": 550}))
+    alt.support("pipe", 600)
+    ada.take_post("pipe")
+    before = ada.player()["coin"]
+    _work_a_day(sim, ada)
+    assert ada.player()["coin"] <= before
+
+
+@pytest.mark.parametrize("wait", [6, 40])  # closing before, and after, a rescue is paid back
+def test_a_gift_does_not_repay_a_founders_own_rescue(wait):
+    ends = []
+    for gift in (0, 600):
+        sim = shared("chartered_town")
+        ada, alt = sim.join("ada"), sim.join("alt")
+        charter = {
+            "name": "Ada's Bank",
+            "treasury": 100,
+            "staff": {"title": "teller", "seats": 1, "wage": 30},
+            "deposits": {"fee_share": 0.25},
+            "if_it_fails": {"grace_days": 10, "pay_first": ["savers"], "remainder": "founder"},
+        }
+        ada.found("ada_bank", charter)
+        sim.step(4)
+        ada.rescue("ada_bank-1", 500)
+        if gift:
+            alt.support("ada_bank", gift)
+        sim.step(wait)
+        if sim.institutions()["ada_bank"]["standing"] == "open":
+            ada.close("ada_bank")
+        ends.append(ada.player()["coin"])
+    assert ends[1] <= ends[0]
+
+
+def test_a_flood_of_transfers_does_not_reset_the_buying_limit():
+    sim = shared("drought")
+    ada, ben = sim.join("ada"), sim.join("ben")
+    ada.buy("food", 10**6)
+    sim.world.ledger.journal.clear()  # what 50,000 small transfers would do
+    with pytest.raises(ActionError):
+        ada.buy("food", 1)
+    ben.buy("food", 10**6)
+    sim.step()
+    assert ada.buy("food", 1) == 1
+
+
+def test_leaving_out_decisions_does_not_make_their_holder_look_away():
+    sim = shared("bank_run")
+    ada = sim.join("ada")
+    bank = next(i for i, inst in sim.institutions().items() if "loans" in inst["duties"])
+    ada.take_post(bank)
+    for _ in range(12):
+        for q in ada.agenda():
+            ada.decide(q["id"], q["usual"]["choice"])
+        sim.step()
+    ada.leave_post()
+    assert ada.post_record(bank).conclusive
+
+
+def test_a_seat_cannot_reach_anybody_else(tmp_path):
+    sim = shared()
+    ada, _ = sim.join("ada"), sim.join("ben")
+    for refused in (
+        lambda: ada.seat("ben"),
+        lambda: ada.join("cy"),
+        lambda: ada.save(tmp_path / "s.json"),
+        lambda: ada.bug_report("note"),
+    ):
+        with pytest.raises(ActionError):
+            refused()
+    assert not list(tmp_path.iterdir())

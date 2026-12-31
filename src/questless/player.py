@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -185,7 +186,11 @@ def buy(world: World, good: str, qty: int) -> int:
         world.ledger.transfer(
             seller, TOWN, Asset.COIN, int(value * tax_rate), tick=world.tick, reason="market tax"
         )
-    return sum(sold.values())
+    total = sum(sold.values())
+    if any(tick != world.tick for tick, _ in world.bought):
+        world.bought.clear()
+    world.bought.setdefault((world.tick, asset), Counter())[world.actor] += total
+    return total
 
 
 def sell(world: World, good: str, qty: int) -> int:
@@ -711,13 +716,8 @@ def _buy_allowance(world: World, asset: Asset, asks: list[tuple[str, int]]) -> i
     on_offer = sum(units for _, units in asks)
     if share >= 1:
         return on_offer
-    bought = mine = 0
-    for e in reversed(world.ledger.journal):
-        if e.tick < world.tick:
-            break
-        if e.asset is asset and e.reason == "sale to player":
-            bought += e.qty
-            mine += e.qty if e.dst == world.actor else 0
+    today = world.bought.get((world.tick, asset), Counter())
+    bought, mine = today.total(), today[world.actor]
     left = max(int(share * (on_offer + bought)), 1) - bought
     if world.config.players is not None:
         each = max(int(world.config.players.buy_share_each * (on_offer + bought)), 1)
