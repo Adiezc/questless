@@ -42,6 +42,8 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs |
 | `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
 | `GET /v1/steering` | [Who decides what happens](STEERING.md) to this world, in words (`who`) and as `rules`, and every proposal with its votes. Where players [vote on taxes and laws](STEERING.md#votes-on-taxes-and-laws): each rule they can change (`rules_by_vote`), the changes so far (`rule_changes`), the [`laws` with an aim](STEERING.md#laws-that-say-what-theyre-for) and how each is doing, and the `rights` no vote can remove |
+| `GET /v1/promise` | What players [were promised](OUTLIVING.md) if whoever runs the world stops: in words (`text`) and as settings, how it stands, whether `you_may_copy` the world today, and in a shared world a `seal` to write down |
+| `GET /v1/ark` | The whole world as one file, for those its promise lets have it. The only answer that isn't JSON |
 | `GET /v1/appeals` | Every institution that has asked for help: how much is `left` to give, when it expects to fail, and `why` ([INSTITUTIONS.md](INSTITUTIONS.md)) |
 | `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do, and what they have `decided` so far. Empty without a post |
 | `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |
@@ -49,6 +51,9 @@ The words "contract", "job" and "quest" all mean the same thing here.
 
 A job's `quote` is the cheapest way to fill it today and the profit that leaves, or `null` if there's
 no way to do it in time. A job can be delivered on any day before its `deadline`, not on that day.
+
+`closes` in `/v1/world` is the last real day the world will run, once an end is announced, and `null` until then. Show
+it to players.
 
 `days` in `/v1/world` is how long the author meant the world to last. It doesn't stop then.
 
@@ -96,7 +101,8 @@ output, and the shortage and the jobs follow:
 | Address | What it does |
 |---|---|
 | `POST /v1/step` with `{"days": 1}` | Lets days pass, up to 365 at once. Answers with the new `day` and the ids of jobs `posted` |
-| `POST /v1/restart` with `{}` | Starts the same world again from day 0. With `--save`, the old save is kept beside it, ending in `.old` |
+| `POST /v1/restart` with `{}` | Starts the same world again from day 0. With `--save`, the old save is kept beside it, ending in `.old`. Refused in a shared world with a promise once somebody has joined |
+| `POST /v1/promise/check-in`, `/end`, `/stay`, `/hand-over` | In a world with a [promise](OUTLIVING.md#if-you-run-a-world): a sign of life, an end announced (`last`, `why`) or called off, or a new keeper (`keeper`, `why`). In a shared world, only with the host's key |
 
 ## Several players
 
@@ -173,6 +179,9 @@ and ask for what came after it:
 | `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
 | `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal`, and `until` for a law that ends |
 | `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `became` (what the rule is now), `aim`, `before`, `during`, `reached` |
+| `world.closing` | none | `last` (the last real day, such as `2032-05-01`), `why`. Again if the date is put off |
+| `world.stays` | none | none: it isn't closing after all |
+| `world.handed_over` | none | `keeper`, `since` |
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `player.gave` | the good, or `coin` | `to`, `qty`. In a shared world, everyone sees it |
 | `player.left`, `player.arrived` | the other town | `load`. Only in a realm ([REALMS.md](REALMS.md)), from Python |

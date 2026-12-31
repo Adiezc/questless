@@ -16,6 +16,7 @@ from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
 from questless.metrics import gini, top_share
+from questless.promise import Standing, standing_dict
 from questless.sim import (
     appeals,
     claims,
@@ -139,6 +140,7 @@ class World:
     pressures: list[Pressed] = field(default_factory=list)  # what a storyteller started, in order
     proposals: list[Proposal] = field(default_factory=list)  # put to the vote, in order
     rule_changes: list[RuleChange] = field(default_factory=list)  # carried by vote, in order
+    standing: Standing = field(default_factory=Standing)  # how its founding promise stands
     original: ScenarioConfig = field(init=False, repr=False)  # the rules it began with
     ignored_laws: frozenset[str] = frozenset()  # proposals a what-if replay leaves without effect
     # Whether votes and dice act by themselves as days pass. Off in counterfactual replays.
@@ -424,6 +426,7 @@ class World:
             **({"rules": [_stated(c) for c in self.rule_changes]} if self.rule_changes else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
             **({"players": players.state(self)} if self.shared else {}),
+            **({"promise": standing_dict(self.standing)} if self.config.promise else {}),
             **({"quiet": by_habit.state(self)} if self.quiet is not None else {}),
             **({"road": self._road_state()} if self.config.traders is not None else {}),
         }

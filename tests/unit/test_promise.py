@@ -1,0 +1,285 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adrian Diez Cuadrado
+"""The founding promise: notice, signs of life, who may take a world over, and seals."""
+
+from datetime import date
+
+import pytest
+
+from questless import Simulation, promise
+from questless.cli import main
+from questless.config import ConfigError, load_raw, load_scenario, parse_scenario, to_dict
+from questless.persistence import from_save, to_save
+from questless.player import ActionError
+from questless.realm import Realm
+from tests.conftest import SCENARIOS
+
+LASTING = SCENARIOS / "lasting_town.toml"
+KEY = "ab" * 32
+
+
+def world(**changes) -> Simulation:
+    raw = load_raw(LASTING)
+    raw["promise"] = {k: v for k, v in (raw["promise"] | changes).items() if v is not None}
+    return Simulation.from_scenario(parse_scenario(raw))
+
+
+def again(sim: Simulation) -> Simulation:
+    return Simulation(from_save(to_save(sim.world)))
+
+
+# --- the table -----------------------------------------------------------------------------------
+
+
+def test_a_promise_survives_a_save_and_changes_nothing_else():
+    cfg = load_scenario(LASTING)
+    assert parse_scenario(to_dict(cfg)) == cfg
+    assert "promise" not in to_dict(load_scenario(SCENARIOS / "shared_town.toml"))
+
+
+@pytest.mark.parametrize(
+    ("changes", "says"),
+    [
+        ({"notice_days": 1}, "from 7 to 3650"),
+        ({"silence_days": 9999}, "from 7 to 3650"),
+        ({"notice_days": None}, "notice_days"),
+        ({"licence": None}, "licence"),
+        ({"licence": "  "}, "expected some text"),
+        ({"copies": "nobody"}, "copies"),
+        ({"successors": []}, "nobody would have a copy"),
+        ({"successors": [], "copies": "players", "anyone_may_continue": False}, "nobody could"),
+        ({"successors": ["mira", "mira"]}, "twice"),
+        ({"keeps_name": "yes"}, "true or false"),
+        ({"forever": True}, "forever"),
+    ],
+)
+def test_an_empty_promise_is_refused(changes, says):
+    with pytest.raises(ConfigError, match=says):
+        world(**changes)
+
+
+def test_players_can_only_be_given_power_they_have_a_way_to_use():
+    raw = load_raw(SCENARIOS / "baseline.toml")
+    raw["promise"] = load_raw(LASTING)["promise"]
+    with pytest.raises(ConfigError, match="how they vote"):
+        parse_scenario(raw)
+    raw["promise"]["power_passes_to"] = "keeper"
+    assert parse_scenario(raw).promise is not None
+
+
+def test_a_town_in_a_realm_makes_no_promise_of_its_own():
+    raw = load_raw(LASTING)
+    del raw["players"]
+    from questless.realm import parse_realm
+
+    data = {
+        "realm": {"name": "R", "seed": 1, "days": 5},
+        "towns": {"a": {"world": raw}, "b": {"world": load_raw(SCENARIOS / "baseline.toml")}},
+        "routes": [{"between": ["a", "b"], "days": 2}],
+    }
+    with pytest.raises(ConfigError, match="can't make its own"):
+        Realm(parse_realm(data))
+
+
+# --- the end, and silence ------------------------------------------------------------------------
+
+
+def test_the_end_needs_notice_and_never_comes_sooner():
+    sim = world()
+    with pytest.raises(ActionError, match="2032-04-01 at the soonest"):
+        sim.act("announce_end", last="2032-03-31", why="Money.", today="2032-01-02")
+    assert sim.world.standing.ending is None and not sim.world.actions
+    sim.act("announce_end", last="2032-04-01", why="Money.", today="2032-01-02")
+    with pytest.raises(ActionError, match="sooner"):
+        sim.act("announce_end", last="2032-03-31", why="Money.", today="2032-01-02")
+    sim.act("announce_end", last="2032-05-01", why="A month more.", today="2032-03-30")
+    sim.act("call_off_end", today="2032-04-02")
+    with pytest.raises(ActionError, match="at the soonest"):  # called off, so notice starts again
+        sim.act("announce_end", last="2032-05-01", why="Money.", today="2032-04-02")
+    with pytest.raises(ActionError, match="no end"):
+        sim.act("call_off_end", today="2032-04-02")
+    assert again(sim).world.standing == sim.world.standing
+    types = [e["type"] for e in sim.events() if e["type"].startswith("world.")]
+    assert types == ["world.closing", "world.closing", "world.stays"]
+    assert again(sim).events() == sim.events()
+
+
+@pytest.mark.parametrize("day", ["2032-2-1", "2032-02-30", "20320201", "soon", 7, None])
+def test_a_date_must_be_a_date(day):
+    with pytest.raises(ActionError):
+        world().act("check_in", today=day)
+
+
+def test_a_world_without_a_promise_has_none_of_it():
+    sim = Simulation.from_scenario("shared_town")
+    with pytest.raises(ActionError, match="no promise"):
+        sim.act("check_in", today="2032-01-01")
+    assert sim.promise() == {"promise": None, "text": []}
+    assert not promise.may_copy(sim.world, "ada", date(2032, 1, 1))
+
+
+def test_only_whoever_runs_it_can_do_any_of_this():
+    sim = world()
+    ada = sim.join("ada")
+    for action in promise.ACTIONS:
+        with pytest.raises(ActionError, match="only whoever runs"):
+            ada.act(action, today="2032-01-01")
+
+
+def test_who_may_take_a_copy():
+    sim, day = world(), date(2032, 1, 20)
+    sim.act("check_in", today="2032-01-01")
+
+    def may(who, on=day):
+        return promise.may_copy(sim.world, who, on)
+
+    assert may(None) and may("mira") and not may("ada")
+    assert not may("ada", date(2032, 2, 14)) and may("ada", date(2032, 2, 15))  # 45 days silent
+    sim.act("announce_end", last="2032-05-01", why="Money.", today="2032-01-20")
+    assert may("ada")
+    sim = world(copies="players")
+    sim.act("check_in", today="2032-01-01")
+    assert may("ada")
+
+
+# --- taking it over ------------------------------------------------------------------------------
+
+
+def test_nobody_takes_over_a_world_that_is_kept():
+    sim = world()
+    take = {"keeper": "mira", "why": "It closed."}
+    sim.act("check_in", today="2032-01-01")
+    with pytest.raises(ActionError, match="from 2032-02-15"):
+        sim.act("hand_over", today="2032-02-14", **take)
+    sim.act("announce_end", last="2032-05-01", why="Money.", today="2032-01-20")
+    with pytest.raises(ActionError, match="until 2032-05-01"):
+        sim.act("hand_over", today="2032-02-01", **take)
+    assert not sim.world.standing.keepers
+    sim.act("hand_over", today="2032-05-02", **take)
+    assert sim.world.standing.keepers[0].who == "mira"
+    assert sim.world.standing.ending is None  # it goes on
+    with pytest.raises(ActionError, match="sign of life on 2032-05-02"):  # the next one waits too
+        sim.act("hand_over", today="2032-05-03", keeper="ben", why="Me too.")
+    assert sim.promise(date(2032, 5, 3))["text"][0].startswith("mira promises")
+
+
+def test_silence_is_enough_and_so_is_agreement():
+    sim = world()
+    sim.act("check_in", today="2032-01-01")
+    sim.act("hand_over", keeper="ben", why="Agreed.", today="2032-01-02", agreed=True)
+    sim.act("hand_over", keeper="zoe", why="Ben is gone.", today="2032-02-16")
+    assert [k.who for k in sim.world.standing.keepers] == ["ben", "zoe"]
+
+
+def test_only_successors_where_the_promise_says_so():
+    sim = world(anyone_may_continue=False)
+    with pytest.raises(ActionError, match="only mira"):
+        sim.act("hand_over", keeper="ben", why="Me.", today="2032-01-02", agreed=True)
+    sim.act("hand_over", keeper="mira", why="Me.", today="2032-01-02", agreed=True)
+
+
+def test_the_studio_loses_its_power_and_the_players_gain_it():
+    sim = world()
+    sim.press("hard_winter", 10, "The studio's idea.", by="harbour_games")
+    sim.step(2)
+    sim.act("hand_over", keeper="mira", why="It closed.", today="2032-01-02")
+    for who in ("harbour_games", "mira"):
+        with pytest.raises(ActionError, match="can't start a pressure"):
+            sim.press("good_harvest", 10, "Mine.", by=who)
+    assert sim.world.original.steering.studio is not None  # what it began with is kept
+    seats = [sim.join(p) for p in ("ada", "ben", "zed")]
+    asked = seats[0].propose("ada", "good_harvest", 10, "We need one.")
+    for seat, name in zip(seats, ("ada", "ben", "zed"), strict=True):
+        seat.vote(name, asked, True)
+    sim.step(5)
+    assert [p.how for p in sim.world.pressures] == ["studio", "vote"]
+    assert again(sim).world.state_hash() == sim.world.state_hash()
+    assert sim.story_effect()["without"]  # what-if replays still work across a handover
+
+
+def test_or_the_new_keeper_takes_the_studios_place():
+    sim = world(power_passes_to="keeper")
+    sim.act("hand_over", keeper="mira", why="It closed.", today="2032-01-02")
+    with pytest.raises(ActionError):
+        sim.press("hard_winter", 10, "The studio's idea.", by="harbour_games")
+    sim.press("hard_winter", 10, "Mine.", by="mira")
+
+
+def test_votes_that_changed_rules_still_hold_after_a_handover():
+    sim = world()
+    seats = {p: sim.join(p) for p in ("ada", "ben", "zed")}
+    asked = seats["ada"].propose_rule("ada", "town.market_tax", 0.1, "For the walls.")
+    for name, seat in seats.items():
+        seat.vote(name, asked, True)
+    sim.step(5)
+    sim.act("hand_over", keeper="mira", why="It closed.", today="2032-01-02")
+    assert sim.config.town.market_tax == 0.1
+    sim.step(2)
+    assert again(sim).config == sim.config
+
+
+def test_a_successors_id_is_not_given_away():
+    sim = world()
+    with pytest.raises(ActionError, match="with_role"):
+        sim.join("mira")
+    sim.join("mira", with_role=True)
+
+
+# --- seals ---------------------------------------------------------------------------------------
+
+
+def played(buys: int = 3) -> Simulation:
+    sim = world()
+    ada = sim.join("ada")
+    sim.step(3)
+    ada.buy("food", buys)
+    sim.step(3)
+    return sim
+
+
+def test_a_seal_fits_its_own_history_only():
+    sim = played()
+    early, late = (promise.seal(sim.world, day, KEY) for day in (3, 5))
+    sim.step(4)
+    later = again(sim).world
+    assert promise.seal_matches(later, early, KEY) and promise.seal_matches(later, late, KEY)
+    other = played(buys=2).world  # somebody rewrote one private purchase
+    assert promise.seal_matches(other, early, KEY)  # which was after this one
+    assert not promise.seal_matches(other, late, KEY)
+    assert not promise.seal_matches(later, late, "cd" * 32)
+    raw = to_save(sim.world)
+    raw["scenario"]["promise"]["notice_days"] = 7
+    raw["state_hash"] = None
+    softer = Simulation.from_scenario(parse_scenario(raw["scenario"])).world
+    assert not promise.seal_matches(softer, promise.seal(sim.world, 0, KEY), KEY)
+
+
+def test_what_happens_today_is_not_sealed_yet():
+    sim = played()
+    before = promise.seal(sim.world, sim.day, KEY)
+    sim.seat("ada").buy("food", 1)
+    assert promise.seal(sim.world, sim.day, KEY) == before
+
+
+@pytest.mark.parametrize("bad", ["", "3", "3:xyz", f"x:{'a' * 40}", f"99:{'a' * 40}"])
+def test_nonsense_is_not_a_seal(bad):
+    with pytest.raises(ValueError):
+        promise.seal_matches(played().world, bad, KEY)
+
+
+# --- in words ------------------------------------------------------------------------------------
+
+
+def test_the_promise_in_words(capsys):
+    assert main(["promise", "lasting_town"]) == 0
+    text = capsys.readouterr().out
+    for part in ("90 days", "45 days", "mira", "private trades and votes", "CC-BY-4.0"):
+        assert part in text
+    assert main(["promise", "baseline"]) == 0
+    assert "no promise" in capsys.readouterr().out
+    assert main(["promise", "nowhere"]) == 2
+
+
+def test_a_changed_promise_has_another_id():
+    ids = {sim.promise()["id"] for sim in (world(), world(), world(notice_days=30))}
+    assert len(ids) == 2

@@ -16,6 +16,8 @@ questless diff --base origin/main                     # economy impact of your c
 questless export scenarios/iron_shortage.toml --seeds 20 --out data/   # CSV tables for research
 questless check my_world.toml                         # does this world or piece hold up?
 questless credits my_world.toml                       # everyone to thank for it
+questless promise my_world.toml                       # what its players are owed if you stop
+questless ark make save.json --out world.ark          # the whole world in one file, to carry on
 questless demo                                        # open the interactive dashboard
 """
 
@@ -35,7 +37,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-from questless import __version__, bugreport, bundled, starter
+from questless import __version__, ark, bugreport, bundled, promise, starter
 from questless.api import Simulation
 from questless.config import ConfigError, read_toml
 from questless.persistence import ReplayMismatch
@@ -180,8 +182,8 @@ def build_parser() -> argparse.ArgumentParser:
     srv.add_argument(
         "scenario",
         nargs="?",
-        default="world.toml",
-        help="a built-in world's name, or a path to a .toml (default world.toml)",
+        help="a built-in world's name, or a path to a .toml (default world.toml, or the save alone "
+        "if there is none)",
     )
     srv.add_argument(
         "--game",
@@ -243,6 +245,33 @@ def build_parser() -> argparse.ArgumentParser:
     cred = sub.add_parser("credits", help="list everyone whose work a world is built from")
     cred.add_argument("scenario", help="path to a world .toml")
 
+    prom = sub.add_parser("promise", help="say in words what a world promises its players")
+    prom.add_argument("scenario", help="a built-in world's name, or a path to a .toml")
+
+    arks = sub.add_parser(
+        "ark", help="keep a whole world in one file, so that it can outlive whoever runs it"
+    ).add_subparsers(dest="ark_command", required=True)
+    mk = arks.add_parser("make", help="make an ark from a save")
+    mk.add_argument("save")
+    mk.add_argument("--out", required=True, metavar="FILE", help="such as our-world.ark")
+    mk.add_argument("--game", metavar="DIR", help="folder with the game that is played on it")
+    ck = arks.add_parser(
+        "check",
+        help="replay an ark's whole history and say whether it holds up, without running anything "
+        "in it (exit 1 if it doesn't)",
+    )
+    ck.add_argument("ark")
+    ck.add_argument("--seal", help="a seal a player wrote down: is this the history it was for?")
+    ck.add_argument("--key", help="a player's key: whose place does it open?")
+    dr = arks.add_parser("drill", help="practise starting it again, leaving nothing behind")
+    dr.add_argument("ark")
+    op = arks.add_parser("open", help="unpack an ark to a new folder, ready to run")
+    op.add_argument("ark")
+    op.add_argument("folder")
+    op.add_argument("--keeper", metavar="NAME", help="who takes the world over")
+    op.add_argument("--why", help="and why, for its history")
+    op.add_argument("--practice", action="store_true", help="only try it: it isn't taken over")
+
     demo = sub.add_parser("demo", help="open the interactive dashboard (needs the demo extra)")
     demo.add_argument("--port", type=int, default=8501)
     return parser
@@ -274,6 +303,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _check(args)
     if args.command == "credits":
         return _credits(args)
+    if args.command == "promise":
+        return _promise(args)
+    if args.command == "ark":
+        return _ark(args)
     if args.command == "demo":
         return _demo(args)
     parser.print_help()
@@ -430,6 +463,105 @@ def _credits(args: argparse.Namespace) -> int:
     for c in pieces.credits(cfg):
         print(f"{c['name']} by {c['by']} ({c['licence']})" + (f" {c['url']}" if "url" in c else ""))
     return 0
+
+
+def _promise(args: argparse.Namespace) -> int:
+    from questless.config import load_scenario
+
+    try:
+        cfg = load_scenario(bundled.find_scenario(args.scenario))
+    except BAD_INPUT as exc:
+        return _bad_input(args.scenario, exc)
+    print(cfg.name)
+    print()
+    for line in promise.describe(cfg) or [
+        "This world makes no promise. See docs/OUTLIVING.md for how to add one."
+    ]:
+        print(f"- {line}")
+    if cfg.promise:
+        print(f"\nPromise {promise.promise_id(cfg.promise)}")
+    return 0
+
+
+def _ark(args: argparse.Namespace) -> int:
+    path = args.save if args.ark_command == "make" else args.ark
+    try:
+        if args.ark_command == "make":
+            made = ark.make(args.save, args.out, game=args.game)
+            print(f"Made {args.out}: {made.name} on day {made.manifest['day']}.")
+            print("It holds everything players did, their private trades and votes too.")
+            for line in made.manifest["left_out"]:
+                print(f"Left out: {line}")
+            print(f"Try it: questless ark drill {_quoted(Path(args.out))}")
+            return 0
+        if args.ark_command == "drill":
+            checked = ark.drill(path)
+            print(f"{checked.ark.name} started again from the ark and ran a day.")
+        elif args.ark_command == "open":
+            checked = ark.open_ark(
+                path, args.folder, keeper=args.keeper, why=args.why, practice=args.practice
+            )
+            print(f"Opened {checked.ark.name} in {args.folder}, on day {checked.world.tick}.")
+            print(f"Run it: python {_quoted(Path(args.folder, 'play.py'))}")
+            print("That runs the engine from the ark. Only do it if you trust who gave it to you.")
+            if args.keeper:
+                print(f"{args.keeper} keeps it now, and the promise binds them as well.")
+        else:
+            checked = ark.check(path)
+            return _checked(checked, args)
+    except ReplayMismatch as exc:
+        print(f"{path} does NOT hold up: {exc}", file=sys.stderr)
+        print(
+            "Either its history was changed or this is another version of the engine. The one "
+            f"inside it can tell, if you trust whoever gave it to you: python {path} check",
+            file=sys.stderr,
+        )
+        return 1
+    except ark.ArkError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    except BAD_INPUT as exc:
+        return _bad_input(path, exc, "open")
+    return 0
+
+
+def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
+    world, found = checked.world, checked.ark
+    print(f"{found.name}, day {world.tick}: whole, and its history adds up.")
+    print(f"  {len(world.players)} players joined, and {len(world.actions)} things were done")
+    print(f"  state hash {world.state_hash()[:16]}")
+    print(
+        "  the engine inside is the one checking it"
+        if found.same_engine
+        else f"  the engine inside is another one (it says {found.manifest['questless']})"
+    )
+    for line in checked.notes:
+        print(f"  {line}")
+    if world.original.promise:
+        print()
+        for line in promise.news(world, promise.today()):
+            print(line)
+        waits = promise.still_kept(world, promise.today())
+        print(f"Not yet to be taken over: {waits}." if waits else "It may be carried on today.")
+    good = True
+    if args.key:
+        whose = checked.whose(args.key)
+        print(f"That key opens {whose}'s place." if whose else "That key opens nobody's place.")
+        good = whose is not None
+    if args.seal:
+        true = checked.seal_matches(args.seal)
+        good = good and true
+        print(
+            "The seal fits: up to that day this is the history it was made for."
+            if true
+            else "The seal does NOT fit. This isn't the history it was made for."
+        )
+    elif world.original.promise:
+        print(
+            "This can't tell whether somebody made up another history. A seal that a player "
+            "wrote down can (--seal)."
+        )
+    return 0 if good else 1
 
 
 def _repro(args: argparse.Namespace) -> int:
@@ -653,11 +785,17 @@ def _serve(args: argparse.Namespace) -> int:
     from questless.config import load_scenario
     from questless.server import Game, Server
 
-    try:
-        path = bundled.find_scenario(args.scenario)
-        config = load_scenario(path)
-    except BAD_INPUT as exc:
-        return _bad_input(args.scenario, exc)
+    save = Path(args.save) if args.save else None
+    name = args.scenario or "world.toml"
+    config = None
+    if save and save.exists() and args.scenario is None and not Path(name).exists():
+        path = save  # a world somebody carries on has its history, and no file of its own
+    else:
+        try:
+            path = bundled.find_scenario(name)
+            config = load_scenario(path)
+        except BAD_INPUT as exc:
+            return _bad_input(name, exc)
     game_dir: Path | None = Path(args.game) if args.game else path.parent / "game"
     if game_dir and not (game_dir / "index.html").is_file():
         if args.game:
@@ -671,7 +809,7 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"could not resume {args.save}: {exc}", file=sys.stderr)
         return 2
     except BAD_INPUT as exc:
-        return _bad_input(args.save or args.scenario, exc)
+        return _bad_input(args.save or name, exc)
     try:
         server = Server(
             game,
@@ -691,7 +829,7 @@ def _serve(args: argparse.Namespace) -> int:
         server.server_close()
         return 2
     print(f"{game.config.name} is running, on day {game.sim.day}.")
-    if game.resumed and game.config != config:
+    if game.resumed and config is not None and game.config != config:
         print(f"{args.save} keeps the rules it started with, so {path.name}'s changes don't apply.")
     if game_dir:
         print(f"  Play:     {server.url}")
@@ -700,6 +838,12 @@ def _serve(args: argparse.Namespace) -> int:
         if server.made_key:
             print(f"  Host's key, new each time unless you set QUESTLESS_TOKEN: {server.token}")
         print(f"  Add players with POST {server.url}/v1/players (docs/GAME_API.md).")
+    if game.config.promise:
+        print(f"  Promise:  {server.url}/v1/promise")
+        print(
+            f"Give a sign of life at least every {game.config.promise.silence_days} days (POST "
+            f"{server.url}/v1/promise/check-in), or players may take the world over."
+        )
     print("Press Ctrl+C to stop." + ("" if args.save else " Nothing is saved without --save FILE."))
     sys.stdout.flush()
     with contextlib.suppress(ValueError):  # only a program's main thread may

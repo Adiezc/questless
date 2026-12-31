@@ -289,6 +289,7 @@ Over HTTP, use the actions `press`, `propose`, `propose_rule` and `vote`, and `G
 
 - Votes can't change `[steering]` itself: who votes, how votes are counted, or which rights are protected.
   Whoever runs the server can still change the world file, so the handover is a public promise, not a lock.
+  A [founding promise](OUTLIVING.md) goes further: when somebody else takes a world over, the studio's power ends.
 - `law_effect` leaves out one law at a time. What players did is repeated as it was, although without the
   law they might have acted differently.
 - The higher tax bands of a world with several (`levy_brackets`), the dues of the world's own guilds and the terms of

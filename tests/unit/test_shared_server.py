@@ -26,6 +26,7 @@ ASK = [
     "/v1/agenda",
     "/v1/story",
     "/v1/steering",
+    "/v1/promise",
     "/v1/quote?good=tools&qty=2",
     "/v1/events",
 ]
@@ -217,6 +218,9 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
     tries["set_off"] = {"to": "a", "load": {"coin": 9}}
     tries["arrive"] = {"origin": "a", "load": {"coin": 9}}
     tries |= {"fall_quiet": {}, "wake": {}}
+    tries |= {"check_in": {"today": "2032-01-01"}, "call_off_end": {"today": "2032-01-01"}}
+    tries["announce_end"] = {"last": "2033-01-01", "why": "x", "today": "2032-01-01"}
+    tries["hand_over"] = {"keeper": "ada", "why": "x", "today": "2032-01-01"}
     assert {*tries, "job_news"} == HOST_ONLY  # which the next line tries
     news = {"action": "job_news", "args": {"who": "ada", "ran_out": 0, "elsewhere": 0}}
     assert table.post("ada", "/v1/actions", news)[0] in (400, 409)

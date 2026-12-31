@@ -17,23 +17,24 @@ import contextlib
 import hashlib
 import hmac
 import inspect
+import io
 import ipaddress
 import json
 import mimetypes
 import os
-import re
 import secrets
 import sys
 import threading
 import time
 from collections.abc import Callable
+from datetime import date
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from questless import __version__, persistence, snapshot
+from questless import __version__, ark, persistence, promise, snapshot
 from questless.api import Simulation, UnknownIdError
 from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
@@ -43,19 +44,21 @@ from questless.player import ActionError, quote_buy, quote_caravan
 from questless.sim.players import id_of
 from questless.sim.roads import ROAD_ACTIONS
 
-# A game can take every action but the realm's own (questless.sim.roads).
-ACTIONS = {k: v for k, v in ALL_ACTIONS.items() if k not in ROAD_ACTIONS}
+# A game can take every action but the realm's own (questless.sim.roads) and those with a real date
+# in them, which this server fills in (POST /v1/promise/...).
+ACTIONS = {
+    k: v for k, v in ALL_ACTIONS.items() if k not in ROAD_ACTIONS and k not in promise.ACTIONS
+}
 
 FORMAT = "questless-api/1"
-KEYS_FORMAT = "questless-keys/1"
 MAX_BODY = 64 * 1024
 MAX_DAYS = 365  # per request, so one call can't hold the world for minutes
 # A world this many days old gets a copy that opens fast, and a new one this often as it runs.
 SNAPSHOT_FROM = 100
 SNAPSHOT_EVERY = 30
+COPY_EVERY = 60  # seconds a copy is handed out for before a player's request makes a new one
 # Actions of a shared world that also change what the engine doesn't keep: keys, and who's done.
 ELSEWHERE = {"join": "/v1/players", "ready": "/v1/ready"}
-KEPT = ("", ".old", ".running", ".snapshot", ".keys")  # what a save and the files beside it end in
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 # Fixed, because on Windows other programs can change what the system calls a script, and a browser
 # won't run one that arrives as plain text.
@@ -95,12 +98,13 @@ class Game:
 
     def __init__(
         self,
-        config: ScenarioConfig,
+        config: ScenarioConfig | None,
         *,
         save: str | Path | None = None,
         clock: float | None = None,
         when_ready: float | None = None,
         now: Callable[[], float] = time.monotonic,
+        today: Callable[[], date] = promise.today,
     ) -> None:
         self.save = Path(save) if save else None
         self.running: persistence.RunningFile | None = None  # from the first change, or write_save
@@ -113,9 +117,17 @@ class Game:
         if self.save and self.resumed:
             self.sim = Simulation.load(self.save, quick=True)
             self.config = self.sim.world.original
+        elif config is None:
+            raise ConfigError(f"there is no world to run: {save} doesn't exist")
         else:
             self.sim = Simulation.from_scenario(config)
             self.config = config
+        self.today = today  # the real day, for a world with a [promise]
+        self.game_dir: Path | None = None  # the game a copy of this world comes with
+        self._copy: tuple[float, bytes] | None = None  # when the last copy was made, and it
+        self._copying = threading.Lock()
+        self._seal: str | None = None  # today's, once somebody has asked
+        self.seal_key: str | None = None
         self.shared = self.sim.world.shared
         if when_ready is not None and not self.shared:
             raise ConfigError("this world has one player, so there is nobody to wait for")
@@ -129,7 +141,11 @@ class Game:
             self.active = dict.fromkeys(self.sim.world.players, now())
         self.ready: set[str] = set()  # done for today
         self.keys = self._read_keys()  # player id -> hash of their key
+        self._new_seal_key = self.shared and self.seal_key is None
+        if self._new_seal_key:
+            self.seal_key = secrets.token_hex(32)
         self.sim.events()  # start following now, so later calls never need a replay
+        self._first_sign()
         self.run = secrets.token_hex(4)  # changes when event numbers start again
 
     # --- players --------------------------------------------------------------------------------
@@ -211,13 +227,9 @@ class Game:
             if self.when_ready is not None and self.ready and self._here() <= self.ready:
                 self.advance()
 
-    def _keys_file(self) -> Path | None:
-        return self.save.with_name(self.save.name + ".keys") if self.save else None
-
     def _read_keys(self) -> dict[str, str]:
-        """Keys live beside the save, never in it, because saves are shared in bug reports."""
-        file = self._keys_file()
-        if not self.shared or file is None or not file.exists():
+        file = persistence.keys_beside(self.save) if self.save else None
+        if not self.shared or self.save is None or file is None or not file.exists():
             return {}
         if not self.resumed:  # they belong to a world that's gone, and could open this one
             try:
@@ -226,29 +238,21 @@ class Game:
                 raise ConfigError(f"{file} belongs to an older world. Delete it: {exc}") from None
             return {}
         try:
-            data = json.loads(file.read_text(encoding="utf-8"))
-            keys = data["players"]
-            hashes = all(re.fullmatch("[0-9a-f]{64}", h) for h in keys.values())
-            if data["format"] != KEYS_FORMAT or not hashes:
-                raise ValueError
-            return {p: h for p, h in keys.items() if p in self.sim.world.players}
-        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            keys, self.seal_key = persistence.read_keys(self.save)
+        except ValueError:
             raise ConfigError(
                 f"{file} can't be read. Delete it to start, then give each player a new key"
             ) from None
+        return {p: h for p, h in keys.items() if p in self.sim.world.players}
 
     def _set_keys(self, keys: dict[str, str]) -> None:
         """Write the keys, then use them. If they can't be written nothing changes, because a key
         somebody replaced would work again the next time the server starts."""
-        file = self._keys_file()
-        if file is not None:
-            part = file.with_name(file.name + ".part")
+        if self.save is not None:
             try:
-                part.unlink(missing_ok=True)
-                with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
-                    json.dump({"format": KEYS_FORMAT, "players": keys}, out, indent=2)
-                os.replace(part, file)
+                persistence.write_keys(self.save, keys, self.seal_key)
             except OSError as exc:
+                file = persistence.keys_beside(self.save)
                 print(f"could not save to {file}: {exc}", file=sys.stderr)
                 raise ApiError(
                     HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -256,13 +260,79 @@ class Game:
                     "the keys couldn't be saved, so none has changed. Once that's fixed, ask for a "
                     "new key for each player who needs one",
                 ) from None
+            self._new_seal_key = False
         self.keys = keys
+
+    # --- the founding promise -------------------------------------------------------------------
+
+    def _first_sign(self) -> None:
+        """Somebody started this world today, so somebody is there."""
+        if self.config.promise is not None and self.sim.world.standing.last_sign is None:
+            self.sim.act("check_in", today=str(self.today()))
+
+    def promise(self, who: str | None = None) -> dict[str, Any]:
+        """What players are owed, how it stands, and a code for the history so far."""
+        with self.lock:
+            today = self.today()
+            out = {**self.sim.promise(today), "today": str(today)}
+            if self.config.promise is None:
+                return out
+            if self.shared and self.seal_key:
+                if self._seal is None:
+                    self._seal = promise.seal(self.sim.world, self.sim.day, self.seal_key)
+                out["seal"] = self._seal
+            return {**out, "you_may_copy": promise.may_copy(self.sim.world, who, today)}
+
+    def keep_promise(self, what: str, body: dict[str, Any]) -> dict[str, Any]:
+        """One of the host's four steps, dated today."""
+        action, takes = {
+            "check-in": ("check_in", ()),
+            "end": ("announce_end", ("last", "why")),
+            "stay": ("call_off_end", ()),
+            "hand-over": ("hand_over", ("keeper", "why")),
+        }[what]
+        if set(body) != set(takes):
+            raise _bad(f"this takes: {', '.join(takes) or 'nothing'}")
+        args = {**body, "today": str(self.today())}
+        if action == "hand_over":
+            args["agreed"] = True  # whoever asks runs this world
+        with self.lock:
+            try:
+                self.sim.act(action, **args)
+            except ActionError as exc:
+                raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+            self._changed()
+            return self.promise()
+
+    def copy(self, who: str | None = None) -> bytes:
+        """The whole world as an ark, for somebody its promise lets have one. Making one can take
+        seconds, so players who ask at about the same time get the same one, and the world goes on
+        meanwhile."""
+        with self._copying:
+            with self.lock:
+                if not promise.may_copy(self.sim.world, who, self.today()):
+                    raise ApiError(
+                        HTTPStatus.FORBIDDEN,
+                        "forbidden",
+                        "this world's promise doesn't let you take a copy today (GET /v1/promise)",
+                    )
+                made = self._copy
+                if who is not None and made and self.now() - made[0] < COPY_EVERY:
+                    return made[1]
+                contents = ark.gather(
+                    self.sim.world, keys=self.keys, seal_key=self.seal_key, game=self.game_dir
+                )
+            out = io.BytesIO()
+            ark.pack(contents, out, self.keeps)
+            self._copy = (self.now(), out.getvalue())
+            return self._copy[1]
 
     # --- reading --------------------------------------------------------------------------------
 
     def world(self, who: str | None = None) -> dict[str, Any]:
         with self.lock:
             sim, cfg = self._view(who), self.sim.config
+            ending = sim.world.standing.ending
             everyone = {
                 "you": who,
                 "players": len(sim.world.players),
@@ -298,6 +368,8 @@ class Game:
                 "hungry": sim.world.stats[-1].hungry_npcs if sim.world.stats else 0,
                 "credits": sim.credits(),
                 "caravan_days": cfg.contracts.caravan_days,
+                # The last real day it is promised to run, once its keeper has announced an end.
+                "closes": ending.last if ending else None,
                 **(everyone if self.shared else {}),
             }
 
@@ -446,6 +518,7 @@ class Game:
         with self.lock:
             posted = self.sim.step(days)
             self.ready.clear()
+            self._seal = None
             self._changed()
             return {"day": self.sim.day, "posted": posted}
 
@@ -453,6 +526,13 @@ class Game:
         """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
         shared world everybody joins again, with a new key."""
         with self.lock:
+            if self.shared and self.config.promise is not None and self.sim.world.players:
+                raise ApiError(
+                    HTTPStatus.CONFLICT,
+                    "not_allowed",
+                    "people live here, and this world promised to keep their history. To close it, "
+                    "announce an end (POST /v1/promise/end)",
+                )
             if self.save:
                 self._leave_whole()  # soon the only copy; if this fails, nothing has changed
             keys = self.keys
@@ -469,7 +549,8 @@ class Game:
                     snapshot.beside(self.save).unlink()
             self.sim = Simulation.from_scenario(self.config)
             self.sim.events()
-            self._copied = 0
+            self._first_sign()
+            self._copied, self._copy, self._seal = 0, None, None
             self.run = secrets.token_hex(4)
             if self.shared:
                 self.active, self.ready = {}, set()
@@ -485,16 +566,15 @@ class Game:
                     self.running.stop()
                 self.running = None
                 self.running = persistence.RunningFile(self.sim.world, self.save)
+                if self._new_seal_key and self.config.promise is not None:
+                    # Or a seal somebody writes down today would mean nothing after a restart.
+                    persistence.write_keys(self.save, self.keys, self.seal_key)
+                    self._new_seal_key = False
                 self.unsaved = self.stopped = False
 
     def keeps(self, file: Path) -> bool:
         """Whether this is the save or something kept beside it, which hold what everybody did."""
-        if self.save is None:
-            return False
-        real = Path(os.path.realpath(self.save))
-        given = self.save.parent.resolve() / self.save.name  # the keys go by the name it was given
-        names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}
-        return str(file).removesuffix(".part").casefold() in names
+        return self.save is not None and persistence.belongs(self.save, file)
 
     def _keep_copy(self, every: int) -> None:
         """Leave a copy of an old world beside its save, so that it opens fast next time. It takes
@@ -612,6 +692,8 @@ def respond(
                 return game.new_key(player_id)
             case ["POST", "v1", "step" | "restart"] if not host:
                 raise _host_only("move time or start it again")
+            case ["POST", "v1", "promise", *_] if not host:
+                raise _host_only("say when it closes or who runs it")
     match [method, *path]:
         case ["GET", "v1", "world"]:
             return game.world(who)
@@ -633,6 +715,10 @@ def respond(
             return {"story": game.story()}
         case ["GET", "v1", "steering"]:
             return game.steering()
+        case ["GET", "v1", "promise"]:
+            return game.promise(who)
+        case ["POST", "v1", "promise", "check-in" | "end" | "stay" | "hand-over" as what]:
+            return game.keep_promise(what, body)
         case ["GET", "v1", "quote"]:
             return game.quote(query.get("good", [""])[-1], number("qty", 1))
         case ["GET", "v1", "events"]:
@@ -690,6 +776,9 @@ class Handler(BaseHTTPRequestHandler):
             self._file(path)
             return
         who = self._who()
+        if path.rstrip("/") == "/v1/ark":  # the only answer that isn't JSON
+            self._send(HTTPStatus.OK, self.server.game.copy(who), "application/zip")
+            return
         self._json(respond(self.server.game, "GET", self.path, who=who))
 
     def _post(self) -> None:
@@ -835,7 +924,7 @@ class Server(ThreadingHTTPServer):
                 "for it first, in the environment variable QUESTLESS_TOKEN"
             )
         self.game = game
-        self.game_dir = Path(game_dir).resolve() if game_dir else None
+        self.game_dir = game.game_dir = Path(game_dir).resolve() if game_dir else None
         # A shared world always has a host's key, or leaving yours out would make you the host.
         self.made_key = game.shared and not token
         self.token = secrets.token_urlsafe(24) if self.made_key else token or None

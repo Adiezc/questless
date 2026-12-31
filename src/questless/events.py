@@ -68,6 +68,8 @@ class EventLog:
         self._institution_events = 0
         self._rules = 0
         self._laws_ended: set[str] = set()
+        self._ending = world.standing.ending
+        self._keepers = len(world.standing.keepers)
         self._guilds_seen: dict[str, tuple[bool, dict[str, Any]]] = {}
         self._purses = _purses(world)
         self._institutions(world)
@@ -90,6 +92,7 @@ class EventLog:
         self._contracts(world, earned)
         self._institutions(world)
         self._rule_changes(world)
+        self._promise(world)
         self._guilds(world)
         if world.tick > self.tick:
             self._day(world)
@@ -179,6 +182,20 @@ class EventLog:
             text = f"The law from {law['proposal']} {how}. {law['result']}"
             keys = ("proposal", "status", "became", "aim", "before", "during", "reached")
             self._add(law["ended"], "law.ended", law["rule"], text, **{k: law[k] for k in keys})
+
+    def _promise(self, world: World) -> None:
+        """What players should hear about who runs their world, and for how long."""
+        ending, before = world.standing.ending, self._ending
+        new = world.standing.keepers[self._keepers :]
+        for k in new:
+            text = f"{k.who} runs this world now: {k.why}"
+            self._add(k.tick, "world.handed_over", None, text, keeper=k.who, since=k.since)
+        if ending and ending != before:
+            text = f"This world will close. Its last day is {ending.last}: {ending.why}"
+            self._add(ending.tick, "world.closing", None, text, last=ending.last, why=ending.why)
+        elif before and not ending and not new:
+            self._add(world.tick, "world.stays", None, "This world isn't closing after all.")
+        self._ending, self._keepers = ending, len(world.standing.keepers)
 
     def _guilds(self, world: World) -> None:
         """Guilds that players founded, changed or closed."""

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Worlds that can outlive whoever runs them. A `[promise]` in a world file says how much notice players get, who may
+  take a copy and who may carry the world on. The end can't be announced with less notice, or brought forward, and
+  when somebody takes over, the studio's power over events ends. No vote can change a promise.
+- Arks: `questless ark make` puts a whole world in one file, with its history, its game and the engine it runs on, so
+  it starts again with nothing but Python. `questless ark check`, `drill` and `open` prove it, practise it and carry
+  it on, and players' keys still open their places. From a server: `GET /v1/ark` and `/v1/promise`. New
+  events `world.closing`, `world.stays` and `world.handed_over`, new scenario `lasting_town.toml`, and
+  `questless serve --save` runs a save that has no world file. Guide: [docs/OUTLIVING.md](docs/OUTLIVING.md).
 - Quiet towns. With `[quiet]` in a realm file, towns that no player is near run by habit, which takes about a
   tenth of the time, and wake before a player arrives. No unit is gained or lost, and they still replay from their own
   log. Off unless a realm asks for it. New realm: `long_road.toml`. How close they stay to towns in full:

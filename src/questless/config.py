@@ -23,6 +23,7 @@ from questless.sim.ledger import GOODS, Asset
 
 if TYPE_CHECKING:
     from questless.charter import Charter, CharteringConfig
+    from questless.promise import PromiseConfig
     from questless.steering import SteeringConfig
     from questless.story import StoryConfig
 
@@ -309,6 +310,8 @@ class ScenarioConfig:
     steering: SteeringConfig | None = None
     # ``None``: a solo world, with one player.
     players: PlayersConfig | None = None
+    # What players are owed if whoever runs it stops (questless.promise). ``None``: nothing.
+    promise: PromiseConfig | None = None
     # Trading houses with a wagon yard here, and the coin each starts with. Set by the realm a town
     # belongs to (questless.realm), never by a scenario file: goods that cross need the other town.
     # ``None``: not in a realm.
@@ -425,7 +428,8 @@ def parse_scenario(data: Mapping[str, Any], source: str = "<scenario>") -> Scena
 
 def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     from questless.charter import parse_chartering, parse_charters  # it uses our validators
-    from questless.steering import check_rules, parse_steering  # and so do these
+    from questless.promise import check_promise, parse_promise  # and so do these
+    from questless.steering import check_rules, parse_steering
     from questless.story import parse_story
 
     _keys(
@@ -459,6 +463,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "story",
             "steering",
             "players",
+            "promise",
         },
     )
 
@@ -748,6 +753,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         story=story,
         steering=parse_steering(data["steering"], story) if "steering" in data else None,
         players=_players(data["players"]) if "players" in data else None,
+        promise=parse_promise(data["promise"]) if "promise" in data else None,
     )
     if cfg.players and cfg.max_buy_share >= 1:
         raise ConfigError(
@@ -759,6 +765,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "mobility and claims can't both be enabled yet (claims are tied to genesis gatherers)"
         )
     check_rules(cfg)
+    check_promise(cfg)
     if cfg.population <= 0:
         raise ConfigError("population is zero")
     if cfg.population > 1000:
@@ -1259,6 +1266,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     """The TOML-shaped dict for ``cfg``: ``parse_scenario(to_dict(cfg)) == cfg``. Used by saves,
     so a save file carries the exact scenario it was played on."""
     from questless.charter import charter_dict
+    from questless.promise import promise_dict
     from questless.steering import steering_dict
     from questless.story import story_dict
 
@@ -1355,6 +1363,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         **({"story": story_dict(cfg.story)} if cfg.story else {}),
         **({"steering": steering_dict(cfg.steering)} if cfg.steering else {}),
         **({"players": asdict(cfg.players)} if cfg.players else {}),
+        **({"promise": promise_dict(cfg.promise)} if cfg.promise else {}),
         **(
             {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
             if cfg.credits

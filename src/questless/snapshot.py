@@ -56,6 +56,7 @@ _WITH_STATE = (
     "questless.config",
     "questless.contracts.",
     "questless.events",
+    "questless.promise",
     "questless.sim.",
     "questless.steering",
     "questless.story",
