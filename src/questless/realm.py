@@ -25,10 +25,11 @@ import os
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-from questless import __version__, steering
+from questless import __version__, promise, steering
 from questless.api import Seat, Simulation, UnknownIdError
 from questless.bundled import find_realm
 from questless.config import (
@@ -62,6 +63,7 @@ from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence
 from questless.persistence import ReplayMismatch
 from questless.player import IN_A_NAME, ActionError
+from questless.promise import PromiseConfig, Standing
 from questless.sim import players, quiet
 from questless.sim.alloc import split
 from questless.sim.entities import PLAYER, TOWN, trader_account
@@ -159,6 +161,7 @@ class RealmConfig:
     travel: TravelConfig = field(default_factory=TravelConfig)
     players: PlayersConfig | None = None  # ``None``: one player
     quiet: QuietConfig | None = None  # ``None``: every town always runs in full
+    promise: PromiseConfig | None = None  # what players are owed if whoever runs it stops
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,7 +237,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
         data,
         "realm file",
         required={"realm", "towns", "routes"},
-        optional={"trade", "travel", "shocks", "common_fund", "players", "quiet"},
+        optional={"trade", "travel", "shocks", "common_fund", "players", "quiet", "promise"},
     )
     top = data["realm"]
     _keys(top, "realm", required={"name", "seed", "days"}, optional={"description", "start"})
@@ -247,7 +250,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
     towns = {_name(tid, "towns"): _town(tid, t) for tid, t in data["towns"].items()}
     start = _one_of(top.get("start", next(iter(towns))), towns, "realm.start")
     routes = _routes(data["routes"], towns)
-    return with_seed(
+    config = with_seed(
         RealmConfig(
             name=top["name"],
             description=top.get("description", ""),
@@ -262,9 +265,12 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
             travel=_travel(data.get("travel", {})),
             quiet=_quiet(data["quiet"]) if "quiet" in data else None,
             players=_shared(data["players"], towns) if "players" in data else None,
+            promise=promise.parse_promise(data["promise"]) if "promise" in data else None,
         ),
         seed,
     )
+    promise.check_promise(config)
+    return config
 
 
 def _town(town_id: str, table: Any) -> ScenarioConfig:
@@ -276,7 +282,10 @@ def _town(town_id: str, table: Any) -> ScenarioConfig:
             f"{where}: [players] belongs in the realm file, not in a town's world (docs/REALMS.md)"
         )
     if cfg.promise is not None:
-        raise ConfigError(f"{where}: a town in a realm can't make its own [promise] yet")
+        raise ConfigError(
+            f"{where}: [promise] belongs in the realm file, which makes one for every town "
+            "(docs/OUTLIVING.md)"
+        )
     if "name" not in table:
         return cfg
     if not isinstance(table["name"], str) or not table["name"].strip():
@@ -436,6 +445,7 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
         **({"quiet": dataclasses.asdict(config.quiet)} if config.quiet else {}),
         **({"players": dataclasses.asdict(config.players)} if config.players else {}),
         **({"common_fund": dataclasses.asdict(config.fund)} if config.fund else {}),
+        **({"promise": promise.promise_dict(config.promise)} if config.promise else {}),
     }
 
 
@@ -550,6 +560,7 @@ class Realm:
     near: dict[str, int] = field(default_factory=dict, init=False)  # last day anybody was near
     moving: bool = field(default=False, init=False)  # true while a day is being simulated
     day: int = field(default=0, init=False)
+    standing: Standing = field(default_factory=Standing, init=False)  # how its promise stands
 
     def __post_init__(self) -> None:
         self.config = with_seed(self.config, self.config.seed)  # it may have been replaced
@@ -597,6 +608,53 @@ class Realm:
                 self.moving = False
             self.check()
         return posted
+
+    # --- the founding promise -------------------------------------------------------------------
+
+    # What ``questless.promise`` and ``questless.ark`` ask of a world.
+    @property
+    def tick(self) -> int:
+        return self.day
+
+    @property
+    def original(self) -> RealmConfig:
+        """The rules it began with. A vote changes those of a town, never the realm's."""
+        return self.config
+
+    @property
+    def players(self) -> list[str]:
+        return [p for p in self.people if p is not None]
+
+    def act(self, action: str, **args: Any) -> Any:
+        """What whoever runs the realm does for all of it, to keep its ``[promise]``: ``check_in``,
+        ``announce_end``, ``call_off_end`` and ``hand_over``, with the same arguments as in one
+        world. Anything else is done in a town: ``realm.town(town_id).act(...)``."""
+        if action not in promise.ACTIONS:
+            raise ActionError(f"{action!r} is done in a town: realm.town(town_id)")
+        entry = {"tick": self.day, "action": action, "args": args}
+        kept = json.loads(json.dumps(entry))  # the log must not change if the caller's table does
+        try:
+            result = getattr(promise, action)(self, **args)
+        except ConfigError as exc:
+            raise ActionError(str(exc)) from exc
+        self.actions.append(kept)
+        if action == "hand_over":
+            assert self.config.promise is not None  # or that would have been refused
+            passes = {"to": self.config.promise.power_passes_to, "keeper": result}
+            for town in self.towns.values():
+                if town.world.config.steering is not None:
+                    town._apply(None, "pass_power", passes)
+        return result
+
+    def promise(self, today: date | None = None) -> dict[str, Any]:
+        """What players were promised, in words and as settings, and how it stands. ``today`` is
+        the real day, for telling whether an end has come."""
+        return dict(promise.public(self, today or promise.today()))
+
+    def may_copy(self, player_id: str, today: date | None = None) -> bool:
+        """Whether the promise lets a player take a whole copy (``questless.ark``) today."""
+        self.seat(player_id)
+        return promise.may_copy(self, player_id, today or promise.today())
 
     # --- players --------------------------------------------------------------------------------
 
@@ -1077,6 +1135,7 @@ class Realm:
             "road": [_on_road(s) for s in self.on_the_road],
             "actions": len(self.actions),
             **self._whereabouts(),
+            **({"promise": promise.standing_dict(self.standing)} if self.config.promise else {}),
         }
         return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
@@ -1150,6 +1209,8 @@ class Realm:
                     realm.travel(**args, player=player)
                 elif action == "join":
                     realm.join(**args)
+                elif "town" not in entry:
+                    realm.act(action, **args)
                 else:
                     realm.town(entry["town"])._act(player, action, args)
             if day < data["tick"]:

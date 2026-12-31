@@ -50,6 +50,32 @@ the world on. Changing it means a new world.
 | Handover | Lets somebody take over only once the last day has passed, you have gone silent or you agree, and only if the promise allows them |
 | Power | When they do, the studio and any game master lose their say over [what happens to the world](STEERING.md). The players vote from that day, or the new keeper takes their place |
 
+## Worlds of several towns
+
+A [realm](REALMS.md) makes one promise for all its towns. The same `[promise]` table goes in the realm file, and a
+town can't make its own. If players are to steer after a handover, every town must say how they vote.
+[`lasting_valleys.toml`](../scenarios/realms/lasting_valleys.toml) is an example.
+
+```python
+from questless import Realm, ark
+
+realm = Realm.from_file("lasting_valleys")
+realm.act("check_in", today="2032-01-01")      # a sign of life; also announce_end, call_off_end, hand_over
+realm.promise()["text"]                        # what players were promised, in words, to show them
+realm.join("ada")
+realm.may_copy("ada")                          # whether the promise lets her take a copy today
+realm.save("our-realm.json")
+ark.make("our-realm.json", "our-realm.ark")    # every town, the roads and everyone on them, in one file
+```
+
+`questless ark check`, `drill` and `open` work on it as they do for one world. Whoever takes over steers every
+town that somebody steered. In an opened copy, `python play.py` takes the realm on by a day and
+saves it, or by more with `--days 30`.
+
+There is no server for realms yet. A game that runs one decides who may download a copy (ask `may_copy`), and
+keeps its own way of telling players apart, which an ark doesn't hold. Realms have no seals either, so nothing shows
+yet whether a copy's history was made up whole.
+
 ## If you run a world
 
 Put `[promise]` in the world file before anybody joins, and run it with `questless serve --save`. Then:
@@ -134,6 +160,7 @@ whoever runs one could use it in another.
 - **Open a very large world without being asked to.** Past about 400,000 things done, or 100,000 days, `check`,
   `drill` and `open` want `--large`, because a hostile file could fill your computer's memory or keep it busy for days. An old
   world replays every day it had, which can take hours.
-- **Realms.** A [realm](REALMS.md) of several towns can't make a promise or an ark yet.
+- **Serve a realm.** A [realm](#worlds-of-several-towns) can make a promise and an ark. Questless has no server for one
+  yet, so handing out copies, keys and seals is up to the game that runs it.
 - **Take personal details out.** `questless ark check` points out what looks like an email address. It can't be removed
   without changing the history.

@@ -1662,7 +1662,7 @@ restarted world.
 
 | Task | Size | How |
 |---|---|---|
-| M77.1 Ark format | S | **Built** ([OUTLIVING.md](OUTLIVING.md)), in `src/questless/ark.py`, with the engine's own source inside. |
+| M77.1 Ark format | S | **Built** ([OUTLIVING.md](OUTLIVING.md)), in `src/questless/ark.py`, with the engine's own source inside. It holds one world or a realm of several towns. |
 | M77.2 Export with privacy scan | M | Export **built**. It warns about anything that looks like an email address and doesn't refuse, or a player could make a world impossible to keep by typing one in. The full scan waits for M42. |
 | M77.3 Boot and verify | M | **Built**: `questless ark check`, `open` and `drill`. |
 | M77.4 Character keys | M | A player's key opens their place in any copy (**built**). Left: signed keys, so that whoever runs one copy can't use a key on another, and unclaimed characters that become NPCs. |

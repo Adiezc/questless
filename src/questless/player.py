@@ -770,7 +770,16 @@ def hand_over(
     end that has come, or a long enough silence. ``origin`` is the state hash of the copy they
     start from. ``trust_clock`` says that a last sign of life with a date still to come was the
     wrong one, so it doesn't count."""
-    return _kept(promise.hand_over, world, keeper, why, today, agreed, origin, trust_clock)
+    who = _kept(promise.hand_over, world, keeper, why, today, agreed, origin, trust_clock)
+    assert world.config.promise is not None  # or that would have been refused
+    promise.pass_power(world, world.config.promise.power_passes_to, who)
+    return who
+
+
+def pass_power(world: World, to: str, keeper: str) -> None:
+    """The realm this town belongs to has been taken over (``Realm.act``)."""
+    _check_town(world)
+    promise.pass_power(world, to, keeper)
 
 
 def _kept(action: Callable[..., str], world: World, *args: Any) -> str:
@@ -810,6 +819,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "announce_end": announce_end,
     "call_off_end": call_off_end,
     "hand_over": hand_over,
+    "pass_power": pass_power,
     "wagon_in": wagon_in,
     "wagon_out": wagon_out,
     "fund": fund,

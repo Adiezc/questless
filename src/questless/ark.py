@@ -36,6 +36,8 @@ from questless import __version__, bundled, persistence, promise
 from questless.config import to_dict
 from questless.persistence import ReplayMismatch
 from questless.player import apply_action
+from questless.realm import FORMAT as REALM_FORMAT
+from questless.realm import Realm, realm_dict
 from questless.sim.world import World
 
 FORMAT = "questless-ark/1"
@@ -88,8 +90,35 @@ sys.exit(main(["serve", "--save", "world.json", *sys.argv[1:]]))
 """
 
 
+_PLAY_REALM = """\
+# Takes this realm on by a day with the engine beside it, and saves it. For more: --days 30
+import os, sys
+
+if sys.version_info < (3, 11):
+    sys.exit("This needs Python 3.11 or newer.")
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.abspath("engine"))
+from questless.cli import main
+
+sys.exit(main(["run", "world.json", "--brief", "--save", "world.json", *sys.argv[1:]]))
+"""
+
+
 class ArkError(ValueError):
     """The ark is damaged, isn't one, or may not be opened that way."""
+
+
+# --- one world, or a realm of several towns -----------------------------------------------------
+
+
+def _to_save(world: World | Realm) -> dict[str, Any]:
+    return world.to_save() if isinstance(world, Realm) else persistence.to_save(world)
+
+
+def _from_save(data: dict[str, Any]) -> World | Realm:
+    if isinstance(data, dict) and data.get("format") == REALM_FORMAT:
+        return Realm.from_save(data)
+    return persistence.from_save(data)
 
 
 # --- making -------------------------------------------------------------------------------------
@@ -107,7 +136,7 @@ class Contents:
 
 
 def gather(
-    world: World,
+    world: World | Realm,
     *,
     keys: dict[str, str] | None = None,
     seal_key: promise.SealKey | None = None,
@@ -115,7 +144,7 @@ def gather(
 ) -> Contents:
     """Read off everything that changes as the world runs. ``keys`` are the hashes of the players'
     keys, by player."""
-    save = persistence.to_save(world)
+    save = _to_save(world)
     promised = world.original.promise
     left_out = []
     if game is not None and promised is not None and not promised.includes_game:
@@ -124,7 +153,7 @@ def gather(
     if world.shared:
         if lost := len(world.players) - len(keys or {}):
             left_out.append(f"The keys of {lost} of its {len(world.players)} players.")
-        if promised and seal_key is None:
+        if promised and seal_key is None and not isinstance(world, Realm):
             left_out.append("The key that shows whether a player's seal fits.")
     manifest = {
         "format": FORMAT,
@@ -178,9 +207,9 @@ def pack(contents: Contents, out: IO[bytes], skip: Callable[[Path], bool] | None
 
 
 def make(save: str | Path, out: str | Path, *, game: str | Path | None = None) -> Ark:
-    """Make an ark from a save, replaying it first, and read it back."""
+    """Make an ark from the save of a world or a realm, replaying it first, and read it back."""
     save, out = Path(save), Path(out)
-    world = persistence.load(save)
+    world = _from_save(persistence._read(save))
     players, seal_key = persistence.read_keys(save)
     players = {p: h for p, h in players.items() if p in world.players}
     folder = Path(game) if game else None
@@ -275,7 +304,7 @@ def _game_files(
     return found, [line.encode("utf-8", "replace").decode() for line in left_out]
 
 
-def _readme(world: World) -> str:
+def _readme(world: World | Realm) -> str:
     cfg = world.original
     keeper = world.standing.keepers[-1].who if world.standing.keepers else None
     said = promise.describe(cfg, keeper)
@@ -330,7 +359,7 @@ class Ark:
 @dataclass
 class Checked:
     ark: Ark
-    world: World
+    world: World | Realm
     keys: dict[str, str]
     seal_key: promise.SealKey | None
     notes: list[str] = field(default_factory=list)
@@ -340,6 +369,7 @@ class Checked:
         can't be told."""
         if self.seal_key is None:
             raise ArkError("this ark has no key to check seals with")
+        assert not isinstance(self.world, Realm)  # ``check`` refuses a key for one
         return promise.seal_matches(self.world, given, self.seal_key)
 
     def whose(self, key: str) -> str | None:
@@ -477,7 +507,7 @@ def check(path: str | Path, *, large: bool = False) -> Checked:
     if not isinstance(save, dict) or "running" in save:
         raise ArkError(f"{WORLD} isn't a whole save")
     _plausible(save, large)
-    world = persistence.from_save(save)
+    world = _from_save(save)
     promised = world.original.promise
     says = {
         "name": world.original.name,
@@ -491,7 +521,7 @@ def check(path: str | Path, *, large: bool = False) -> Checked:
         raise ArkError(f"{MANIFEST} doesn't describe the world inside: {', '.join(wrong)}")
     if set(keys) - set(world.players):
         raise ArkError(f"{KEYS} has keys for people who never joined")
-    if seal_key is not None and not seal_key.fits(world):
+    if seal_key is not None and (isinstance(world, Realm) or not seal_key.fits(world)):
         raise ArkError(f"{KEYS} has the seal key of a world with other rules")
     return Checked(ark, world, keys, seal_key, _notes(ark, world))
 
@@ -511,9 +541,10 @@ def _plausible(save: dict[str, Any], large: bool) -> None:
         before = day
 
 
-def _notes(ark: Ark, world: World) -> list[str]:
+def _notes(ark: Ark, world: World | Realm) -> list[str]:
     out = [f"Left out: {line}" for line in ark.manifest["left_out"]]
-    if n := sum(1 for _ in _emails([to_dict(world.original), world.actions])):
+    rules = realm_dict(world.config) if isinstance(world, Realm) else to_dict(world.original)
+    if n := sum(1 for _ in _emails([rules, world.actions])):
         out.append(
             f"{n} {'text looks' if n == 1 else 'texts look'} like an email address. Somebody typed "
             "it into the world, and it can't be taken out without changing its history."
@@ -562,16 +593,17 @@ def open_ark(
         if keeper is not None:
             raise ArkError("this world made no promise, so there is nothing to take over: open it")
     elif keeper is not None:
-        overrule: dict[str, Any] = {"trust_clock": True} if trust_clock else {}
-        apply_action(
-            world,
-            "hand_over",
-            keeper=keeper,
-            why=why or "They carried it on from a copy.",
-            today=today or str(promise.today()),
-            origin=ark.manifest["state_hash"],
-            **overrule,
-        )
+        args: dict[str, Any] = {
+            "keeper": keeper,
+            "why": why or "They carried it on from a copy.",
+            "today": today or str(promise.today()),
+            "origin": ark.manifest["state_hash"],
+            **({"trust_clock": True} if trust_clock else {}),
+        }
+        if isinstance(world, Realm):
+            world.act("hand_over", **args)
+        else:
+            apply_action(world, "hand_over", **args)
     elif not practice:
         raise ArkError("say who takes the world over (--keeper NAME), or only try it (--practice)")
     folder.parent.mkdir(parents=True, exist_ok=True)
@@ -601,9 +633,14 @@ def _unpack(checked: Checked, folder: Path) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("xb") as out:
                 _copy(inside, name, said, out)
-    (folder / "play.py").write_text(_PLAY, encoding="utf-8")
-    save = folder / WORLD
-    persistence.save(checked.world, save)
+    save, world = folder / WORLD, checked.world
+    if isinstance(world, Realm):
+        play = _PLAY_REALM
+        world.save(save)
+    else:
+        play = _PLAY
+        persistence.save(world, save)
+    (folder / "play.py").write_text(play, encoding="utf-8")
     persistence.write_keys(save, checked.keys, checked.seal_key)
 
 
@@ -616,9 +653,14 @@ def drill(path: str | Path, *, large: bool = False) -> Checked:
         folder = Path(temporary, "world")
         checked = open_ark(path, folder, practice=True, large=large)
         save = folder / WORLD
-        game = Game(None, save=save)
-        game.advance()
-        game.close()
-        if persistence.load(save).tick != checked.world.tick + 1:
+        if isinstance(checked.world, Realm):
+            realm = Realm.load(save)
+            realm.step()
+            realm.save(save)
+        else:
+            game = Game(None, save=save)
+            game.advance()
+            game.close()
+        if _from_save(persistence._read(save)).tick != checked.world.tick + 1:
             raise ArkError("the world didn't reach the next day")
     return checked

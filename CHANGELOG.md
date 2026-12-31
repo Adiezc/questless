@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Realms can outlive whoever runs them too. One `[promise]` in the realm file covers every town, `Realm.act()` checks
+  in, announces an end or hands over, and `questless ark` keeps all the towns, and everyone on the road between them, in one
+  file. `questless run our-realm.json` takes a saved realm on. New realm: `lasting_valleys.toml`.
 - Worlds that can outlive whoever runs them. A `[promise]` in a world file says how much notice players get, who may
   take a copy and who may carry the world on. The end can't be announced with less notice, and
   when somebody takes over, the studio's power over events ends. No vote can change a promise.

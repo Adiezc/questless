@@ -26,7 +26,17 @@ if TYPE_CHECKING:
     from questless.sim.world import World
 
 ROAD_ACTIONS = frozenset(
-    {"wagon_in", "wagon_out", "fund", "set_off", "arrive", "job_news", "fall_quiet", "wake"}
+    {
+        "wagon_in",
+        "wagon_out",
+        "fund",
+        "set_off",
+        "arrive",
+        "job_news",
+        "fall_quiet",
+        "wake",
+        "pass_power",
+    }
 )
 
 
