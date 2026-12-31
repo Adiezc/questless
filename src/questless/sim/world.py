@@ -228,7 +228,8 @@ class World:
             stats.upkeep += levy
         paid: dict[str, int] = {}
         for gid, guild in sorted(self.guilds.items()):
-            cap = guild.policy.max_treasury
+            # A player's guild follows the law in force, which a vote may have changed.
+            cap = self.config.law.untaxed if guild.founder else guild.policy.max_treasury
             if cap is None:
                 continue
             levy = int(max(self.ledger.balance(guild.account, Asset.COIN) - cap, 0) * rate)

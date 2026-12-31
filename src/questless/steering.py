@@ -88,7 +88,7 @@ RULES: dict[str, tuple[str, str]] = {
     "chartering.max_dues": ("Highest dues at a player's guild", "share"),
     "chartering.max_court_fee": ("Highest fee at a new court", "coin"),
     "chartering.min_protected": ("Least coin a new court leaves a borrower", "coin"),
-    "chartering.untaxed": ("An institution's coin free of the daily levy", "coin"),
+    "chartering.untaxed": ("Coin of an institution or player's guild free of the levy", "coin"),
 }
 
 # Rights no vote can remove. Every world whose rules can be voted on starts with all of them, and

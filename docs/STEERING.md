@@ -142,7 +142,7 @@ pressures = false           # vote on rules only; leave it out to vote on events
 | `chartering.max_dues` | Highest dues a player's guild can charge |
 | `chartering.min_wage` | Least daily wage at a new institution |
 | `chartering.max_loan_fee`, `chartering.max_court_fee`, `chartering.min_protected` | Highest loan fee at a new bank, highest fee at a new court, and the least coin a new court leaves a borrower |
-| `chartering.untaxed` | How much of its own coin an institution holds before it pays the levy |
+| `chartering.untaxed` | How much of its own coin an institution or a player's guild holds before it pays the levy |
 
 The majority is counted the same way as for any other vote. A change that carries holds from when the
 day voting closes runs, and stays until another vote changes it. Trades a player makes before that

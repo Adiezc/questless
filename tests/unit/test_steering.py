@@ -729,6 +729,25 @@ def test_a_new_limit_on_dues_binds_a_guild_when_its_founder_next_changes_them():
     rebuild(sim.world)
 
 
+def test_a_vote_on_the_untaxed_amount_reaches_guilds_already_open():
+    sim = voting({"chartering.untaxed": [100, 1000]})
+    trade = str(next(iter(sim.config.guilds.values())).professions[0])
+    charter = {"name": "Ours", "professions": [trade], "treasury": 500, "dues_rate": 0.0}
+    sim.found_guild("ours", charter)
+    carry(sim, "chartering.untaxed", 100)
+    account = sim.world.guilds["ours"].account
+
+    def levied() -> int:
+        journal = sim.world.ledger.journal
+        return sum(e.qty for e in journal if e.src == account and e.reason == "guild upkeep")
+
+    sim.step(3)
+    assert levied() == 0
+    sim.step(1)
+    assert levied() > 0
+    rebuild(sim.world)
+
+
 def test_changed_rules_survive_a_save_an_audit_and_a_restart(tmp_path):
     sim = voting()
     sim.events()
