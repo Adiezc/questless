@@ -36,10 +36,11 @@ import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TextIO
 
 from questless import __version__, ark, bugreport, bundled, promise, starter
 from questless.api import Simulation
-from questless.config import ConfigError, read_toml
+from questless.config import ConfigError, one_line, read_toml
 from questless.persistence import ReplayMismatch
 from questless.player import ActionError
 from questless.realm import FORMAT as REALM_FORMAT
@@ -85,7 +86,7 @@ def _count(text: str) -> int:
 
 def _bad_input(path: str, exc: Exception, tried: str = "read") -> int:
     detail = f"missing {exc}" if isinstance(exc, KeyError) else exc
-    print(f"could not {tried} {path}: {detail}", file=sys.stderr)
+    print(one_line(f"could not {tried} {path}: {detail}"), file=sys.stderr)
     return 2
 
 
@@ -483,42 +484,48 @@ def _promise(args: argparse.Namespace) -> int:
     return 0
 
 
+def _say(text: str = "", file: TextIO | None = None) -> None:
+    """Print a line that may have words from a file somebody else made, so that it can't pretend to
+    be several lines or hide what follows."""
+    print(one_line(text), file=file)
+
+
 def _ark(args: argparse.Namespace) -> int:
     path = args.save if args.ark_command == "make" else args.ark
     try:
         if args.ark_command == "make":
             made = ark.make(args.save, args.out, game=args.game)
-            print(f"Made {args.out}: {made.name} on day {made.manifest['day']}.")
-            print("It holds everything players did, their private trades and votes too.")
+            _say(f"Made {args.out}: {made.name} on day {made.manifest['day']}.")
+            _say("It holds everything players did, their private trades and votes too.")
             for line in made.manifest["left_out"]:
-                print(f"Left out: {line}")
-            print(f"Try it: questless ark drill {_quoted(Path(args.out))}")
+                _say(f"Left out: {line}")
+            _say(f"Try it: questless ark drill {_quoted(Path(args.out))}")
             return 0
         if args.ark_command == "drill":
             checked = ark.drill(path)
-            print(f"{checked.ark.name} started again from the ark and ran a day.")
+            _say(f"{checked.ark.name} started again from the ark and ran a day.")
         elif args.ark_command == "open":
             checked = ark.open_ark(
                 path, args.folder, keeper=args.keeper, why=args.why, practice=args.practice
             )
-            print(f"Opened {checked.ark.name} in {args.folder}, on day {checked.world.tick}.")
-            print(f"Run it: python {_quoted(Path(args.folder, 'play.py'))}")
-            print("That runs the engine from the ark. Only do it if you trust who gave it to you.")
+            _say(f"Opened {checked.ark.name} in {args.folder}, on day {checked.world.tick}.")
+            _say(f"Run it: python {_quoted(Path(args.folder, 'play.py'))}")
+            _say("That runs the engine from the ark. Only do it if you trust who gave it to you.")
             if args.keeper:
-                print(f"{args.keeper} keeps it now, and the promise binds them as well.")
+                _say(f"{args.keeper} keeps it now, and the promise binds them as well.")
         else:
             checked = ark.check(path)
             return _checked(checked, args)
     except ReplayMismatch as exc:
-        print(f"{path} does NOT hold up: {exc}", file=sys.stderr)
-        print(
+        _say(f"{path} does NOT hold up: {exc}", file=sys.stderr)
+        _say(
             "Either its history was changed or this is another version of the engine. The one "
             f"inside it can tell, if you trust whoever gave it to you: python {path} check",
             file=sys.stderr,
         )
         return 1
     except ark.ArkError as exc:
-        print(exc, file=sys.stderr)
+        _say(str(exc), file=sys.stderr)
         return 1
     except BAD_INPUT as exc:
         return _bad_input(path, exc, "open")
@@ -527,37 +534,38 @@ def _ark(args: argparse.Namespace) -> int:
 
 def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
     world, found = checked.world, checked.ark
-    print(f"{found.name}, day {world.tick}: whole, and its history adds up.")
-    print(f"  {len(world.players)} players joined, and {len(world.actions)} things were done")
-    print(f"  state hash {world.state_hash()[:16]}")
-    print(
+    _say(f"{found.name}, day {world.tick}: whole, and its history adds up.")
+    _say(f"  {len(world.players)} players joined, and {len(world.actions)} things were done")
+    _say(f"  state hash {world.state_hash()[:16]}")
+    _say(
         "  the engine inside is the one checking it"
         if found.same_engine
         else f"  the engine inside is another one (it says {found.manifest['questless']})"
     )
     for line in checked.notes:
-        print(f"  {line}")
+        _say(f"  {line}")
     if world.original.promise:
-        print()
+        _say()
         for line in promise.news(world, promise.today()):
-            print(line)
+            _say(line)
         waits = promise.still_kept(world, promise.today())
-        print(f"Not yet to be taken over: {waits}." if waits else "It may be carried on today.")
+        _say(f"Not yet to be taken over: {waits}." if waits else "It may be carried on today.")
     good = True
     if args.key:
         whose = checked.whose(args.key)
-        print(f"That key opens {whose}'s place." if whose else "That key opens nobody's place.")
+        _say(f"That key opens {whose}'s place." if whose else "That key opens nobody's place.")
         good = whose is not None
     if args.seal:
         true = checked.seal_matches(args.seal)
         good = good and true
-        print(
+        _say(
             "The seal fits: up to that day this is the history it was made for."
             if true
-            else "The seal does NOT fit. This isn't the history it was made for."
+            else "The seal does NOT fit. Either this isn't the history it was made for, or whoever "
+            "ran the world lost its seal key since and had to make a new one."
         )
     elif world.original.promise:
-        print(
+        _say(
             "This can't tell whether somebody made up another history. A seal that a player "
             "wrote down can (--seal)."
         )
@@ -831,6 +839,8 @@ def _serve(args: argparse.Namespace) -> int:
     print(f"{game.config.name} is running, on day {game.sim.day}.")
     if game.resumed and config is not None and game.config != config:
         print(f"{args.save} keeps the rules it started with, so {path.name}'s changes don't apply.")
+    for warning in game.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
     if game_dir:
         print(f"  Play:     {server.url}")
     print(f"  For code: {server.url}/v1/world")

@@ -44,7 +44,7 @@ the world on. Changing it means a new world.
 
 | The promise | What the engine does |
 |---|---|
-| Notice | Refuses an end sooner than `notice_days` from today. The date can be put off or called off, never brought forward |
+| Notice | Refuses an end sooner than `notice_days` from today, or from the latest date on record if the clock was set back. The date can be put off. After calling it off, a new end needs full notice again |
 | Copies | The server gives a copy to those the promise names, and to **every player** from the moment an end is announced or you have been silent for `silence_days` |
 | Its history | Refuses to restart the world from day 0 once somebody has joined |
 | Handover | Lets somebody take over only once the last day has passed, you have gone silent or you agree, and only if the promise allows them |
@@ -64,10 +64,14 @@ curl -X POST -H "$J" -H "$H" -d '{"keeper": "mira", "why": "Mira has helped to r
 curl -H "$H" -o our-world.ark $W/ark                              # a whole copy
 ```
 
-- **Check in by hand.** Starting a new world counts, and nothing else does. A timer that checks in for you would
-  keep saying you're there after you have gone. The dates come from the server's clock, in UTC.
+- **Check in by hand.** Starting a new world counts, and so do the other three requests here. Nothing else does. A timer that checks in for you would
+  keep saying you're there after you have gone. The dates come from the server's clock, in UTC. Keep it right: once a
+  date in the far future is on record, notice counts from there.
 - **Give successors a copy now and then.** If they play, they can take one themselves. Give them their
   id with `"with_role": true`, because it lets them read everything.
+- **Back up the file ending in `.keys`** together with the save, and move both. It holds the scrambled keys of your
+  players and the key for their seals. Without it their keys stop working, and true seals no longer fit.
+- **Keep arks private until they're due.** They hold what is in that file too. The server never shows a file ending in `.ark`.
 - **Practise.** `questless ark drill our-world.ark` opens the copy somewhere else, runs a day, stops and opens it again.
 - **Only promise what is yours to give.** `licence` covers your world and your game. If the game has bought
   art or music that others may not use, set `includes_game = false` or leave those files out of its folder.
@@ -80,12 +84,15 @@ curl -H "$H" -o our-world.ark $W/ark                              # a whole copy
 on that day. An ark holds only a scrambled form of it.
 
 **Write down a seal now and then.** In a shared world `/v1/promise` has a `seal` such as `120:9f2c…`. It stands
-for the promise and everything everybody did up to that day, without giving any of it away. If a copy turns up
+for every rule the world began with and everything everybody did up to that day, without giving any of it away. If a copy turns up
 years later, it tells you whether that is the world you lived in:
 
 ```bash
 questless ark check found.ark --seal 120:9f2c… --key your-key
 ```
+
+A seal that fits is strong evidence. One that doesn't can also mean that whoever ran the world lost the key it was
+made with.
 
 **What is in a copy.** Everything everybody did, private trades and votes included, under the ids they play by.
 There is no way to replay a world without that. So a world with a promise tells people before they join,
@@ -104,7 +111,7 @@ since when, and which state you started from. `--practice` opens a copy without 
 
 The ark has its own engine, so it still opens when Questless has moved on, or is gone: `python our-world.ark open …`
 needs only Python 3.11 or newer. That runs code from whoever made the file, as `play.py` does, so do it
-only if you trust them. `questless ark check` with your own engine is safe with any file, and says whether
+only if you trust them. `questless ark check` with your own engine runs nothing from the file, and says whether
 the engine inside is the same as yours.
 
 Give every player a new key when you can (`POST /v1/players/ada/key`). Their old one works in every copy, so

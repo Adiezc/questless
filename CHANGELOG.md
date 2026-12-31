@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - Worlds that can outlive whoever runs them. A `[promise]` in a world file says how much notice players get, who may
-  take a copy and who may carry the world on. The end can't be announced with less notice, or brought forward, and
+  take a copy and who may carry the world on. The end can't be announced with less notice, and
   when somebody takes over, the studio's power over events ends. No vote can change a promise.
 - Arks: `questless ark make` puts a whole world in one file, with its history, its game and the engine it runs on, so
   it starts again with nothing but Python. `questless ark check`, `drill` and `open` prove it, practise it and carry

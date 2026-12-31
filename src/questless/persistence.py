@@ -30,6 +30,7 @@ from questless import __version__, snapshot
 from questless.config import ScenarioConfig, parse_scenario, to_dict
 from questless.events import EventLog
 from questless.player import apply_action
+from questless.promise import SealKey
 from questless.sim.world import World, build_world
 
 FORMAT = "questless-save/1"
@@ -144,14 +145,14 @@ def belongs(save: Path, file: Path) -> bool:
 # --- players' keys ------------------------------------------------------------------------------
 #
 # ``questless serve`` keeps the hash of each player's key beside the save, never in it, because
-# saves are shared in bug reports. The seal key is with them (``questless.promise.seal``).
+# saves are shared in bug reports. The seal key is with them (``questless.promise.SealKey``).
 
 
 def keys_beside(save: Path) -> Path:
     return save.with_name(save.name + ".keys")
 
 
-def read_keys(save: Path) -> tuple[dict[str, str], str | None]:
+def read_keys(save: Path) -> tuple[dict[str, str], SealKey | None]:
     """The hash of each player's key, and the seal key, from beside a save. Raises ``ValueError``
     if the file is there and can't be read."""
     file = keys_beside(save)
@@ -160,26 +161,26 @@ def read_keys(save: Path) -> tuple[dict[str, str], str | None]:
     return parse_keys(file.read_text(encoding="utf-8"), str(file))
 
 
-def parse_keys(text: str, where: str) -> tuple[dict[str, str], str | None]:
+def parse_keys(text: str, where: str) -> tuple[dict[str, str], SealKey | None]:
     try:
         data = json.loads(text)
-        players, seal_key = data["players"], data.get("seal_key")
-        hashes = [*players.values(), *([] if seal_key is None else [seal_key])]
+        players, seal = data["players"], data.get("seal")
+        hashes = [*players.values(), *([] if seal is None else [seal["key"]])]
         if data["format"] != KEYS_FORMAT or not all(
             re.fullmatch("[0-9a-f]{64}", h) for h in hashes
         ):
             raise ValueError
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         raise ValueError(f"{where} can't be read as a list of players' keys") from None
-    return players, seal_key
+    return players, None if seal is None else SealKey(seal["key"], seal["founding"])
 
 
-def keys_text(players: dict[str, str], seal_key: str | None) -> str:
-    seal = {"seal_key": seal_key} if seal_key else {}
+def keys_text(players: dict[str, str], seal_key: SealKey | None) -> str:
+    seal = {"seal": {"key": seal_key.key, "founding": seal_key.founding}} if seal_key else {}
     return json.dumps({"format": KEYS_FORMAT, "players": players, **seal}, indent=2)
 
 
-def write_keys(save: Path, players: dict[str, str], seal_key: str | None) -> None:
+def write_keys(save: Path, players: dict[str, str], seal_key: SealKey | None) -> None:
     """Only this computer's user may read them. A crash part-way leaves the last good ones."""
     file = keys_beside(save)
     part = file.with_name(file.name + ".part")

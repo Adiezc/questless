@@ -28,12 +28,13 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from questless.config import ConfigError, _keys, _one_of, _pos_int
+from questless.config import ConfigError, _keys, _one_of, _pos_int, parse_scenario, to_dict
 
 if TYPE_CHECKING:
     from questless.config import ScenarioConfig
@@ -83,6 +84,7 @@ class Standing:
     """How the promise stands. Only actions change it."""
 
     last_sign: str | None = None
+    latest: str | None = None  # the latest day any of this was done on; it never goes back
     ending: Ending | None = None
     keepers: list[Keeper] = field(default_factory=list)
 
@@ -206,10 +208,17 @@ def _why(text: Any) -> str:
     return _text(text, "why", LONGEST_REASON)
 
 
+def _sign(world: World, now: date) -> None:
+    """Whoever runs the world did something on the day ``now``."""
+    world.standing.last_sign = str(now)
+    world.standing.latest = max(world.standing.latest or "", str(now))
+
+
 def check_in(world: World, today: str) -> str:
     _promise(world)
-    world.standing.last_sign = str(_date(today, "today"))
-    return world.standing.last_sign
+    now = _date(today, "today")
+    _sign(world, now)
+    return str(now)
 
 
 def announce_end(world: World, last: str, why: str, today: str) -> str:
@@ -218,7 +227,9 @@ def announce_end(world: World, last: str, why: str, today: str) -> str:
     why = _why(why)
     before = world.standing.ending
     if before is None:
-        soonest = _later(now, promise.notice_days, "today")
+        # From the latest day on record, or setting the clock back would eat up the notice.
+        since = max(now, _date(world.standing.latest or str(now), "latest"))
+        soonest = _later(since, promise.notice_days, "today")
         if end < soonest:
             raise ConfigError(
                 f"this world promised {_days(promise.notice_days)} of notice, so it can end on "
@@ -227,7 +238,7 @@ def announce_end(world: World, last: str, why: str, today: str) -> str:
     elif end < _date(before.last, "last"):
         raise ConfigError(f"players were told {before.last}, so it can't end sooner than that")
     world.standing.ending = Ending(str(end), str(now), world.tick, why)
-    world.standing.last_sign = str(now)
+    _sign(world, now)
     return str(end)
 
 
@@ -237,7 +248,7 @@ def call_off_end(world: World, today: str) -> str:
     if world.standing.ending is None:
         raise ConfigError("no end has been announced")
     world.standing.ending = None
-    world.standing.last_sign = str(now)
+    _sign(world, now)
     return str(now)
 
 
@@ -262,7 +273,7 @@ def hand_over(
         raise ConfigError(reason)
     world.standing.keepers.append(Keeper(keeper, str(now), world.tick, why, origin))
     world.standing.ending = None
-    world.standing.last_sign = str(now)
+    _sign(world, now)
     _pass_power(world, promise, keeper)
     return keeper
 
@@ -291,9 +302,11 @@ def _pass_power(world: World, promise: PromiseConfig, keeper: str) -> None:
 
 def silent_for(world: World, today: date) -> int | None:
     """Real days since whoever keeps the world last gave a sign of life. ``None`` if this copy never
-    recorded one."""
-    seen = world.standing.last_sign
-    return None if seen is None else max((today - _date(seen, "last_sign")).days, 0)
+    recorded one that can be right: a clock that was years ahead mustn't keep somebody there."""
+    if world.standing.last_sign is None:
+        return None
+    days = (today - _date(world.standing.last_sign, "last_sign")).days
+    return None if days < -2 else max(days, 0)
 
 
 def gone_silent(world: World, today: date) -> bool:
@@ -310,15 +323,20 @@ def still_kept(world: World, today: date) -> str | None:
     """Why nobody may take this world over yet, as far as this copy knows, or ``None``."""
     if has_ended(world, today) or gone_silent(world, today):
         return None
-    ending = world.standing.ending
+    ending, seen = world.standing.ending, world.standing.last_sign
+    assert seen is not None  # or they would have gone silent
+    dates = [(_date(seen, "last_sign"), _promise(world).silence_days)]
     if ending is not None:
-        return f"this world runs until {ending.last}, so it can be carried on from the day after"
-    after = _date(world.standing.last_sign, "last_sign") + timedelta(
-        days=_promise(world).silence_days
-    )
+        dates.append((_date(ending.last, "last"), 1))
+    days_left = min((day - today).days + more for day, more in dates)
+    try:
+        after = f"from {today + timedelta(days=days_left)}"
+    except OverflowError:
+        after = "after the year 9999"
+    until = f" and it runs until {ending.last}" if ending else ""
     return (
-        f"whoever keeps this world gave a sign of life on {world.standing.last_sign}. Unless they "
-        f"give another, or announce an end, it can be carried on from {after}"
+        f"whoever keeps this world gave a sign of life on {seen}{until}. Unless they give another, "
+        f"or change that, it can be carried on {after}"
     )
 
 
@@ -349,7 +367,7 @@ def describe(cfg: ScenarioConfig, keeper: str | None = None) -> list[str]:
     who, by = _and(p.successors), keeper or p.by
     out = [
         f"{by} promises at least {_days(p.notice_days)} of notice before this world closes. The "
-        "date can be put off, never brought forward.",
+        "date can be put off, but never moved closer than that.",
         f"If {by} gives no sign of life for {_days(p.silence_days)}, that counts as closing.",
     ]
     if p.copies == PLAYERS:
@@ -421,18 +439,37 @@ def _days(n: int) -> str:
 # trades against it. The key goes into every copy.
 
 
-def seal(world: World, day: int, key: str) -> str:
-    """The code for the promise, everybody's actions before ``day``, and how the day before ended.
-    ``day`` must be over, or its actions could still grow."""
+@dataclass(frozen=True)
+class SealKey:
+    """What a world's seals are made with. ``founding`` is the world's own file as it was when the
+    first seal could be made. It's kept because a newer engine writes the same rules differently."""
+
+    key: str  # 32 random bytes in hex
+    founding: Mapping[str, Any]
+
+    @classmethod
+    def new(cls, world: World) -> SealKey:
+        return cls(secrets.token_hex(32), json.loads(json.dumps(to_dict(world.original))))
+
+    def fits(self, world: World) -> bool:
+        """Whether it is for this world: the same rules, whatever engine wrote them."""
+        try:
+            return parse_scenario(self.founding) == world.original
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+            return False
+
+
+def seal(world: World, day: int, key: SealKey) -> str:
+    """The code for every rule the world began with, everybody's actions before ``day``, and how the
+    day before ended. ``day`` must be over, or its actions could still grow."""
     if not 0 <= day <= world.tick:
         raise ValueError(f"this world has reached day {world.tick}, not day {day}")
-    promise = world.original.promise
     digest = hashlib.sha256()
 
     def add(entry: Any) -> None:
         digest.update(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n")
 
-    add([day, world.original.seed, promise_dict(promise) if promise else None])
+    add([day, key.founding])
     for action in world.actions:
         if action["tick"] < day:
             add(action)
@@ -448,16 +485,18 @@ def seal(world: World, day: int, key: str) -> str:
                 "coin_gini": round(s.coin_gini, 9),
             }
         )
-    return f"{day}:{hmac.new(bytes.fromhex(key), digest.digest(), 'sha256').hexdigest()[:40]}"
+    return f"{day}:{hmac.new(bytes.fromhex(key.key), digest.digest(), 'sha256').hexdigest()[:40]}"
 
 
-def seal_matches(world: World, given: str, key: str) -> bool:
+def seal_matches(world: World, given: str, key: SealKey) -> bool:
     found = re.fullmatch(r"\s*([0-9]{1,9}):([0-9a-fA-F]{40})\s*", given)
     if not found:
         raise ConfigError(
             f"{given!r} isn't a seal. One looks like 120:9f2c... with 40 characters after the day"
         )
-    return seal(world, int(found[1]), key) == f"{int(found[1])}:{found[2].lower()}"
+    return (
+        key.fits(world) and seal(world, int(found[1]), key) == f"{int(found[1])}:{found[2].lower()}"
+    )
 
 
 def public(world: World, today: date) -> Mapping[str, Any]:

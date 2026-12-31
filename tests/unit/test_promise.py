@@ -2,20 +2,24 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """The founding promise: notice, signs of life, who may take a world over, and seals."""
 
+import dataclasses
 from datetime import date
 
 import pytest
 
-from questless import Simulation, promise
+from questless import Simulation, promise, snapshot
 from questless.cli import main
 from questless.config import ConfigError, load_raw, load_scenario, parse_scenario, to_dict
-from questless.persistence import from_save, to_save
+from questless.persistence import from_save, replay, to_save
 from questless.player import ActionError
 from questless.realm import Realm
 from tests.conftest import SCENARIOS
 
 LASTING = SCENARIOS / "lasting_town.toml"
-KEY = "ab" * 32
+
+
+def key(sim: Simulation, secret: str = "ab" * 32) -> promise.SealKey:
+    return dataclasses.replace(promise.SealKey.new(sim.world), key=secret)
 
 
 def world(**changes) -> Simulation:
@@ -142,6 +146,32 @@ def test_who_may_take_a_copy():
     assert may("ada")
 
 
+def test_setting_the_clock_back_does_not_eat_up_the_notice():
+    sim = world()
+    sim.act("check_in", today="2032-01-01")
+    sim.act("check_in", today="2031-01-01")
+    with pytest.raises(ActionError, match="2032-03-31 at the soonest"):
+        sim.act("announce_end", last="2031-04-01", why="Now.", today="2031-01-01")
+
+
+def test_a_clock_years_ahead_does_not_keep_somebody_there():
+    sim = world()
+    sim.act("check_in", today="9999-12-20")
+    assert promise.gone_silent(sim.world, date(2032, 6, 1))
+    assert "9999" in promise.still_kept(sim.world, date(9999, 12, 21))
+    sim.act("check_in", today="2032-06-02")  # put right
+    assert not promise.gone_silent(sim.world, date(2032, 6, 3))
+
+
+def test_the_last_day_is_still_the_keepers():
+    sim = world()
+    sim.act("announce_end", last="2032-04-01", why="Money.", today="2032-01-02")
+    assert sim.world.standing.last_sign == "2032-01-02"  # saying so is a sign of life
+    sim.act("check_in", today="2032-03-31")
+    assert "from 2032-04-02" in promise.still_kept(sim.world, date(2032, 4, 1))
+    assert promise.still_kept(sim.world, date(2032, 4, 2)) is None
+
+
 # --- taking it over ------------------------------------------------------------------------------
 
 
@@ -225,6 +255,32 @@ def test_a_successors_id_is_not_given_away():
     sim.join("mira", with_role=True)
 
 
+def test_a_game_master_goes_and_the_vote_opens_early():
+    raw = load_raw(LASTING)
+    raw["steering"] |= {"campaign": {"game_masters": ["gm"], "dice": "pass_or_fail"}}
+    raw["steering"]["vote"]["first_day"] = 100
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    ada = sim.join("ada")
+    with pytest.raises(ActionError, match="today"):
+        ada.propose("ada", "good_harvest", 10, "Please.")
+    sim.press("hard_winter", 10, "Mine.", by="gm")
+    sim.act("hand_over", keeper="mira", why="It closed.", today="2032-01-02")
+    with pytest.raises(ActionError, match="can't start"):
+        sim.press("good_harvest", 10, "Mine.", by="gm")
+    ada.propose("ada", "good_harvest", 10, "Please.")
+
+
+def test_a_snapshot_keeps_how_the_promise_stands(tmp_path):
+    sim = world()
+    sim.act("announce_end", last="2032-04-01", why="Money.", today="2032-01-02")
+    sim.act("hand_over", keeper="mira", why="Agreed.", today="2032-01-03", agreed=True)
+    sim.act("announce_end", last="2032-06-01", why="Money.", today="2032-01-04")
+    sim.step(2)
+    save = sim.save(tmp_path / "s.json", quick=True)
+    found = snapshot.read(save, to_save(sim.world))
+    assert found is not None and found[0].standing == sim.world.standing
+
+
 # --- seals ---------------------------------------------------------------------------------------
 
 
@@ -239,32 +295,59 @@ def played(buys: int = 3) -> Simulation:
 
 def test_a_seal_fits_its_own_history_only():
     sim = played()
-    early, late = (promise.seal(sim.world, day, KEY) for day in (3, 5))
+    k = key(sim)
+    early, late = (promise.seal(sim.world, day, k) for day in (3, 5))
     sim.step(4)
     later = again(sim).world
-    assert promise.seal_matches(later, early, KEY) and promise.seal_matches(later, late, KEY)
+    assert promise.seal_matches(later, early, k) and promise.seal_matches(later, late, k)
     other = played(buys=2).world  # somebody rewrote one private purchase
-    assert promise.seal_matches(other, early, KEY)  # which was after this one
-    assert not promise.seal_matches(other, late, KEY)
-    assert not promise.seal_matches(later, late, "cd" * 32)
+    assert promise.seal_matches(other, early, k)  # which was after this one
+    assert not promise.seal_matches(other, late, k)
+    assert not promise.seal_matches(later, late, key(sim, "cd" * 32))
+
+
+@pytest.mark.parametrize(
+    ("table", "changes"),
+    [
+        ("promise", {"notice_days": 7}),
+        ("player", {"wallet": 9000}),
+        ("scenario", {"name": "Another Town"}),
+        ("players", {"places": 2}),
+        ("steering", {"studio": {"who": ["evil_corp"]}}),
+        ("steering", {"anyone": {"wait_days": 1}}),
+    ],
+)
+def test_a_seal_notices_every_changed_rule(table, changes):
+    sim = played()
+    k = key(sim)
+    sealed = promise.seal(sim.world, 5, k)
     raw = to_save(sim.world)
-    raw["scenario"]["promise"]["notice_days"] = 7
-    raw["state_hash"] = None
-    softer = Simulation.from_scenario(parse_scenario(raw["scenario"])).world
-    assert not promise.seal_matches(softer, promise.seal(sim.world, 0, KEY), KEY)
+    raw["scenario"][table] |= changes
+    other = replay(parse_scenario(raw["scenario"]), raw["actions"], raw["tick"])
+    assert not promise.seal_matches(other, sealed, k)  # with the true rules alongside
+    swapped = dataclasses.replace(k, founding=to_dict(other.original))
+    assert not promise.seal_matches(other, sealed, swapped)  # or with the changed ones
+
+
+def test_a_seal_outlives_an_engine_that_writes_rules_differently():
+    sim = played()
+    k = key(sim)
+    del k.founding["mobility"]  # as if an older engine had never heard of it
+    assert k.fits(sim.world) and promise.seal_matches(sim.world, promise.seal(sim.world, 5, k), k)
 
 
 def test_what_happens_today_is_not_sealed_yet():
     sim = played()
-    before = promise.seal(sim.world, sim.day, KEY)
+    before = promise.seal(sim.world, sim.day, key(sim))
     sim.seat("ada").buy("food", 1)
-    assert promise.seal(sim.world, sim.day, KEY) == before
+    assert promise.seal(sim.world, sim.day, key(sim)) == before
 
 
 @pytest.mark.parametrize("bad", ["", "3", "3:xyz", f"x:{'a' * 40}", f"99:{'a' * 40}"])
 def test_nonsense_is_not_a_seal(bad):
+    sim = played()
     with pytest.raises(ValueError):
-        promise.seal_matches(played().world, bad, KEY)
+        promise.seal_matches(sim.world, bad, key(sim))
 
 
 # --- in words ------------------------------------------------------------------------------------

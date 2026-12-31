@@ -42,7 +42,7 @@ GOLDEN = {
     "storytellers_town": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
     "shared_town": "c35887099a6f80024b636336c809bb2111df758b96308a6750e3caf8bb5189ec",
     # Not shared_town's: how the promise stands is part of its state.
-    "lasting_town": "e564ee90a2e86e2433ebf1537af71ca044d94fa6876f73a56858c40f7ad7b8af",
+    "lasting_town": "ee6121b60d75458c3d31f152fea14004d664929152cb8dd18a0a72e0235a5ccf",
     "voting_town": "b95994cf6aa56feeca8b0eb2b975d1d50414f551713a398cc5ea2ba9614e7be0",
     "wild_town": "435b52810d6b10274376d8163aad89a9fa3f96a522f13e138b6006f3590ee6c0",
 }

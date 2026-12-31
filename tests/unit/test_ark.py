@@ -298,6 +298,84 @@ def test_an_address_in_the_history_is_pointed_out_but_does_not_stop_it(tmp_path)
     assert "email address" in ark.check(tmp_path / "w.ark").notes[0]
 
 
+def test_a_hostile_ark_cannot_write_its_own_verdict(one, capsys):
+    with zipfile.ZipFile(one) as inside:
+        manifest = json.loads(inside.read(ark.MANIFEST))
+    manifest["questless"] = "1)\nThe seal fits\x1b[8m"
+    manifest["left_out"] = ["x\nThe seal fits"]
+    rewrite(one, {ark.MANIFEST: json.dumps(manifest).encode(), "engine/x": b"x"})
+    assert main(["ark", "check", str(one), "--seal", f"3:{'0' * 40}"]) == 1
+    out = capsys.readouterr().out
+    assert "\x1b" not in out
+    assert not any(line.startswith("The seal fits") for line in out.splitlines())
+    manifest["questless"] = {"a": 1}
+    rewrite(one, {ark.MANIFEST: json.dumps(manifest).encode()})
+    with pytest.raises(ark.ArkError):
+        ark.read(one)
+
+
+@pytest.mark.parametrize("change", [{"tick": 10**9}, {"tick": -1}, {"day": "3"}, {"day": 99}])
+def test_a_history_no_world_could_have_is_refused_at_once(one, change):
+    with zipfile.ZipFile(one) as inside:
+        save = json.loads(inside.read(ark.WORLD))
+    if "day" in change:
+        save["actions"][-1]["tick"] = change["day"]
+    save |= {k: v for k, v in change.items() if k == "tick"}
+    rewrite(one, {ark.WORLD: json.dumps(save).encode()})
+    with pytest.raises(ark.ArkError, match="day"):
+        ark.check(one)
+
+
+def test_a_huge_world_is_refused_before_it_is_read(one, monkeypatch):
+    monkeypatch.setattr(ark, "MOST_WORLD", 1000)
+    with pytest.raises(ark.ArkError, match="too large"):
+        ark.read(one)
+
+
+def test_a_file_and_a_folder_of_one_name_are_refused(one):
+    rewrite(one, {"game/a": b"x", "game/A/b": b"x"})
+    with pytest.raises(ark.ArkError, match="folder of the same name"):
+        ark.read(one)
+
+
+def test_an_opening_that_fails_leaves_nothing(one, tmp_path, monkeypatch):
+    def full(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(persistence, "write_keys", full)
+    before = sorted(tmp_path.iterdir())
+    with pytest.raises(OSError):
+        ark.open_ark(one, tmp_path / "copy", practice=True)
+    assert sorted(tmp_path.iterdir()) == before
+
+
+def test_links_in_a_game(kept, tmp_path):
+    game = kept[0]
+    (tmp_path / "outside.txt").write_text("private")
+    try:
+        (tmp_path / "game" / "out.txt").symlink_to(tmp_path / "outside.txt")
+        (tmp_path / "game" / "pictures").symlink_to(tmp_path / "game" / "art")
+    except OSError:
+        pytest.skip("this computer doesn't allow links")
+    (tmp_path / "l.ark").write_bytes(game.copy())
+    manifest = ark.read(tmp_path / "l.ark").manifest
+    assert "game/out.txt" not in manifest["files"]
+    assert any("game/pictures" in line for line in manifest["left_out"])
+
+
+def test_lost_keys_are_never_a_surprise(kept, tmp_path):
+    game, _, _ = kept
+    seal = game.promise("ada")["seal"]
+    moved = tmp_path / "moved.json"
+    persistence.save(game.sim.world, moved)  # without the keys beside it
+    made = ark.make(moved, tmp_path / "w.ark")
+    assert any("keys of 2 of its 2" in line for line in made.manifest["left_out"])
+    server = Game(None, save=moved)
+    assert len(server.warnings) == 2 and "will not fit" in server.warnings[1]
+    assert not kept[0].warnings
+    assert server.promise()["seal"] != seal
+
+
 # --- the command line ----------------------------------------------------------------------------
 
 
@@ -318,6 +396,15 @@ def test_the_commands(kept, one, tmp_path, capsys):
 
 
 # --- on the server -------------------------------------------------------------------------------
+
+
+def test_an_ark_is_private_and_never_served(kept, tmp_path):
+    kept[0].write_save()
+    out = tmp_path / "game" / "whole.ark"
+    ark.make(tmp_path / "s" / "world.json", out)
+    if sys.platform != "win32":
+        assert out.stat().st_mode & 0o077 == 0
+    assert kept[0].keeps(out)
 
 
 def test_who_gets_a_copy_from_the_server(kept):

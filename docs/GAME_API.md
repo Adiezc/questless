@@ -43,7 +43,7 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
 | `GET /v1/steering` | [Who decides what happens](STEERING.md) to this world, in words (`who`) and as `rules`, and every proposal with its votes. Where players [vote on taxes and laws](STEERING.md#votes-on-taxes-and-laws): each rule they can change (`rules_by_vote`), the changes so far (`rule_changes`), the [`laws` with an aim](STEERING.md#laws-that-say-what-theyre-for) and how each is doing, and the `rights` no vote can remove |
 | `GET /v1/promise` | What players [were promised](OUTLIVING.md) if whoever runs the world stops: in words (`text`) and as settings, how it stands, whether `you_may_copy` the world today, and in a shared world a `seal` to write down |
-| `GET /v1/ark` | The whole world as one file, for those its promise lets have it. The only answer that isn't JSON |
+| `GET /v1/ark` | The whole world as one file, for those its promise lets have it. The only answer that isn't JSON. Not in a page made by `questless web` |
 | `GET /v1/appeals` | Every institution that has asked for help: how much is `left` to give, when it expects to fail, and `why` ([INSTITUTIONS.md](INSTITUTIONS.md)) |
 | `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do, and what they have `decided` so far. Empty without a post |
 | `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |

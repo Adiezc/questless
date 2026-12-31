@@ -42,6 +42,8 @@ FORMAT = "questless-ark/1"
 MANIFEST = "ARK.json"
 WORLD, KEYS, README, MAIN = "world.json", "keys.json", "READ_ME.txt", "__main__.py"
 MOST_FILES = 20_000
+MOST_WORLD = 64 * 1024**2  # bytes of a world or its keys: about 400,000 actions
+MOST_DAYS = 100_000  # of history, which is 270 years
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -107,7 +109,7 @@ def gather(
     world: World,
     *,
     keys: dict[str, str] | None = None,
-    seal_key: str | None = None,
+    seal_key: promise.SealKey | None = None,
     game: Path | None = None,
 ) -> Contents:
     """Read off everything that changes as the world runs. ``keys`` are the hashes of the players'
@@ -118,6 +120,11 @@ def gather(
     if game is not None and promised is not None and not promised.includes_game:
         game = None
         left_out.append("The game itself, which this world's promise doesn't cover.")
+    if world.shared:
+        if lost := len(world.players) - len(keys or {}):
+            left_out.append(f"The keys of {lost} of its {len(world.players)} players.")
+        if promised and seal_key is None:
+            left_out.append("The key that shows whether a player's seal fits.")
     manifest = {
         "format": FORMAT,
         "name": world.original.name,
@@ -189,7 +196,9 @@ def make(save: str | Path, out: str | Path, *, game: str | Path | None = None) -
         return Path(os.path.realpath(file)) in mine or persistence.belongs(save, file)
 
     try:
-        with part.open("wb") as fh:
+        part.unlink(missing_ok=True)
+        # Like the keys beside a save, for this computer's user alone until they share it.
+        with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as fh:
             pack(contents, fh, skip)
         os.replace(part, out)
     finally:
@@ -218,12 +227,22 @@ def _game_files(
     left_out: list[str] = []
     seen: set[str] = set()
     size = 0
-    for folder, folders, names in os.walk(game):
+
+    def unreadable(exc: OSError) -> None:
+        left_out.append(f"{exc.filename}, which couldn't be read: {exc.strerror}")
+
+    for folder, folders, names in os.walk(game, onerror=unreadable):
         folders[:] = sorted(f for f in folders if not f.startswith("."))
+        for name in folders:
+            if Path(folder, name).is_symlink():  # never followed: it could lead round in a circle
+                inside = Path(folder, name).relative_to(game).as_posix()
+                left_out.append(f"game/{inside}, because it is a link to another folder.")
         for name in sorted(names):
             path = Path(folder, name)
             inside = path.relative_to(game).as_posix()
-            if name.startswith(".") or not path.is_file() or (skip and skip(path)):
+            if name.startswith(".") or name.lower().endswith((".ark", ".ark.part")):
+                continue
+            if not path.is_file() or (skip and skip(path)):
                 continue
             if not path.resolve().is_relative_to(root):
                 continue
@@ -295,7 +314,7 @@ class Checked:
     ark: Ark
     world: World
     keys: dict[str, str]
-    seal_key: str | None
+    seal_key: promise.SealKey | None
     notes: list[str] = field(default_factory=list)
 
     def seal_matches(self, given: str) -> bool:
@@ -345,7 +364,11 @@ def read(path: str | Path) -> Ark:
         files = manifest["files"]
         if set(files) != set(names) - {MANIFEST}:
             raise ArkError(f"{path} doesn't hold exactly the files it lists")
+        lower = {n.casefold() for n in names}
         for info in infos:
+            parts = info.filename.casefold().split("/")
+            if any("/".join(parts[:i]) in lower for i in range(1, min(len(parts), 100))):
+                raise ArkError(f"{path} has a file and a folder of the same name in it")
             kind = info.external_attr >> 16
             if not _safe(info.filename) or stat.S_ISLNK(kind) or stat.S_ISDIR(kind):
                 raise ArkError(f"{path} has a file that would land somewhere else: {info.filename}")
@@ -354,6 +377,8 @@ def read(path: str | Path) -> Ark:
         for name in (WORLD, KEYS):
             if name not in files:
                 raise ArkError(f"{path} has no {name}")
+            if files[name]["size"] > MOST_WORLD:
+                raise ArkError(f"{name} is too large: over {MOST_WORLD // 1024**2} MB")
         for name, said in files.items():
             _copy(inside, name, said, None)
     ours = {f"engine/{n}": hashlib.sha256(d).hexdigest() for n, d in engine_files()}
@@ -367,6 +392,8 @@ def _manifest(data: bytes, path: Path) -> dict[str, Any]:
         files = manifest["files"]
         fine = (
             isinstance(manifest["name"], str)
+            and isinstance(manifest["questless"], str)
+            and len(manifest["questless"]) <= 40
             and all(
                 isinstance(f["sha256"], str) and type(f["size"]) is int and f["size"] >= 0
                 for f in files.values()
@@ -386,6 +413,8 @@ def _safe(name: str) -> bool:
     if len(parts) == 1:
         return name in (WORLD, KEYS, README, MAIN, MANIFEST)
     if parts[0] not in ("engine", "game"):
+        return False
+    if len(parts) > 50 or any(len(p.encode()) > 200 for p in parts):
         return False
     return all(p and p not in (".", "..") and not _UNSAFE.search(p) for p in parts)
 
@@ -425,6 +454,7 @@ def check(path: str | Path) -> Checked:
     keys, seal_key = persistence.parse_keys(text, KEYS)
     if not isinstance(save, dict) or "running" in save:
         raise ArkError(f"{WORLD} isn't a whole save")
+    _plausible(save)
     world = persistence.from_save(save)
     promised = world.original.promise
     says = {
@@ -439,7 +469,22 @@ def check(path: str | Path) -> Checked:
         raise ArkError(f"{MANIFEST} doesn't describe the world inside: {', '.join(wrong)}")
     if set(keys) - set(world.players):
         raise ArkError(f"{KEYS} has keys for people who never joined")
+    if seal_key is not None and not seal_key.fits(world):
+        raise ArkError(f"{KEYS} has the seal key of a world with other rules")
     return Checked(ark, world, keys, seal_key, _notes(ark, world))
+
+
+def _plausible(save: dict[str, Any]) -> None:
+    """Refuse what no world could have written, before spending time on it."""
+    until, actions = save["tick"], save["actions"]
+    if type(until) is not int or not 0 <= until <= MOST_DAYS:
+        raise ArkError(f"{WORLD} says it reached day {until!r}")
+    before = 0
+    for action in actions:
+        day = action["tick"]
+        if type(day) is not int or not before <= day <= until:
+            raise ArkError(f"{WORLD} has something done on day {day!r}, which can't be")
+        before = day
 
 
 def _notes(ark: Ark, world: World) -> list[str]:
@@ -500,9 +545,21 @@ def open_ark(
         )
     elif not practice:
         raise ArkError("say who takes the world over (--keeper NAME), or only try it (--practice)")
-    folder.mkdir(parents=True, exist_ok=True)
-    with _opened(ark.path) as inside:
-        for name, said in ark.manifest["files"].items():
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    # Somewhere beside it first, so that whatever goes wrong leaves nothing half done.
+    with tempfile.TemporaryDirectory(dir=folder.parent, prefix=f".{folder.name}-") as part:
+        new = Path(part, "world")
+        _unpack(checked, new)
+        if folder.exists():
+            folder.rmdir()  # it was empty
+        os.replace(new, folder)
+    return checked
+
+
+def _unpack(checked: Checked, folder: Path) -> None:
+    folder.mkdir()
+    with _opened(checked.ark.path) as inside:
+        for name, said in checked.ark.manifest["files"].items():
             if name in (WORLD, KEYS, MAIN):
                 continue
             target = folder.joinpath(*name.split("/"))
@@ -511,9 +568,8 @@ def open_ark(
                 _copy(inside, name, said, out)
     (folder / "play.py").write_text(_PLAY, encoding="utf-8")
     save = folder / WORLD
-    persistence.save(world, save)
+    persistence.save(checked.world, save)
     persistence.write_keys(save, checked.keys, checked.seal_key)
-    return checked
 
 
 def drill(path: str | Path) -> Checked:

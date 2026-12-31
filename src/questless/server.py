@@ -127,7 +127,8 @@ class Game:
         self._copy: tuple[float, bytes] | None = None  # when the last copy was made, and it
         self._copying = threading.Lock()
         self._seal: str | None = None  # today's, once somebody has asked
-        self.seal_key: str | None = None
+        self.seal_key: promise.SealKey | None = None
+        self.warnings: list[str] = []  # what whoever starts it should know
         self.shared = self.sim.world.shared
         if when_ready is not None and not self.shared:
             raise ConfigError("this world has one player, so there is nobody to wait for")
@@ -141,9 +142,23 @@ class Game:
             self.active = dict.fromkeys(self.sim.world.players, now())
         self.ready: set[str] = set()  # done for today
         self.keys = self._read_keys()  # player id -> hash of their key
-        self._new_seal_key = self.shared and self.seal_key is None
+        self._new_seal_key = self.shared and (
+            self.seal_key is None or not self.seal_key.fits(self.sim.world)
+        )
         if self._new_seal_key:
-            self.seal_key = secrets.token_hex(32)
+            self.seal_key = promise.SealKey.new(self.sim.world)
+        if self.sim.world.players and self.save:
+            file = persistence.keys_beside(self.save)
+            if lost := len(self.sim.world.players) - len(self.keys):
+                self.warnings.append(
+                    f"{lost} of the {len(self.sim.world.players)} players have no key in {file}. If "
+                    "you moved the save, bring that file too. Otherwise give them new keys."
+                )
+            if self._new_seal_key and self.config.promise is not None:
+                self.warnings.append(
+                    f"{file} has no key for this world's seals, so there is a new one now. Seals "
+                    "that players wrote down before will not fit any more."
+                )
         self.sim.events()  # start following now, so later calls never need a replay
         self._first_sign()
         self.run = secrets.token_hex(4)  # changes when event numbers start again
@@ -241,7 +256,9 @@ class Game:
             keys, self.seal_key = persistence.read_keys(self.save)
         except ValueError:
             raise ConfigError(
-                f"{file} can't be read. Delete it to start, then give each player a new key"
+                f"{file} can't be read. Restore it from a backup if you can. If not, delete it to "
+                "start, and give each player a new key. Seals written down until now then stop "
+                "working"
             ) from None
         return {p: h for p, h in keys.items() if p in self.sim.world.players}
 
@@ -574,6 +591,8 @@ class Game:
 
     def keeps(self, file: Path) -> bool:
         """Whether this is the save or something kept beside it, which hold what everybody did."""
+        if file.suffix.lower() == ".ark":  # a whole world, keys and all
+            return True
         return self.save is not None and persistence.belongs(self.save, file)
 
     def _keep_copy(self, every: int) -> None:
