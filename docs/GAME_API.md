@@ -203,7 +203,7 @@ and ask for what came after it:
 |---|---|---|
 | `day.ended` | none | `prices`, `hungry` (how many people go without) |
 | `contract.posted`, `contract.accepted`, `contract.abandoned`, `contract.expired`, `contract.withdrawn` | the job | `kind`, `good`, `qty`, `reward`, `deadline` |
-| `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job. A guard job has `kept` in place of `delivered`, and can end when a day does |
+| `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job. |
 | `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
 | `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal`, and `until` for a law that ends |
 | `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `became` (what the rule is now), `aim`, `before`, `during`, `reached` |
@@ -219,6 +219,8 @@ and ask for what came after it:
 | `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling` (`ruling_by` when a player was the judge), `raided`, `failed` and others |
 
 When people are `hoarding`, the shock's `data` also has a `good`.
+A finished [guard job](QUESTS.md#guard-the-road) has `kept` in place of `delivered`, and can end
+when a day does.
 
 In Python, `Simulation.events()` gives the same list without a server. In a
 [shared world](SHARED_WORLDS.md), `sim.seat("ada").events()` leaves out other people's trades.

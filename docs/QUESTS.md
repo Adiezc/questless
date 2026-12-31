@@ -58,8 +58,10 @@ job.progress              # how many units are safe so far, under "kept"
 - **Doing it badly.** If you kept less than half of what the job asked for, and the crew got more
   than you saved, it costs reputation, as letting any job run out does.
 - **Who can't.** Anyone who runs a crew or has a seat in one. And nobody is paid to stop a crew that
-  a player founded, or two friends could rob the road and be paid to guard it. One gap is left:
-  players can keep a world's own crew alive with gifts (`support`) and then guard against it.
+  a player founded, or two friends could rob the road and be paid to guard it. So your hands stand
+  aside when such a crew comes. Two gaps are left. Players can keep a world's own crew alive with
+  gifts (`support`) and then guard against it, and a friend with a seat in that crew can choose to
+  rob the goods you guard.
 - **In a [realm](REALMS.md),** your hands go home when you leave town.
 - **With [several players](SHARED_WORLDS.md),** a job counts towards the right to hold more only if
   at least half of what it asked for was kept safe, and not if you were in another town when it ended.

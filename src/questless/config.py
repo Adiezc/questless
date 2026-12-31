@@ -183,6 +183,11 @@ class ContractsConfig:
     min_reward: int  # contracts worth less than this are not posted (board clutter)
     town_emergency_threshold: float  # share of guards short of a good that triggers town supply
 
+    @property
+    def days_to_finish(self) -> int:
+        """How long a new job stays up: long enough to send for the goods."""
+        return max(self.deadline_days, self.caravan_days + 2)
+
 
 @dataclass(frozen=True)
 class TownConfig:

@@ -293,7 +293,7 @@ class ContractBoard:
             reward=offer.reward,
             rep_reward=offer.rep_reward,
             created_tick=world.tick,
-            deadline_tick=world.tick + max(cfg.deadline_days, cfg.caravan_days + 2),
+            deadline_tick=world.tick + cfg.days_to_finish,
             dedup_key=offer.key,
             provenance=Provenance(
                 chain=tuple(offer.chain), world_hash=world.state_hash(), parent_contract=parent

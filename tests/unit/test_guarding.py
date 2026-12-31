@@ -11,6 +11,7 @@ from questless.contracts.model import ContractKind
 from questless.persistence import from_save, to_save
 from questless.player import ActionError
 from questless.realm import load_realm, parse_realm, realm_dict
+from questless.sim.institutions import Standing
 from questless.sim.ledger import Asset
 from tests.conftest import SCENARIOS
 
@@ -286,6 +287,29 @@ def test_nobody_is_paid_to_stop_a_crew_a_player_founded():
     assert not [c for c in sim.contracts() if c.kind is ContractKind.GUARD]
 
 
+@pytest.mark.parametrize("founded", ["crew", "ore_gang"])
+def test_hands_stand_aside_for_a_crew_a_player_founded(founded):
+    """Whichever crew comes first, the hands keep their strength for the one they are paid for."""
+    sim = Simulation.from_scenario(parse_scenario(two_crews()))
+    job = first_job(sim)
+    sim.accept(job.id)
+    supply(sim)
+    sim.guard(job.id, 1)
+    sim.world.institutions[founded].founder = "player:friend"
+    sim.step()
+    today = sim.world.stats[-1].transport
+    assert today.held_up[founded][FOOD] and job.progress["kept"] == 5 == today.kept[FOOD]
+
+
+def test_a_crew_that_has_broken_up_is_not_named_in_a_new_job():
+    sim = Simulation.from_scenario(parse_scenario(two_crews()))
+    sim.step(3)
+    before = guarding._busy_crews(sim.world, FOOD)
+    assert before == ["crew", "ore_gang"]
+    sim.world.institutions["ore_gang"].standing = Standing.WINDING_UP
+    assert guarding._busy_crews(sim.world, FOOD) == ["crew"]
+
+
 def test_the_news_says_who_kept_the_crew_off():
     sim = road(hold=60, law={"watch": 0.5})
     food, ore = first_job(sim), first_job(sim, "iron_ore")
@@ -321,6 +345,8 @@ def test_raiders_are_not_paid_to_guard():
     supply(sim)
     sim.guard(c.id, 5)
     sim.take_post("crew")
+    with pytest.raises(ActionError, match="who rob the road"):
+        sim.guard(c.id, 3)
     sim.step()
     assert not c.progress["out"] and not c.progress.get("kept")
 

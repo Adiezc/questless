@@ -438,9 +438,8 @@ def abandon(world: World, contract_id: str) -> str:
 
 def guard(world: World, contract_id: str, hands: int) -> int:
     """On a guard job, lead this many armed hands from today until told otherwise. The limit is
-    for all their jobs together. Each eats from
-    the player's food and carries one of their weapons. 0 sends everyone home. Returns how many can
-    set out as things stand."""
+    for all their jobs together. Each eats from the player's food and carries one of their weapons.
+    0 sends everyone home. Returns how many can set out as things stand."""
     c = _contract(world, contract_id)
     if c.kind is not ContractKind.GUARD:
         raise ActionError(f"{contract_id} isn't a guard job")
@@ -450,6 +449,8 @@ def guard(world: World, contract_id: str, hands: int) -> int:
     most = world.config.quests.guard.hands
     if isinstance(hands, bool) or not isinstance(hands, int) or not 0 <= hands <= most:
         raise ActionError(f"hands must be a whole number from 0 to {most}")
+    if hands and guarding.takes_part_in_raids(world, world.actor):
+        raise ActionError("those who rob the road can't be paid to guard it")
     others = guarding.led_elsewhere(world, c)
     if hands and hands + others > most:
         raise ActionError(f"you can lead {most} hands in all, and {others} are on another job")

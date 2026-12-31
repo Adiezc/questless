@@ -71,7 +71,7 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     if not owners:
         return None
     # No more than one player's hands could keep safe in time.
-    in_time = terms.hands * terms.hold * (world.config.contracts.deadline_days - 1)
+    in_time = terms.hands * terms.hold * (world.config.contracts.days_to_finish - 1)
     wanted = max(min(round(a_day * terms.days), in_time), 1)
     each = world.unit_price(good) * terms.pay
 
@@ -129,9 +129,10 @@ def _crews(world: World) -> list[str]:
 
 
 def _busy_crews(world: World, good: Asset) -> list[str]:
-    """Those that got hold of some of the good lately."""
+    """Those still about that got hold of some of the good lately."""
     days = world.stats[-RECENT_DAYS:]
-    return [c for c in _crews(world) if any(_held_up(s, good, [c]) for s in days)]
+    crews = [c for c in _crews(world) if world.institutions[c].is_open]
+    return [c for c in crews if any(_held_up(s, good, [c]) for s in days)]
 
 
 def _held_up(day: TickStats, good: Asset, crews: list[str]) -> int:
@@ -268,6 +269,8 @@ class Escort:
     ) -> dict[str, int]:
         """Of what ``crew`` is about to take, by owner and good, the units it doesn't get."""
         out: Counter[str] = Counter()
+        if crew.founder != TOWN:  # the hands save their strength for those they're paid to stop
+            return {}
         for contract_id, room in self.room.items():
             c = self.world.contracts.contracts[contract_id]
             marks = [(k, qty - out[k]) for k, qty in sorted(taken.items()) if good_of[k] is c.good]
@@ -277,8 +280,7 @@ class Escort:
             out.update(allocate(safe, marks, self.world.rng.stream("guarding")))
             self.room[contract_id] -= safe
             self.kept[c.good] += safe
-            if crew.founder == TOWN:  # nobody is paid to stop a crew that a player founded
-                c.progress["kept"] = c.progress.get("kept", 0) + safe
+            c.progress["kept"] = c.progress.get("kept", 0) + safe
         return {k: qty for k, qty in out.items() if qty}
 
 
