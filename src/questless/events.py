@@ -42,7 +42,13 @@ _CONTRACT = {
 }
 
 
-_HOW = ("kept", "named")  # what else to tell of a finished job, beside the pay
+_HOW = (
+    "kept",
+    "named",
+    "toll",
+    "held",
+    "saved",
+)  # what else to tell of a finished job, beside the pay
 
 # What only the player it happened to may see, in a shared world.
 PRIVATE = frozenset({"player.bought", "player.sold", "caravan.ordered", "caravan.arrived"})
@@ -176,6 +182,13 @@ class EventLog:
             who = world.display_names().get(c.requester, c.requester)
             guarded = "guarding " if c.kind is ContractKind.GUARD else ""
             job = f"{c.id} ({guarded}{c.qty} {_words(str(c.good))} for {who})"
+            if c.kind is ContractKind.TRUCE:
+                job = f"{c.id} (a truce for {who})"
+                if "talks" in c.outcome:
+                    text = "The talks {who} led for {job} failed."
+                elif "held" in c.outcome:
+                    text = "{who} was paid {paid} coin for {job}, which held for "
+                    text += f"{c.outcome['held']} days."
             if c.kind is ContractKind.INVESTIGATE:
                 job = f"{c.id} (who stole from {world.npcs[next(iter(c.beneficiaries))].name})"
                 blamed = c.outcome.get("named") or c.outcome.get("accused")

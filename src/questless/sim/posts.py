@@ -22,6 +22,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from questless.contracts import truces
 from questless.sim import institutions as kit
 from questless.sim import press, raiders
 from questless.sim.institutions import Decision, Desk, Institution, LoanStatus
@@ -226,7 +227,7 @@ def _stories(world: World, inst: Institution) -> list[Question]:
 def _raids(world: World, inst: Institution) -> list[Question]:
     """What is waiting to come down the road. The captain can have a good left alone for the day."""
     terms = inst.charter.raids
-    if terms is None or not inst.working:
+    if terms is None or not inst.working or inst.id in truces.at_peace(world):
         return []
     waiting: Counter[Asset] = Counter()
     for npc in world.npcs_in_order():

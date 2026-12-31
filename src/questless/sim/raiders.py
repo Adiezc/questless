@@ -20,6 +20,7 @@ import math
 from collections import Counter
 from typing import TYPE_CHECKING
 
+from questless.contracts import truces
 from questless.sim import institutions as kit
 from questless.sim.alloc import allocate, split
 from questless.sim.behaviour import productivity
@@ -57,8 +58,12 @@ def raid(
 ) -> tuple[dict[Asset, int], dict[str, dict[Asset, int]]]:
     """Rob what came down the road today: ``arrived`` is units by owner and good, and ``escort``
     the players on guard. Returns the units that never reached the market, and
-    what each crew got hold of, bought back or not."""
-    out = crews(world)
+    what each crew got hold of, bought back or not. A crew at peace takes its toll instead."""
+    peace = truces.at_peace(world) if world.talks else {}
+    for crew_id, talks in sorted(peace.items()):
+        if world.institutions[crew_id].is_open:
+            truces.keep(world, world.institutions[crew_id], talks, arrived)
+    out = [c for c in crews(world) if c.id not in peace]
     if not out:
         return {}, {}
     rng = world.rng.stream("raids")
@@ -67,7 +72,7 @@ def raid(
     if sum(strength.values()) > most:  # the road has room for only so many raids
         strength = allocate(most, sorted(strength.items()), rng)
     watch = allocate(guarded(world), sorted(strength.items()), rng)  # guards face every crew
-    keeps = {owner: _reserve(world, owner) for owner in sorted({owner for owner, _ in arrived})}
+    keeps = {owner: reserve(world, owner) for owner in sorted({owner for owner, _ in arrived})}
     left = dict(arrived)
     lost: Counter[Asset] = Counter()
     held_up: dict[str, Counter[Asset]] = {}
@@ -104,7 +109,7 @@ def raid(
     return robbed, {crew: dict(sorted(units.items())) for crew, units in held_up.items()}
 
 
-def _reserve(world: World, owner: str) -> int:
+def reserve(world: World, owner: str) -> int:
     """Coin an owner won't part with today, however many crews are about."""
     return math.ceil(world.npcs[owner].traits.thrift * kit.coin_of(world, owner))
 

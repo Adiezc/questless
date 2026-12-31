@@ -191,6 +191,11 @@ EVENTS = {
     "raid_stopped": "The guards kept {name} from taking anything, and saved {units} units.",
     "raid_beaten": "{name} was kept from taking anything. The guards saved {units} units, and "
     "players on the road {kept}.",
+    "truce": "{holder} brokered a truce: {name} leaves the road alone until day {until}, for a "
+    "toll of {toll} coin a day.",
+    "truce_over": "The truce with {name} ran its course after {days} days.",
+    "truce_broken": "{name} broke the truce after {days} days: the last toll came to {paid} coin, "
+    "and robbing the road would have made about {robbing}.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
 }
 

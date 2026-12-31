@@ -70,7 +70,7 @@ async function refresh() {
 }
 
 // The further kinds in docs/QUESTS.md. This page shows them but has no buttons for doing them.
-const further = (job) => job.kind === "guard" || job.kind === "investigate";
+const further = (job) => ["guard", "investigate", "truce"].includes(job.kind);
 const held = (good) => player.goods[good] ?? 0;
 const coming = (good) => player.caravans.filter((c) => c.good === good).reduce((sum, c) => sum + c.qty, 0);
 const supplied = (job) => job.kind !== "transport" && !further(job); // you bring the goods yourself
@@ -192,7 +192,8 @@ function card(job) {
   const left = job.deadline - world.day; // it closes as this reaches 0, before that day's work
   const task = job.kind === "transport" ? `${job.qty} ${words(job.good)} hauled to market`
     : job.kind === "guard" ? `${job.qty} ${words(job.good)} guarded on the road`
-    : job.kind === "investigate" ? "someone to find a thief" : `${job.qty} ${words(job.good)}`;
+    : job.kind === "investigate" ? "someone to find a thief"
+    : job.kind === "truce" ? "a truce with the robbers" : `${job.qty} ${words(job.good)}`;
   const need = missing(job);
   const chain = why.get(job.id);
   const quote = job.quote;

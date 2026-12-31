@@ -70,6 +70,7 @@ KIND_LABEL = {
     ContractKind.TOWN_SUPPLY: ("Town order", ":material/shield:"),
     ContractKind.TRANSPORT: ("Transport job", ":material/local_shipping:"),
     ContractKind.GUARD: ("Guard job", ":material/swords:"),
+    ContractKind.TRUCE: ("Truce", ":material/handshake:"),
     ContractKind.INVESTIGATE: ("Investigation", ":material/search:"),
 }
 EVIDENCE_GROUP = {
@@ -203,6 +204,8 @@ def quest_title(c) -> str:
         return f"Haul {good.lower()} to market"
     if c.kind is ContractKind.GUARD:
         return f"Guard {good.lower()} on the road"
+    if c.kind is ContractKind.TRUCE:
+        return "Broker a truce with the raiders"
     if c.kind is ContractKind.INVESTIGATE:
         return f"Find who stole {good.lower()}"
     return f"{good} for {requester_label(c).split(',')[0]}"
@@ -657,6 +660,27 @@ with why_col:
                     args=(s.guard, c.id, int(hands)),
                     kwargs={"success": "{result} can set out today."},
                 )
+            elif c.kind is ContractKind.TRUCE and "agreed" in c.progress:
+                st.markdown(
+                    f"They agreed on **{c.progress['agreed']}** coin a day. The truce has held for "
+                    f"{c.progress['held']} days and can last until day {c.progress['until']}. "
+                    "You are paid when it ends."
+                )
+            elif c.kind is ContractKind.TRUCE:
+                for o in c.progress["offers"]:
+                    st.text(
+                        f"Day {o['day']}, {o['toll']} coin a day: the crew said "
+                        f"{'yes' if o['crew'] else 'too little'}, the owners said "
+                        f"{'yes' if o['owners'] else 'too much'}."
+                    )
+                toll = st.number_input("Toll, in coin a day", 1, value=50, key=f"toll-{c.id}")
+                st.button(
+                    "Propose it to both sides",
+                    icon=":material/handshake:",
+                    on_click=act,
+                    args=(s.propose_toll, c.id, int(toll)),
+                    kwargs={"success": "You have heard both answers."},
+                )
             elif c.kind is ContractKind.INVESTIGATE:
                 left = s.suspects(c.id)
                 st.markdown(
@@ -721,7 +745,7 @@ with why_col:
             with st.container(horizontal=True, gap="small"):
                 st.button(
                     "Deliver",
-                    disabled=c.kind is ContractKind.INVESTIGATE,  # it ends with a name
+                    disabled=c.kind in (ContractKind.INVESTIGATE, ContractKind.TRUCE),
                     type="primary",
                     icon=":material/inventory_2:",
                     on_click=act,

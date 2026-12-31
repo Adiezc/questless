@@ -770,12 +770,13 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         quests=parse_quests(data["quests"]) if "quests" in data else None,
         theft=parse_theft(data["theft"]) if "theft" in data else None,
     )
-    if cfg.quests and (terms := cfg.quests.investigate):
-        if cfg.theft is None:
-            raise ConfigError("quests.investigate: needs a [theft] table, or nobody ever steals")
-        if terms.coin < cfg.contracts.min_reward:
+    if cfg.quests and cfg.quests.investigate and cfg.theft is None:
+        raise ConfigError("quests.investigate: needs a [theft] table, or nobody ever steals")
+    for kind in ("investigate", "truce"):
+        terms = getattr(cfg.quests, kind, None)
+        if terms is not None and terms.coin < cfg.contracts.min_reward:
             raise ConfigError(
-                f"quests.investigate.coin: must be at least contracts.min_reward "
+                f"quests.{kind}.coin: must be at least contracts.min_reward "
                 f"({cfg.contracts.min_reward}), or none is ever posted"
             )
     if cfg.players and cfg.max_buy_share >= 1:

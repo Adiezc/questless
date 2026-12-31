@@ -74,6 +74,7 @@ day 0, so give a surprise crisis a neutral credit name.
 | `caravan` | `good`, `qty` | The day it arrives |
 | `guard` | `contract_id`, `hands` | How many can set out as things stand. For a [guard job](QUESTS.md#guard-the-road), which shows its `progress`: `hands`, `kept` and more. It is finished when enough goods are safe, so `deliver` only ends it early |
 | `look_into` | `contract_id`, `lead` | What is true of the thief, for an [investigation](QUESTS.md#investigate-a-theft). `lead` is `trade`, `hunger`, `market`, `tools` or `name`, one a day. `GET /v1/contracts/C-0001` lists the `suspects` left |
+| `propose_toll` | `contract_id`, `toll` | Whether the `crew` and the `owners` would live with that many coin a day, for a [truce job](QUESTS.md#broker-a-truce). One a day. If both would, the truce begins, and it pays by itself when it ends |
 | `accuse` | `contract_id`, `npc_id` | Whether it was them. Ends the investigation |
 | `give` | `to` (a player's id), `what` (`coin` or a good), `qty` | How many were given. For a [shared world](#several-players) with `may_give`, where `/v1/player` says how much coin you `may_give` |
 | `shock` | `effect`, `factor`, `duration`, `name`, `site` for `site_output`, and `good` for `hoarding`. `factor` is from 0 to 1,000,000, or above 1 and at most 10 for `hoarding` | Its name |
@@ -224,7 +225,8 @@ and ask for what came after it:
 When people are `hoarding`, the shock's `data` also has a `good`.
 A finished [guard job](QUESTS.md#guard-the-road) has `kept` in place of `delivered`, and can end
 when a day does. A solved [investigation](QUESTS.md#investigate-a-theft) has `named`, the person who did it. One
-that ended with the wrong name is `contract.expired`, with `accused`.
+that ended with the wrong name is `contract.expired`, with `accused`. A finished [truce](QUESTS.md#broker-a-truce) has
+`toll`, `held` (days) and `saved` (coin).
 
 In Python, `Simulation.events()` gives the same list without a server. In a
 [shared world](SHARED_WORLDS.md), `sim.seat("ada").events()` leaves out other people's trades.

@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from questless.contracts import cases, guarding
+from questless.contracts import cases, guarding, truces
 from questless.contracts.causes import build_chain
 from questless.contracts.model import SUPPLIES, Contract, ContractKind, Offer, Status
 from questless.contracts.needs import TRANSPORT, NeedState
@@ -131,6 +131,8 @@ class ContractBoard:
     def step(self, world: World) -> ContractTickReport:
         report = ContractTickReport()
         self.expire_and_cancel(world, report)
+        if world.talks:
+            truces.tidy(world)
         self.generate(world, report)
         self.measure_outcomes(world)
         report.live = len(self.live())
@@ -141,8 +143,9 @@ class ContractBoard:
     def expire_and_cancel(self, world: World, report: ContractTickReport) -> None:
         resolve_days = world.config.contracts.resolve_days
         for c in sorted(self.live(), key=lambda c: c.id):
-            if c.kind is ContractKind.GUARD:
-                ended = guarding.evening(world, c)
+            if c.kind in (ContractKind.GUARD, ContractKind.TRUCE):
+                kind = guarding if c.kind is ContractKind.GUARD else truces
+                ended = kind.evening(world, c)
                 if ended is Status.FULFILLED:
                     report.closed.append(c.id)
                 elif ended is not None:
@@ -243,6 +246,7 @@ class ContractBoard:
             *_candidates(world, self),
             *guarding.offers(world),
             *cases.offers(world),
+            *truces.offers(world),
         ]
         for cand in cands:
             if isinstance(cand, Candidate) and cand.covered_by and self._pool_gives_units(cand):
@@ -312,6 +316,8 @@ class ContractBoard:
         self.contracts[cid] = contract
         if offer.case is not None and world.crime is not None:
             world.crime.cases[cid] = offer.case
+        if offer.talks is not None:
+            world.talks[cid] = offer.talks
         return contract
 
     def _try_post(

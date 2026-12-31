@@ -11,6 +11,7 @@ wrong, the reward is locked away before anyone sees it, and
 | Kind | What goes wrong | What the player does | Needs |
 |---|---|---|---|
 | [Guard](#guard-the-road) | Pirates hold up goods on the way to market | Leads armed hands and keeps goods safe | A [pirate crew](INSTITUTIONS.md) |
+| [Truce](#broker-a-truce) | Pirates rob the road every day | Finds a toll both sides accept | A [pirate crew](INSTITUTIONS.md) |
 | [Investigate](#investigate-a-theft) | Hungry people steal food | Follows leads, then names who did it | A `[theft]` table |
 
 ## Guard the road
@@ -80,6 +81,70 @@ One scripted player took every guard job in `guarded_road.toml` for 200 days, on
 
 One player undid most of the crew's harm in this town. The crew never broke up: it lived on what
 got past the guards. The player's gain includes goods still in hand at that day's prices.
+
+## Broker a truce
+
+```toml
+[quests.truce]
+days = 14      # how long a truce lasts, if nothing breaks it (1 to 100)
+coin = 250     # most that a go-between is paid (at least contracts.min_reward)
+share = 0.5    # of what the truce saved the owners, up to that (above 0, at most 1)
+sure = 0.6     # share of what it makes by robbing that a crew would take without a fight (above 0, at most 1)
+rounds = 4     # proposals before the talks fail (1 to 10)
+```
+
+Every setting has the default shown. Try it with `questless run uneasy_truce`, or in Python:
+
+```python
+from questless import Simulation
+
+sim = Simulation.from_scenario("uneasy_truce")
+made = []                     # what the crew made each day, from its books
+while not sim.contracts("open"):
+    sim.step()
+    made.append(sim.institutions()["crew"]["books"]["income"])
+job = sim.contracts("open")[0]
+sim.accept(job.id)
+sim.propose_toll(job.id, round(0.8 * sum(made) / len(made)))  # {"crew": True, "owners": True}
+```
+
+- **When one is posted.** When a crew has robbed the road every day for a week, no other crew is about, and some toll
+  would suit both sides. The owners' guild asks and pays if it can, or else the town, unless it is short of its own reserve.
+- **What each side would accept.** The crew would take `sure` of what it made a day that week, because this coin comes
+  without a fight. The owners would pay up to what the raids cost them a day: ransom, and the worth of
+  what was carried off. Neither says so. But the crew's books are public, day by day, so you can work it out.
+- **Talking.** You name one toll a day, and hear whether the crew and the owners would live with it. If both
+  would, the truce begins the same day. After `rounds` proposals without a deal the talks fail, which costs reputation.
+- **During a truce.** The crew leaves the road alone. The owners who send goods that day share the toll by the worth of
+  what they send, and keep their usual reserve of coin.
+- **What breaks it.** If for three days running the toll came to less than `sure` of what a day's raid would have made,
+  the crew goes back to robbing. That happens when prices rise, more goods come by, the guards get weaker, or the owners
+  can't pay. So a low toll saves more a day, and a higher one may last longer.
+- **What you earn.** When the truce ends, you are paid `share` of what it saved the owners: what the raids used to cost them
+  a day, less the toll, for each day it held and no other crew robbed the road instead. You gain reputation if it
+  runs its course. In a shared world an agreed
+  truce doesn't count towards the jobs you may hold.
+- **What it teaches.** Each side has a point past which no deal is better than a deal. You do well by knowing
+  both points before you speak, and by leaving each side a reason to keep its word.
+- **Who can't.** Anyone who runs a crew or has a seat in one, and whoever joins one during the truce isn't paid.
+  Nobody asks for a truce with a crew that a player founded.
+  Two gaps are left: a friend with a seat in the crew can hold it back or drive it on in the week before, and where
+  players may found crews, one can spoil a truce by founding a second crew to rob the freed road.
+
+### What we measured
+
+One scripted player took every truce job in `uneasy_truce.toml` for 200 days, on 20 seeds (`experiments/truces.py`),
+and chose tolls from public records only. Standard errors are in brackets.
+
+| | Hungry days (all people) | Carried off | Paid to the crew | Truces, and cut short | Days of truce | The player earned |
+|---|---|---|---|---|---|---|
+| Nobody brokers | 1,869 (310) | 627 | 20,897 coin | 0 | 0 | 0 coin |
+| Guesses, from 200 coin down | 549 (22) | 67 | 15,302 | 8.4, 1.6 cut short | 105 | 1,210 (24) |
+| Names 62% of what the crew made | 573 (64) | 74 | 14,301 | 11.6, 6.9 cut short | 103 | 1,760 (32) |
+| Names 80% of what the crew made | 523 (38) | 51 | 14,798 | 8.9, 0.3 cut short | 123 | 1,180 (22) |
+
+Any truce spared the town most of the harm. Driving a hard bargain paid the go-between best, but the crew broke most of
+those truces. The crew still made about 70% of what it did by robbing, so paying it off never got rid of it.
 
 ## Investigate a theft
 
