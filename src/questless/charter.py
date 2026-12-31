@@ -103,6 +103,14 @@ class News:
 
 
 @dataclass(frozen=True)
+class Raids:
+    """Duty: rob goods on their way to market."""
+
+    reach: int  # units one member of the crew can stop a day
+    ransom: float  # share of what goods are worth that buys them back
+
+
+@dataclass(frozen=True)
 class IfItFails:
     """What happens to people's money when the institution collapses. Every charter must say."""
 
@@ -111,7 +119,7 @@ class IfItFails:
     remainder: str  # who gets anything left after that: "town" or "founder"
 
 
-DUTIES = ("deposits", "loans", "hearings", "courses", "cover", "news")
+DUTIES = ("deposits", "loans", "hearings", "courses", "cover", "news", "raids")
 
 
 @dataclass(frozen=True)
@@ -127,6 +135,7 @@ class Charter:
     courses: Courses | None = None
     cover: Cover | None = None
     news: News | None = None
+    raids: Raids | None = None
 
     @property
     def duties(self) -> tuple[str, ...]:
@@ -139,6 +148,8 @@ class CharteringConfig:
 
     players_may_found: bool = True
     players_may_work: bool = True  # hold a post, such as judge
+    players_may_raid: bool = False  # found a pirate crew, or work in one
+    watch: float = 0.5  # units a day one fit, armed guard keeps safe from raids
     max_per_player: int = 3  # institutions one player may have running at once
     min_treasury: int = 100  # least coin a player must put in
     min_wage: int = 1  # least any institution may pay its staff a day
@@ -186,7 +197,7 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
     if staff.wage < law.min_wage:
         raise ConfigError(f"{at}.wage: this world requires at least {law.min_wage}")
 
-    deposits = loans = hearings = courses = cover = news = None
+    deposits = loans = hearings = courses = cover = news = raids = None
     if "deposits" in table:
         at, d = f"{where}.deposits", table["deposits"]
         _keys(d, at, required=set(), optional={"fee_share"})
@@ -257,6 +268,13 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
             price=_pos_int(d["price"], f"{at}.price"),
             check_days=_pos_int(d["check_days"], f"{at}.check_days"),
         )
+    if "raids" in table:
+        at, d = f"{where}.raids", table["raids"]
+        _keys(d, at, required={"reach", "ransom"})
+        raids = Raids(
+            reach=_pos_int(d["reach"], f"{at}.reach"),
+            ransom=_fraction(d["ransom"], f"{at}.ransom"),
+        )
 
     return Charter(
         name=name,
@@ -270,6 +288,7 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
         courses=courses,
         cover=cover,
         news=news,
+        raids=raids,
     )
 
 
@@ -355,12 +374,14 @@ def parse_chartering(table: Any) -> CharteringConfig:
     default = asdict(CharteringConfig())
     _keys(table, "chartering", required=set(), optional=set(default))
     v = {**default, **table}
-    for k in ("players_may_found", "players_may_work"):
+    for k in ("players_may_found", "players_may_work", "players_may_raid"):
         if not isinstance(v[k], bool):
             raise ConfigError(f"chartering.{k}: expected true or false")
     law = CharteringConfig(
         players_may_found=v["players_may_found"],
         players_may_work=v["players_may_work"],
+        players_may_raid=v["players_may_raid"],
+        watch=_at_least(v["watch"], 0.0, "chartering.watch"),
         max_loan_fee=_fraction(v["max_loan_fee"], "chartering.max_loan_fee"),
         max_learning=_at_least(v["max_learning"], 0.0, "chartering.max_learning"),
         rescue_premium=_fraction(v["rescue_premium"], "chartering.rescue_premium"),

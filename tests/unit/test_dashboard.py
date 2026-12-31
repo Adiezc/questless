@@ -134,3 +134,17 @@ def test_a_player_can_edit_the_newspaper_from_the_dashboard():
     assert any("Your reporters found" in t.value for t in app.text)
     app.button(key=f"hold-{waiting[0]['id']}").click().run()
     assert not app.exception
+
+
+def test_a_player_can_join_the_pirates_from_the_dashboard():
+    sim = Simulation.from_scenario(SCENARIOS / "pirate_road.toml")
+    sim.step(2)
+    sim.take_post("crew")
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.run()
+    assert not app.exception
+    assert any("waiting to come down the road" in t.value for t in app.text)
+    assert any(m.label == "Carried off today" for m in app.metric)
+    app.button(key="spare-raid:food").click().run()
+    assert not app.exception

@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Pirate crews. A new duty, `raids`, for any institution: a crew robs goods on their way to market,
+  owners can pay to get them back, and the guards save more when they're fed and armed. Quests name
+  raids as a cause. Players can join or found one only where the world's law sets `players_may_raid`.
+  New scenario: `pirate_road.toml`.
 - Guilds players found. `found_guild` starts one with the player's own coin, `run_guild` changes its
   dues and what it offers, and `close_guild` ends it. People choose between guilds by who can help
   them and who charges less. Guide: [docs/GUILDS.md](docs/GUILDS.md).

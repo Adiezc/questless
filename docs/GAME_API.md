@@ -141,7 +141,7 @@ and ask for what came after it:
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
 | `guild.founded`, `guild.changed`, `guild.closed` | the guild, when a player founds, changes or closes one | its terms, except when closed |
-| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling` (`ruling_by` when a player was the judge), `failed` and others |
+| `institution.*` | the institution | depends on what happened: `opened`, `run`, `refused`, `ruling` (`ruling_by` when a player was the judge), `raided`, `failed` and others |
 
 When people are `hoarding`, the shock's `data` also has a `good`.
 

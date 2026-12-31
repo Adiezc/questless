@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any
 from questless.charter import FOUNDER_GETS, MEMBERS, SAVERS, Charter, Cover, Loans
 from questless.contracts.provenance import Evidence, measure
 from questless.sim.alloc import allocate, split
-from questless.sim.entities import NPC, TOWN, DailyRecord, institution_account
+from questless.sim.entities import NPC, TOWN, DailyRecord, Role, institution_account
 from questless.sim.guilds import loan_target, working_capital
 from questless.sim.ledger import Asset
 from questless.sim.mobility import expected_income, realised_income
@@ -150,6 +150,7 @@ class Event:
 
 EVENTS = {
     "opened": "{name} opened with {treasury} coin from {founder}.",
+    "took_to_the_road": "{name} took to the road with {treasury} coin to live on.",
     "supported": "{founder} gave {name} {coin} coin.",
     "appeal": "{name} asked for {coin} coin. Without it, it expects to fail around day {by}.",
     "rescue": "{founder} put {coin} coin into {name}. It still needs {left}.",
@@ -185,6 +186,9 @@ EVENTS = {
     "the last {days} days, against {usual} before the talk began.",
     "held": "{holder} kept a story about {good} out of {name}.",
     "refunded": "{name} gave {count} members {coin} of the {due} coin in premiums it never needed.",
+    "raided": "{name} began robbing the road: {units} units carried off and {coin} coin in ransom "
+    "on the first day.",
+    "raid_stopped": "The guards kept {name} from taking anything, and saved {units} units.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
 }
 
@@ -212,6 +216,9 @@ class InstitutionReport:
     cases: int  # waiting for a ruling here
     members: int  # people insured
     copies: int  # newspapers sold today
+    loot: int  # units robbed today and carried off
+    ransoms: int  # coin paid today to get goods back
+    raids_stopped: int  # units the guards saved today
     premiums: int
     claims_made: int  # coin claimed today
     claims_paid: int  # today, for claims made on any day
@@ -370,7 +377,8 @@ def found(world: World, inst_id: str, charter: Charter, founder: str) -> Institu
     world.institutions[inst_id] = inst
     _appoint(world, inst)
     inst.working = len(inst.staff)
-    tell(world, inst, "opened", treasury=charter.treasury, founder=founder)
+    kind = "took_to_the_road" if charter.raids else "opened"
+    tell(world, inst, kind, treasury=charter.treasury, founder=founder)
     return inst
 
 
@@ -569,7 +577,7 @@ def evening(
 ) -> dict[str, InstitutionReport]:
     """The rest of the institutions' day. ``received`` is relief, loans and savings paid out
     today, which don't count as earnings. Returns today's books."""
-    from questless.sim import press  # it uses this module
+    from questless.sim import press, raiders  # they use this module
 
     if not world.institutions:
         return {}
@@ -592,6 +600,7 @@ def evening(
         _enrol(world, inst)
         _insure(world, inst)
         press.publish(world, inst)
+        raiders.share_out(world, inst)
         _pay_player(world, inst)
     _save(world)
     reports = {}
@@ -697,13 +706,19 @@ def _write_off(world: World, inst: Institution, loan: Loan) -> None:
 
 
 def _appoint(world: World, inst: Institution) -> None:
-    """Fill empty seats with the most skilled people who hold no other post."""
+    """Fill empty seats with the most skilled people who hold no other post. A pirate crew gets the
+    poorest instead, and no guards."""
     free = inst.charter.staff.seats - len(inst.staff)
     if free <= 0:
         return
     busy = {n for i in world.institutions.values() for n in i.staff}
     pool = [n for n in world.npcs_in_order() if n.id not in busy]
-    pool.sort(key=lambda n: (-n.traits.skill, n.id))
+    if inst.charter.raids:
+        guards = {n.id for n in world.npcs_by_role(Role.GUARD)}
+        pool = [n for n in pool if n.id not in guards]
+        pool.sort(key=lambda n: (coin_of(world, n.id), n.id))
+    else:
+        pool.sort(key=lambda n: (-n.traits.skill, n.id))
     inst.staff += [n.id for n in pool[:free]]
 
 
@@ -1118,6 +1133,9 @@ def _report(world: World, inst: Institution) -> InstitutionReport:
         cases=_cases(world)[inst.id],
         members=len(inst.members),
         copies=t["copies"],
+        loot=t["loot"],
+        ransoms=t["ransoms"],
+        raids_stopped=t["raids_stopped"],
         premiums=t["premiums"],
         claims_made=t["claims_made"],
         claims_paid=t["claims_paid"],

@@ -275,6 +275,8 @@ def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
         raise ActionError(f"{inst_id!r} is taken")
     if parsed.town_grant:
         raise ActionError("charter.town_grant: only the town can give public money")
+    if parsed.raids and not law.players_may_raid:
+        raise ActionError("this world doesn't let players found pirate crews")
     if parsed.treasury < law.min_treasury:
         raise ActionError(f"charter.treasury: put in at least {law.min_treasury} coin")
     if world.ledger.balance(PLAYER, Asset.COIN) < parsed.treasury:
@@ -400,6 +402,8 @@ def take_post(world: World, institution_id: str) -> str:
     inst = _institution(world, institution_id)
     if (at := posts.held_by(world, PLAYER)) is not None:
         raise ActionError(f"you already hold a post at {at.id!r}")
+    if inst.charter.raids and not world.config.law.players_may_raid:
+        raise ActionError("this world doesn't let players join pirate crews")
     if not inst.staff:
         raise ActionError(f"{institution_id!r} has no seat to take")
     posts.take(world, inst, PLAYER)

@@ -38,6 +38,7 @@ if_it_fails = { grace_days = 5, pay_first = ["savers"], remainder = "town" }
 | `courses` | Teaches, so people produce more | `tuition`; `days`; `skill_gain`; `places` per teacher; `study_share` of the working day |
 | `cover` | Insures people against losing their work | `premium` a week; `pays` for each day out of work; `most_days` in one bad spell; `wait_days` after joining before a claim |
 | `news` | Checks rumours and sells what it found | `price` of a report; `check_days` of one reporter's work to check a rumour |
+| `raids` | Robs goods on their way to market | `reach`: units one member can stop a day; `ransom`: share of what goods are worth that buys them back |
 
 So a university that also lends to its students' town is one table with `courses` and `loans`. A
 name like "bank" means nothing to the engine; only the duties do.
@@ -160,6 +161,7 @@ sim.post_record("court")           # beside a replay where the usual rule decide
 | `courses` | Who gets the free places | Only people who want one and can pay |
 | `cover` | Who is refused insurance | You can't refuse a claim. Someone refused doesn't ask that insurer again |
 | `news` | Whether a checked story is printed tonight | You can hold it back, a day at a time, and are paid for the first. Its figures are brought up to date each night. You can't print anything the reporters didn't find |
+| `raids` | Which goods to leave alone today | You can't rob more than the crew could anyway, or join a crew unless the world allows it |
 
 - **You're paid for days when something you decided was carried out.** The person whose seat you
   took stays on as your deputy. On any other day the deputy does the work by the usual rule and
@@ -262,6 +264,48 @@ It has limits:
   world where [anyone can spread a rumour](STEERING.md), nobody knows who started it, so a founder can
   sell the answer to their own.
 
+## A pirate crew, and why it shouldn't be too greedy
+
+A crew is an institution like the others: a treasury, seats, wages and a way to fail. Its duty is to
+rob goods on their way from the farms and the mine.
+
+- **Guards save some of it.** Each one who is fed and armed keeps `watch` units a day safe. A hungry
+  guard saves less, and one without a usable weapon saves nothing.
+- **Owners can buy the rest back** for `ransom` of what it's worth. They keep their usual reserve of
+  coin whatever happens, so some can't pay.
+- **What isn't bought back leaves the town,** and quests that follow from the shortage say so. The
+  crew sells it for whatever coin outside traders have, which is often none.
+- **The crew keeps its starting coin and shares out the rest every night,** equally. A founder gets
+  back at most what they put in.
+- **The poorest people join,** and never guards. They keep their usual jobs, and nobody robs their own
+  shipmates.
+- **Nobody is asked to rescue one.** If it can't pay wages for `grace_days` it breaks up.
+
+[`pirate_road.toml`](../scenarios/pirate_road.toml) has a crew of five. We ran each version for 200
+days on 20 seeds, and compared each with the same seed without a crew. Standard errors are in brackets.
+
+| Version | Hungry days (all people) | Output | Carried off | Ransom paid | Crew broke up |
+|---|---|---|---|---|---|
+| No crew | 356 | 23,883 | 0 | 0 | - |
+| As it is: ransom is half the value | 1,672 more (315) | 20,582 | 682 units | 21,399 coin | 0 of 20 |
+| Ransom is a fifth of the value | 281 more (96) | 23,338 | 84 | 8,760 | 0 of 20 |
+| Ransom is the full value | 3,585 more (165) | 17,616 | 1,162 | 14,344 | 20 of 20, on days 111 to 164 |
+| No ransom: it takes everything it can | 59 fewer (16) | 24,838 | 598 | 0 | 20 of 20, on day 21 |
+| Half ransom, and guards twice as good (`watch = 1`) | 23 more (7) | 23,862 | 6 | 10,265 | 0 of 20 |
+
+- **A crew that asks for less lasts longer.** Asking full price emptied everyone's pockets, and then
+  there was nobody left to rob. It shared out 3,573 coin before it broke up. At half price the crew
+  shared out 12,487 and was still going.
+- **Pure theft doesn't pay here,** because outside traders have no coin to buy the loot. That crew
+  broke up in three weeks. The town was slightly less hungry afterwards, and we don't know why.
+- **Trouble feeds itself.** Robbed miners can't afford tools, so there's less ore and fewer weapons, and
+  guards without weapons save nothing.
+- **Better guards are worth a great deal.** Doubling what each one saves removed almost all the
+  extra hunger.
+
+A player can join the crew and have it leave food alone, or arm the guards by taking the town's quests
+for weapons. Neither is measured here.
+
 ## The world's law
 
 `[chartering]` limits what any charter may say, whoever writes it, and sets how careful people are
@@ -270,6 +314,8 @@ with their money. Everything has a default, so you can leave it out.
 | Setting | Default | Meaning |
 |---|---|---|
 | `players_may_work` | true | Whether players may hold posts |
+| `players_may_raid` | false | Whether players may found a pirate crew or work in one. A scenario can have crews either way |
+| `watch` | 0.5 | Units a day one fed, armed guard keeps safe from raids |
 | `players_may_found`, `max_per_player`, `min_treasury` | true, 3, 100 | Who may start one, how many at once, and with how much |
 | `min_wage`, `max_loan_fee` | 1, 0.25 | Least wage and dearest loan |
 | `max_court_fee`, `min_protected` | 20, 20 | Most a court may charge, and least coin it must leave someone |
@@ -310,6 +356,6 @@ more hunger.
 - There are no arguments, appeals against a ruling, or juries (M29).
 - A player can't be hired, judged or dismissed for how well they do the job.
 - Courts hear only overdue loans, not abandoned quests or disputes between players.
-- Guilds have [their own kind of charter](GUILDS.md), not duties in this one. There are no pirate
-  crews.
+- Guilds have [their own kind of charter](GUILDS.md), not duties in this one.
+- Pirates don't rob a player's caravans, and nobody hunts them down. The guards only protect the road.
 - Appeals ask only for coin. A bank can't ask you to get its borrowers working again.
