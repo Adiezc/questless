@@ -243,12 +243,11 @@ other towns quiet from day 120, for 480 days. Figures: [quiet_towns.md](../exper
 - **Close:** what people eat is within 7%, the price of the staple within 8%, and what the town makes of it
   within 12%. Hungry people a day differ by one or two in a hundred.
 - **Not close:** what crosses the roads, which for a single good can stop or be many times more, how much ore, tools
-  and weapons a town makes (up to double, and more for the rarest), and the prices of tools and weapons, which drift
+  and weapons a town makes (up to about double, and more for the rarest), and the prices of tools and weapons, which drift
   by up to 60%. A town's coin ends up to 28% away.
 - **Why:** a quiet town stays as it was, while one in full goes on changing trades and settling
   down. The earlier it falls quiet, the bigger the gap: after 60 days instead of 120, tools in the
   two valley realms cost about half what they should. So `after` is 120 unless you say otherwise.
-
 - **After waking:** expect more quests for a while. In Three Valleys, two towns that had been quiet for about 80
   days posted 82 between them in the next 60 days over 8 seeds, against 27 in the same towns never quiet. One
   seed made up almost half of the 82. The likely reason is that a quiet town makes too many tools and then drops back.
