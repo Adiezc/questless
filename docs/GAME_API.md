@@ -175,6 +175,7 @@ and ask for what came after it:
 | `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `became` (what the rule is now), `aim`, `before`, `during`, `reached` |
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `player.gave` | the good, or `coin` | `to`, `qty`. In a shared world, everyone sees it |
+| `player.left`, `player.arrived` | the other town | `load`. Only in a realm ([REALMS.md](REALMS.md)), from Python |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |
 | `guild.founded`, `guild.changed`, `guild.closed` | the guild, when a player founds, changes or closes one | its terms, except when closed |

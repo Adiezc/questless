@@ -126,17 +126,25 @@ class FundConfig:
 
 
 @dataclass(frozen=True)
+class TravelConfig:
+    """``[travel]``: what the player can take from town to town."""
+
+    carries: int = 20  # units of goods in all. Coin weighs nothing
+
+
+@dataclass(frozen=True)
 class RealmConfig:
     name: str
     description: str
     seed: int
     days: int
-    start: str  # where the player lives
+    start: str  # where the player starts
     towns: Mapping[str, ScenarioConfig]
     routes: tuple[RouteConfig, ...]
     trade: TradeConfig = TradeConfig()
     shocks: tuple[RouteShock, ...] = ()
     fund: FundConfig | None = None  # ``None``: each town keeps what it collects
+    travel: TravelConfig = field(default_factory=TravelConfig)
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,7 +220,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
         data,
         "realm file",
         required={"realm", "towns", "routes"},
-        optional={"trade", "shocks", "common_fund"},
+        optional={"trade", "travel", "shocks", "common_fund"},
     )
     top = data["realm"]
     _keys(top, "realm", required={"name", "seed", "days"}, optional={"description", "start"})
@@ -237,6 +245,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
             trade=_trade(data.get("trade", {})),
             shocks=_shocks(data.get("shocks", []), routes, towns),
             fund=_fund(data["common_fund"]) if "common_fund" in data else None,
+            travel=_travel(data.get("travel", {})),
         ),
         seed,
     )
@@ -307,6 +316,11 @@ def _trade(table: Any) -> TradeConfig:
             "trade.stock_days",
         ),
     )
+
+
+def _travel(table: Any) -> TravelConfig:
+    _keys(table, "travel", required=set(), optional={"carries"})
+    return TravelConfig(_up_to(MOST, table.get("carries", TravelConfig.carries), "travel.carries"))
 
 
 def _fund(table: Any) -> FundConfig:
@@ -381,13 +395,14 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
             }
             for s in config.shocks
         ],
+        "travel": dataclasses.asdict(config.travel),
         **({"common_fund": dataclasses.asdict(config.fund)} if config.fund else {}),
     }
 
 
 class Town(Simulation):
     """One town of a realm. It has a simulation's methods, except that only the realm moves time
-    and saves. The player acts in the town where they live."""
+    and saves. The player acts in the town where they are."""
 
     def __init__(self, realm: Realm, town_id: str, config: ScenarioConfig) -> None:
         super().__init__(build_world(config))
@@ -396,10 +411,11 @@ class Town(Simulation):
     def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
         if self.realm.moving:  # votes and dice acting by themselves; a replay does them again
             return super()._act(player, action, args)
-        if self.id != self.realm.config.start:
-            raise ActionError(
-                f"you live in {self.realm.config.start}, so you can't do this in {self.id}"
-            )
+        here = self.realm.here
+        if self.id != here:
+            trip = self.realm.journey
+            at = f"on the road to {trip.to}" if trip else f"in {here}"
+            raise ActionError(f"you are {at}, so you can't do this in {self.id}")
         entry = {"tick": self.day, "town": self.id, "action": action, "args": args}
         kept = json.loads(json.dumps(entry))  # the log must not change if the caller's table does
         result = super()._act(player, action, args)
@@ -434,12 +450,15 @@ class Realm:
     on_the_road: list[Shipment] = field(default_factory=list, init=False)
     shipments: list[Shipment] = field(default_factory=list, init=False)  # every one ever sent
     actions: list[dict[str, Any]] = field(default_factory=list, init=False)  # the player's
+    here: str | None = field(default=None, init=False)  # the player's town; ``None`` on the road
+    journey: Shipment | None = field(default=None, init=False)  # the player's, while on the road
     moving: bool = field(default=False, init=False)  # true while a day is being simulated
     day: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
         self.config = with_seed(self.config, self.config.seed)  # it may have been replaced
         self.towns = {}
+        self.here = self.config.start
         for town_id, cfg in sorted(self.config.towns.items()):
             houses = {r.id: self.config.trade.coin for r in self._routes_of(town_id)}
             wallet = cfg.player_wallet if town_id == self.config.start else 0
@@ -466,12 +485,56 @@ class Realm:
                 for town_id, town in self.towns.items():
                     posted[town_id] += Simulation.step(town)
                 self.day += 1
+                self._arrive()
                 self._trade()
                 self._share_taxes()
             finally:
                 self.moving = False
             self.check()
         return posted
+
+    def travel(
+        self, to: str, goods: Mapping[str, int] | None = None, coin: int | None = None
+    ) -> int:
+        """The player sets off by road for the town ``to``, with ``goods`` and with ``coin`` (all
+        they have unless you say). The rest stays theirs in the town they leave, and so do the jobs
+        they took on there, with their deadlines. Returns the day they arrive."""
+        if self.here is None or self.journey is not None:
+            raise ActionError("you are already on the road")
+        here = self.town(self.here)
+        self.town(to)
+        route = next((r for r in self._routes_of(self.here) if to in r.between), None)
+        if route is None or to == self.here:
+            raise ActionError(f"no road leads from {self.here} to {to}")
+        if not self.road_factor(route.id):
+            raise ActionError(f"the road from {self.here} to {to} is closed")
+        load = dict(sorted((goods or {}).items()))
+        for good, qty in load.items():
+            if good not in here.world.goods or good not in self.towns[to].world.goods:
+                raise ActionError(f"{good!r} isn't a good that both towns know")
+            if type(qty) is not int or qty < 1:
+                raise ActionError(f"goods: expected a whole number above 0 of {good}, got {qty!r}")
+        if sum(load.values()) > (most := self.config.travel.carries):
+            raise ActionError(f"you can carry at most {most} units of goods")
+        purse = here.world.ledger.balance(here._me, Asset.COIN)
+        if coin is not None and (type(coin) is not int or not 0 <= coin <= purse):
+            raise ActionError(f"can't take {coin!r} coin: you have {purse}")
+        args = {"to": to, "goods": dict(load), "coin": coin}
+        if taken := purse if coin is None else coin:
+            load[str(Asset.COIN)] = taken
+        here._apply(None, "set_off", {"to": to, "load": load})
+        arrives = self.day + route.days
+        self.journey = Shipment(route.id, self.here, to, self.day, arrives, load)
+        self.actions.append({"tick": self.day, "town": self.here, "action": "travel", "args": args})
+        self.here = None
+        return arrives
+
+    def _arrive(self) -> None:
+        if (trip := self.journey) is not None and trip.arrives <= self.day:
+            self.here, self.journey = trip.to, None
+            self.towns[trip.to]._apply(
+                None, "arrive", {"origin": trip.origin, "load": dict(trip.load)}
+            )
 
     def _trade(self) -> None:
         """The morning's trade: wagons unload everywhere, then set off. Which house goes first
@@ -741,9 +804,21 @@ class Realm:
             out[s.origin, s.to].update(s.load)
         return dict(out)
 
+    def player(self) -> dict[str, Any]:
+        """Where the player is, what they have with them, and what they left in other towns."""
+        trip = self.journey
+        owns = {t: _belongings(town) for t, town in self.towns.items()}
+        return {
+            "town": self.here,
+            "with_you": dict(trip.load) if trip else owns.pop(self.here or "", {}),
+            "elsewhere": {t: held for t, held in owns.items() if held},
+            **({"to": trip.to, "arrives": trip.arrives} if trip else {}),
+        }
+
     def summary(self) -> dict[str, Any]:
         return {
             "day": self.day,
+            "player": self.player(),
             "towns": {
                 t: {"name": self.config.towns[t].name, **town.summary()}
                 for t, town in self.towns.items()
@@ -762,8 +837,11 @@ class Realm:
         state = {
             "day": self.day,
             "towns": {t: town.world.state_hash() for t, town in self.towns.items()},
-            "road": [[s.route, s.to, s.arrives, sorted(s.load.items())] for s in self.on_the_road],
+            "road": [_on_road(s) for s in self.on_the_road],
             "actions": len(self.actions),
+            # Only for a player who has moved, so that older saves still match.
+            **({"here": self.here} if self.here != self.config.start else {}),
+            **({"journey": _on_road(self.journey)} if self.journey else {}),
         }
         return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
@@ -776,7 +854,7 @@ class Realm:
             crossed = town.world.ledger.crossings()
             balance.update({str(a): q for a, q in crossed["left"].items()})
             balance.subtract({str(a): q for a, q in crossed["arrived"].items()})
-        for s in self.on_the_road:
+        for s in [*self.on_the_road, *([self.journey] if self.journey else [])]:
             balance.subtract(s.load)
         if wrong := {a: q for a, q in sorted(balance.items()) if q}:
             raise ConservationError(f"left one town without reaching another: {wrong}")
@@ -818,7 +896,10 @@ class Realm:
             by_day[entry["tick"]].append(entry)
         for day in range(data["tick"] + 1):
             for entry in by_day[day]:
-                realm.town(entry["town"]).act(entry["action"], **entry["args"])
+                if entry["action"] == "travel":
+                    realm.travel(**entry["args"])
+                else:
+                    realm.town(entry["town"]).act(entry["action"], **entry["args"])
             if day < data["tick"]:
                 realm.step()
         if realm.state_hash() != data["state_hash"]:
@@ -827,3 +908,12 @@ class Realm:
                 f"{data.get('questless_version')}, running {__version__})"
             )
         return realm
+
+
+def _on_road(s: Shipment) -> list[Any]:
+    return [s.route, s.to, s.arrives, sorted(s.load.items())]
+
+
+def _belongings(town: Town) -> dict[str, int]:
+    held = town.world.ledger.holdings(town._me)
+    return {str(asset): qty for asset, qty in sorted(held.items()) if qty}

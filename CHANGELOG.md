@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- The player can travel between a realm's towns with coin and goods: `Realm.travel()`. `Realm.player()` says
+  where they are and what they left elsewhere. New events `player.left` and `player.arrived`.
 - Quests in a realm can name trouble in another town. `Realm.explain()` and `Realm.causes()` follow a shortage
   into the towns that used to send the goods, and name a road that closed. A realm file can extend another.
   New realm: `hard_winter.toml`.

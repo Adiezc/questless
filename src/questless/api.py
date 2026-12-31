@@ -272,7 +272,7 @@ class Simulation:
         if "player" in args:  # or somebody could act as another player
             raise ActionError("an action has no argument called 'player'")
         if action in ROAD_ACTIONS:  # or goods could arrive that no town had sent
-            raise ActionError("only the realm this town belongs to moves its wagons")
+            raise ActionError(f"only the realm this town belongs to does that ({action})")
         return self._apply(player, action, args)
 
     def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:

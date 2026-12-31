@@ -234,6 +234,13 @@ class EventLog:
             text = f"{_called(who)} gave {to} {qty} {_words(what)}."
             self._add(world.tick, "player.gave", what, text, who, to=to, qty=qty)
             return
+        if entry["action"] in ("set_off", "arrive"):
+            left, args = entry["action"] == "set_off", entry["args"]
+            town = args["to"] if left else args["origin"]
+            text = f"{_called(who)} {'left for' if left else 'arrived from'} {_words(town)}."
+            what = "player.left" if left else "player.arrived"
+            self._add(world.tick, what, town, text, who, load=args["load"])
+            return
         verb = {"buy": "bought", "sell": "sold", "caravan": "ordered"}.get(entry["action"])
         if verb is None:
             return

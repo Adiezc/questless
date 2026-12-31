@@ -259,17 +259,19 @@ def test_events_follow_a_town_from_the_start_or_later():
     assert sum(e["type"] == "player.bought" for e in events) == 1
 
 
-def test_the_player_lives_in_one_town_and_cannot_move_wagons():
+def test_the_player_acts_where_they_are_and_cannot_move_wagons():
     realm = Realm.from_file(THREE)
     realm.step(3)
     home, away = realm.town("harrow"), realm.town("anvil")
     assert home.player()["coin"] > 0 and away.player()["coin"] == 0
-    with pytest.raises(ActionError, match="you live in harrow"):
+    with pytest.raises(ActionError, match="you are in harrow"):
         away.buy("food", 1)
     for action, args in (
         ("wagon_in", {"house": "harrow-anvil", "load": {"food": 9}}),
         ("wagon_out", {"house": "harrow-anvil", "buy": {"food": 9}}),
         ("fund", {"coin": 100}),
+        ("set_off", {"to": "anvil", "load": {"coin": 1}}),
+        ("arrive", {"origin": "anvil", "load": {"coin": 100}}),
     ):
         with pytest.raises(ActionError, match="only the realm"):
             home.act(action, **args)
@@ -614,3 +616,89 @@ def test_a_realm_can_extend_another(tmp_path):
     (tmp_path / "a.toml").write_text("[realm]\nextends = 3\n")
     with pytest.raises(ConfigError, match="path of a file"):
         load_realm(tmp_path / "a.toml")
+
+
+def test_a_traveller_takes_coin_and_goods_along(tmp_path):
+    realm = Realm.from_file(THREE)
+    realm.step(5)
+    before = everything(realm)
+    home, away = realm.town("harrow"), realm.town("stonepit")
+    home.buy("food", 12)
+    coin = home.player()["coin"]
+    assert realm.travel("stonepit", {"food": 9}) == 7  # two days on the road
+    assert realm.player() == {
+        "town": None,
+        "with_you": {"coin": coin, "food": 9},
+        "elsewhere": {"harrow": {"food": 3}},
+        "to": "stonepit",
+        "arrives": 7,
+    }
+    for town in (home, away):
+        with pytest.raises(ActionError, match="on the road to stonepit"):
+            town.buy("food", 1)
+    with pytest.raises(ActionError, match="already on the road"):
+        realm.travel("harrow")
+    realm.check()
+    halfway = realm.save(tmp_path / "halfway.json")
+    assert Realm.load(halfway).player() == realm.player()
+    realm.step(2)
+    assert realm.here == "stonepit" and realm.journey is None
+    assert away.player()["coin"] == coin and away.player()["goods"] == {"food": 9}
+    with pytest.raises(ActionError, match="you are in stonepit"):
+        home.buy("food", 1)
+    realm.travel("anvil", coin=0)
+    realm.step(3)
+    assert realm.player()["with_you"] == {}
+    assert realm.player()["elsewhere"]["stonepit"]["food"] == 9
+    assert everything(realm)["coin"] == before["coin"]
+    again = Realm.load(realm.save(tmp_path / "there.json"))
+    assert again.state_hash() == realm.state_hash() and again.here == "anvil"
+    for town in realm.towns.values():
+        assert not any(town.audit().values())
+        town._replayed()  # each from its own log, wagons and traveller included
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"to": "harrow"}, "no road"),
+        ({"to": "stonepit"}, "closed"),
+        ({"to": "anvil", "goods": {"food": 21}}, "at most 20"),
+        ({"to": "anvil", "goods": {"food": 2}}, "you have 0"),
+        ({"to": "anvil", "goods": {"food": 0}}, "above 0"),
+        ({"to": "anvil", "goods": {"food": True}}, "above 0"),
+        ({"to": "anvil", "goods": {"coin": 5}}, "both towns know"),
+        ({"to": "anvil", "goods": {"moonrock": 5}}, "both towns know"),
+        ({"to": "anvil", "coin": 10**9}, "you have"),
+        ({"to": "anvil", "coin": -1}, "you have"),
+    ],
+)
+def test_journeys_that_cannot_be_made_change_nothing(data, args, message):
+    realm = Realm(changed(data, shocks=[snow(0, 9)]))
+    realm.step(2)
+    before = realm.state_hash()
+    with pytest.raises(ActionError, match=message):
+        realm.travel(**args)
+    assert realm.state_hash() == before and not realm.actions
+
+
+def test_a_road_that_closes_does_not_stop_somebody_already_on_it(data):
+    realm = Realm(changed(data, shocks=[snow(3, 9)]))
+    realm.step(2)
+    realm.travel("stonepit")
+    realm.step(2)
+    assert realm.here == "stonepit"
+    with pytest.raises(ActionError, match="closed"):
+        realm.travel("harrow")
+
+
+def test_events_tell_of_a_journey():
+    realm = Realm.from_file(THREE)
+    news = [realm.town(t).events() for t in ("harrow", "stonepit")]
+    realm.travel("stonepit")
+    realm.step(2)
+    told = [
+        [e["text"] for e in realm.town(t).events()[len(n) :] if e["type"].startswith("player.")]
+        for t, n in zip(("harrow", "stonepit"), news, strict=True)
+    ]
+    assert told == [["The player left for stonepit."], ["The player arrived from harrow."]]
