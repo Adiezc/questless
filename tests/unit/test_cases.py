@@ -75,6 +75,7 @@ def test_a_job_says_why_and_never_who(ready):
     thief = culprit(sim, c)
     name = sim.world.npcs[thief].name
     why = " ".join(sim.explain(c.id))
+    assert "theft from the Merchants Guild's people in 7 days" in c.reason
     assert "went hungry" in why and "was stolen from its people" in why
     told = [why, c.reason, sim.summarise(c.id), str(c), str(sim.graph(c.id)), str(sim.events())]
     assert not any(name in t or thief in t for t in told[:5])
@@ -203,7 +204,7 @@ def test_a_first_theft_is_not_called_a_repeat():
     sim = town(seed=3, theft={"chance": 1.0}, thefts=1, suspects=2)
     c = first_case(sim)
     times = next(e.value for e in c.provenance.chain if e.kind == "thefts")
-    assert times == 1 and "theft from the same" not in c.reason
+    assert times == 1 and " theft from " not in c.reason
     assert "from its people once in 7 days" in " ".join(sim.explain(c.id))
     assert [cases._nth(n) for n in (2, 3, 11, 21)] == ["2nd", "3rd", "11th", "21st"]
 

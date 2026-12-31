@@ -106,7 +106,8 @@ def _offer(world: World, theft: Stolen, terms: InvestigateTerms) -> Offer | None
     paid = decision(world, funder, cap, reward)
     victim, good = world.npcs[theft.victim], str(theft.good).replace("_", " ")
     who = world.config.labels.hungry
-    again = f", the {_nth(times)} theft from the same people in {terms.days} days"
+    whom = f"the {guild.name}'s people" if guild is not None else "people without a guild"
+    again = f", the {_nth(times)} theft from {whom} in {terms.days} days"
     again = again if times > 1 else ""
     return Offer(
         kind=ContractKind.INVESTIGATE,
