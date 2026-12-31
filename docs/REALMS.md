@@ -1,7 +1,7 @@
 # Realms: worlds of several towns
 
 Status: towns, roads, trade, causes that cross towns, travel, several players and quiet towns
-work. Not over HTTP yet (section 6).
+work, and so does a [founding promise](OUTLIVING.md#worlds-of-several-towns). Not over HTTP yet (section 6).
 
 ```python
 from questless import Realm
@@ -67,6 +67,13 @@ near = 1                     # a player keeps towns this many roads away in full
 [common_fund]                # optional, and worth having (section 4)
 every = 7                    # days
 share = 0.25                 # how far each town moves towards an equal treasury for each person
+
+[promise]                    # optional: what players are owed if whoever runs the realm stops. The same
+by = "Harbour Games"         # table as in a world file (OUTLIVING.md)
+notice_days = 90
+silence_days = 45
+licence = "CC-BY-4.0"
+successors = ["mira"]
 
 [[shocks]]                   # optional: something that slows or closes a road
 name = "Snow on the pass"
@@ -271,4 +278,4 @@ Use quiet towns for the background of a big world, and don't draw conclusions ab
 1. Quiet towns take about a tenth of the time, not none, and every town starts in full. Thousands of towns
    would need ones that skip days altogether, and ones that are only made when somebody gets there
    (M34.5 and M34.6).
-2. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.
+2. `questless serve`, `check` (`ark check` works), `export`, the dashboard and `--tales` only know single worlds.

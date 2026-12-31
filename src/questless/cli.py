@@ -36,7 +36,7 @@ import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 from questless import __version__, ark, bugreport, bundled, promise, starter
 from questless.api import Simulation
@@ -98,8 +98,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command")
 
     run = sub.add_parser("run", help="run a scenario headless and list its contracts")
-    run.add_argument("scenario", help="a built-in world's name, or a path to a .toml")
-    run.add_argument("--days", type=_days, help="days to simulate (default: the scenario's)")
+    run.add_argument(
+        "scenario", help="a built-in world's name, a path to a .toml, or the save of a realm"
+    )
+    run.add_argument(
+        "--days", type=_days, help="days to simulate (default: the scenario's, or 1 from a save)"
+    )
     run.add_argument("--seed", type=int, help="override the scenario seed")
     run.add_argument("--json", action="store_true", help="machine-readable output")
     run.add_argument("--save", metavar="PATH", help="write a save file at the end")
@@ -478,10 +482,17 @@ def _credits(args: argparse.Namespace) -> int:
 
 
 def _promise(args: argparse.Namespace) -> int:
-    from questless.config import load_scenario
+    from questless.config import ScenarioConfig, load_scenario
+    from questless.realm import RealmConfig, load_realm, parse_realm
 
     try:
-        cfg = load_scenario(bundled.find_scenario(args.scenario))
+        cfg: ScenarioConfig | RealmConfig
+        if saved := _saved_realm(args.scenario):
+            cfg = parse_realm(saved["realm"])
+        elif _is_realm(args.scenario):
+            cfg = load_realm(bundled.find_realm(args.scenario))
+        else:
+            cfg = load_scenario(bundled.find_scenario(args.scenario))
     except BAD_INPUT as exc:
         return _bad_input(args.scenario, exc)
     print(cfg.name)
@@ -510,7 +521,7 @@ def _ark(args: argparse.Namespace) -> int:
             _say("It holds everything players did, their private trades and votes too.")
             for line in made.manifest["left_out"]:
                 _say(f"Left out: {line}")
-            if ark.is_large(made.manifest["files"][ark.WORLD]["size"], made.manifest["day"]):
+            if made.large:
                 _say("This is a very large world, so opening or checking it takes --large.")
             _say(f"Try it: questless ark drill {_quoted(Path(args.out))}")
             return 0
@@ -529,6 +540,9 @@ def _ark(args: argparse.Namespace) -> int:
             )
             _say(f"Opened {checked.ark.name} in {args.folder}, on day {checked.world.tick}.")
             _say(f"Run it: python {_quoted(Path(args.folder, 'play.py'))}")
+            if isinstance(checked.world, Realm):
+                _say("Each run takes it on by a day, or more with --days. A server that players")
+                _say("join is still up to the game: Questless has none for several towns yet.")
             _say("That runs the engine from the ark. Only do it if you trust who gave it to you.")
             if args.keeper:
                 _say(f"{args.keeper} keeps it now, and the promise binds them as well.")
@@ -583,6 +597,8 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
             else "The seal does NOT fit. Either this isn't the history it was made for, or whoever "
             "ran the world lost its seal key since and had to make a new one."
         )
+    elif isinstance(world, Realm):
+        _say("This can't tell whether somebody made up another history.")
     elif world.original.promise:
         _say(
             "This can't tell whether somebody made up another history. A seal that a player "
@@ -613,15 +629,32 @@ def _is_realm(name: str) -> bool:
         return False  # reading it as a world says what's wrong
 
 
+def _saved_realm(name: str) -> dict[str, Any] | None:
+    try:
+        text = Path(name).read_text(encoding="utf-8")
+        data = json.loads(text) if text.startswith("{") else None
+    except (OSError, ValueError, RecursionError):
+        return None  # reading it as a world says what's wrong
+    return data if isinstance(data, dict) and data.get("format") == REALM_FORMAT else None
+
+
 def _run_realm(args: argparse.Namespace) -> int:
     if args.story or args.tales or args.causes:
         print("--story, --tales and --causes don't work with a realm yet", file=sys.stderr)
         return 2
     try:
-        realm = Realm.from_file(args.scenario, seed=args.seed)
+        if saved := _saved_realm(args.scenario):
+            if args.seed is not None:
+                raise ValueError("a save keeps the seed it began with, so leave out --seed")
+            realm = Realm.from_save(saved)
+        else:
+            realm = Realm.from_file(args.scenario, seed=args.seed)
+    except ReplayMismatch as exc:
+        print(f"replay FAILED: {exc}", file=sys.stderr)
+        return 1
     except BAD_INPUT as exc:
         return _bad_input(args.scenario, exc)
-    days = args.days if args.days is not None else realm.config.days
+    days = args.days if args.days is not None else 1 if saved else realm.config.days
     started = time.perf_counter()
     realm.step(days)
     elapsed = time.perf_counter() - started
@@ -632,13 +665,13 @@ def _run_realm(args: argparse.Namespace) -> int:
         print(json.dumps({**data, "runtime_s": round(elapsed, 3)}, indent=2))
         return 0
     cfg = realm.config
-    print(f"Questless · {cfg.name} · seed {cfg.seed} · {days} days in {elapsed:.2f}s")
+    _say(f"Questless · {cfg.name} · seed {cfg.seed} · {days} days in {elapsed:.2f}s")
+    if saved:
+        print(f"It is day {realm.day} now." + ("" if args.save else " Not saved: add --save."))
     if cfg.description:
-        print(cfg.description)
+        _say(cfg.description)
     for s in cfg.shocks:
-        print(
-            f"  road: {s.name} ({s.route}), day {s.start}-{s.start + s.duration - 1}, x{s.factor}"
-        )
+        _say(f"  road: {s.name} ({s.route}), day {s.start}-{s.start + s.duration - 1}, x{s.factor}")
     names = {t: c.name for t, c in cfg.towns.items()}
     for town_id, town in realm.towns.items():
         summary = town.summary()
@@ -667,7 +700,7 @@ def _words(good: str) -> str:
 
 
 def _run(args: argparse.Namespace) -> int:
-    if _is_realm(args.scenario):
+    if _is_realm(args.scenario) or _saved_realm(args.scenario):
         return _run_realm(args)
     try:
         sim = Simulation.from_scenario(args.scenario, seed=args.seed)

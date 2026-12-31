@@ -333,6 +333,28 @@ def test_a_huge_world_is_refused_before_it_is_read(one, monkeypatch):
         ark.read(one)
 
 
+@pytest.mark.parametrize("kind", ["inventory", "output", "recipes", "guilds", "professions"])
+def test_a_small_file_cannot_ask_for_a_great_deal(kind):
+    """Everybody in a trade gets their own copy of what the save lists once."""
+    save = persistence.to_save(Simulation.from_scenario("baseline").world)
+    ark._plausible(save, large=False)
+    many = {f"g{i}": 1 for i in range(6000)}
+    if kind in ("guilds", "professions"):
+        save["scenario"][kind], save["tick"] = many, 10_000
+    else:
+        save["scenario"]["professions"]["farmer"] |= {"count": 1000, kind: many}
+    with pytest.raises(ark.ArkError, match="--large"):
+        ark._plausible(save, large=False)
+    ark._plausible(save, large=True)
+
+
+@pytest.mark.parametrize("odd", [None, [], {"farmer": 3}, {"farmer": {"count": "x"}}])
+def test_what_has_the_wrong_form_is_left_for_the_world_to_refuse(odd):
+    save = persistence.to_save(Simulation.from_scenario("baseline").world)
+    save["scenario"]["professions"] = save["scenario"]["goods"] = odd
+    ark._plausible(save, large=False)
+
+
 def test_a_file_and_a_folder_of_one_name_are_refused(one):
     rewrite(one, {"game/a": b"x", "game/A/b": b"x"})
     with pytest.raises(ark.ArkError, match="folder of the same name"):

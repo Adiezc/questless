@@ -1,0 +1,16 @@
+# Shared Valleys with a founding promise: all its towns can outlive whoever runs them.
+# Expect: the same as shared_valleys, until somebody announces an end or takes over.
+# Read the promise in plain words with `questless promise lasting_valleys`. See docs/OUTLIVING.md.
+# SPDX-License-Identifier: MIT
+
+[realm]
+extends = "shared_valleys.toml"
+name = "Lasting Valleys"
+description = "Shared Valleys, run by a studio that has promised how it will let go of all three towns."
+
+[promise]                    # one for the whole realm. The same table as in a world file
+by = "Harbour Games"
+notice_days = 90             # real days between announcing the end and the end
+silence_days = 45            # real days without a sign of life before the studio counts as gone
+licence = "CC-BY-4.0"        # the terms on which others may carry the realm and its game on
+successors = ["mira"]        # asked first, and may take a copy at any time

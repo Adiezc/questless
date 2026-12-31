@@ -81,7 +81,7 @@ def test_a_town_in_a_realm_makes_no_promise_of_its_own():
         "towns": {"a": {"world": raw}, "b": {"world": load_raw(SCENARIOS / "baseline.toml")}},
         "routes": [{"between": ["a", "b"], "days": 2}],
     }
-    with pytest.raises(ConfigError, match="can't make its own"):
+    with pytest.raises(ConfigError, match="belongs in the realm file"):
         Realm(parse_realm(data))
 
 

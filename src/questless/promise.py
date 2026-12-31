@@ -32,13 +32,19 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 from questless.config import ConfigError, _keys, _one_of, _pos_int, parse_scenario, to_dict
 
 if TYPE_CHECKING:
     from questless.config import ScenarioConfig
+    from questless.realm import Realm, RealmConfig
     from questless.sim.world import World
+    from questless.steering import SteeringConfig
+
+    # What can make a promise: one world, or a realm of several towns, which makes one for them all.
+    Kept: TypeAlias = World | Realm
+    KeptConfig: TypeAlias = ScenarioConfig | RealmConfig
 
 SUCCESSORS, PLAYERS, KEEPER = "successors", "players", "keeper"
 LEAST_DAYS, MOST_DAYS = 7, 3650  # of notice and of silence
@@ -149,15 +155,22 @@ def parse_promise(table: Any) -> PromiseConfig:
     )
 
 
-def check_promise(cfg: ScenarioConfig) -> None:
+def _steerings(cfg: KeptConfig) -> dict[str, SteeringConfig | None]:
+    """Who steers, by town. One world is a town without a name."""
+    towns: Mapping[str, ScenarioConfig] = getattr(cfg, "towns", None) or {"": cfg}
+    return {t: c.steering for t, c in towns.items()}
+
+
+def check_promise(cfg: KeptConfig) -> None:
     """What only makes sense together with the rest of the world."""
     if cfg.promise is None or cfg.promise.power_passes_to == KEEPER:
         return
-    if cfg.steering is None or cfg.steering.vote is None:
-        raise ConfigError(
-            "promise.power_passes_to: players can only steer this world if it says how they vote "
-            "([steering.vote], docs/STEERING.md)"
-        )
+    for town, steering in _steerings(cfg).items():
+        if steering is None or steering.vote is None:
+            raise ConfigError(
+                f"promise.power_passes_to: players can only steer {town or 'this world'} if it "
+                "says how they vote ([steering.vote], docs/STEERING.md)"
+            )
 
 
 def promise_dict(promise: PromiseConfig) -> dict[str, Any]:
@@ -179,7 +192,7 @@ def standing_dict(standing: Standing) -> dict[str, Any]:
 # --- keeping it ---------------------------------------------------------------------------------
 
 
-def _promise(world: World) -> PromiseConfig:
+def _promise(world: Kept) -> PromiseConfig:
     if world.config.promise is None:
         raise ConfigError("this world made no promise (it has no [promise] table)")
     return world.config.promise
@@ -208,20 +221,20 @@ def _why(text: Any) -> str:
     return _text(text, "why", LONGEST_REASON)
 
 
-def _sign(world: World, now: date) -> None:
+def _sign(world: Kept, now: date) -> None:
     """Whoever runs the world did something on the day ``now``."""
     world.standing.last_sign = str(now)
     world.standing.latest = max(world.standing.latest or "", str(now))
 
 
-def check_in(world: World, today: str) -> str:
+def check_in(world: Kept, today: str) -> str:
     _promise(world)
     now = _date(today, "today")
     _sign(world, now)
     return str(now)
 
 
-def announce_end(world: World, last: str, why: str, today: str) -> str:
+def announce_end(world: Kept, last: str, why: str, today: str) -> str:
     promise = _promise(world)
     now, end = _date(today, "today"), _date(last, "last")
     why = _why(why)
@@ -242,7 +255,7 @@ def announce_end(world: World, last: str, why: str, today: str) -> str:
     return str(end)
 
 
-def call_off_end(world: World, today: str) -> str:
+def call_off_end(world: Kept, today: str) -> str:
     _promise(world)
     now = _date(today, "today")
     if world.standing.ending is None:
@@ -253,14 +266,15 @@ def call_off_end(world: World, today: str) -> str:
 
 
 def hand_over(
-    world: World,
+    world: Kept,
     keeper: str,
     why: str,
     today: str,
-    agreed: bool,
-    origin: str | None,
-    trust_clock: bool,
+    agreed: bool = False,
+    origin: str | None = None,
+    trust_clock: bool = False,
 ) -> str:
+    """Record who has taken over. ``pass_power`` does the rest."""
     from questless.steering import _person
 
     promise, now = _promise(world), _date(today, "today")
@@ -284,18 +298,17 @@ def hand_over(
     world.standing.keepers.append(Keeper(keeper, str(now), world.tick, why, origin))
     world.standing.ending = None
     _sign(world, now)
-    _pass_power(world, promise, keeper)
     return keeper
 
 
-def _pass_power(world: World, promise: PromiseConfig, keeper: str) -> None:
+def pass_power(world: World, to: str, keeper: str) -> None:
     """The last keeper steers no more. ``world.original`` stays as it was, as with votes."""
     from questless.steering import Window
 
     steering = world.config.steering
     if steering is None:  # whoever runs the world decides, so there is nothing to take away
         return
-    if promise.power_passes_to == PLAYERS:
+    if to == PLAYERS:
         assert steering.vote is not None  # check_promise
         vote = replace(steering.vote, window=Window(world.tick))
         steering = replace(steering, studio=None, campaign=None, vote=vote)
@@ -310,14 +323,14 @@ def _pass_power(world: World, promise: PromiseConfig, keeper: str) -> None:
     world.config = replace(world.config, steering=steering)
 
 
-def silent_for(world: World, today: date) -> int | None:
+def silent_for(world: Kept, today: date) -> int | None:
     """Real days since whoever keeps the world last gave a sign of life. ``None`` if this copy never
     recorded one."""
     seen = world.standing.last_sign
     return None if seen is None else max((today - _date(seen, "last_sign")).days, 0)
 
 
-def wrong_clock(world: World, today: date) -> str | None:
+def wrong_clock(world: Kept, today: date) -> str | None:
     """What to say if the last sign of life is still to come, so that some clock was wrong. Nothing
     can be granted then: a copy that is given away can't be taken back."""
     seen = world.standing.last_sign
@@ -329,7 +342,7 @@ def wrong_clock(world: World, today: date) -> str | None:
     )
 
 
-def _running(world: World, today: date) -> str | None:
+def _running(world: Kept, today: date) -> str | None:
     """What still stands in the way once the last sign of life is known to have a wrong date: an end
     that was announced and hasn't come, unless that was said on a wrong date too."""
     ending = world.standing.ending
@@ -340,17 +353,17 @@ def _running(world: World, today: date) -> str | None:
     return f"it was promised to run until {ending.last}, so it can be carried on after that"
 
 
-def gone_silent(world: World, today: date) -> bool:
+def gone_silent(world: Kept, today: date) -> bool:
     quiet = silent_for(world, today)
     return quiet is None or quiet >= _promise(world).silence_days
 
 
-def has_ended(world: World, today: date) -> bool:
+def has_ended(world: Kept, today: date) -> bool:
     ending = world.standing.ending
     return ending is not None and today > _date(ending.last, "last")
 
 
-def still_kept(world: World, today: date) -> str | None:
+def still_kept(world: Kept, today: date) -> str | None:
     """Why nobody may take this world over yet, as far as this copy knows, or ``None``."""
     if wrong := wrong_clock(world, today):
         return wrong
@@ -373,7 +386,7 @@ def still_kept(world: World, today: date) -> str | None:
     )
 
 
-def may_copy(world: World, player: str | None, today: date) -> bool:
+def may_copy(world: Kept, player: str | None, today: date) -> bool:
     """Whether a player may take a whole copy today. ``None`` is whoever runs the world."""
     if player is None:
         return True
@@ -391,7 +404,7 @@ def may_copy(world: World, player: str | None, today: date) -> bool:
 # --- in words -----------------------------------------------------------------------------------
 
 
-def describe(cfg: ScenarioConfig, keeper: str | None = None) -> list[str]:
+def describe(cfg: KeptConfig, keeper: str | None = None) -> list[str]:
     """The promise, one sentence or two each, for players to read before they join. ``keeper`` is
     whoever has taken the world over, and is bound by it now."""
     p = cfg.promise
@@ -429,19 +442,19 @@ def describe(cfg: ScenarioConfig, keeper: str | None = None) -> list[str]:
         out.append(f"Once it has closed, only {who} may carry it on.")
     if p.power_passes_to == PLAYERS:
         out.append("Whoever does, the players decide by vote what happens to it from then on.")
-    elif cfg.steering is not None and (cfg.steering.studio or cfg.steering.campaign):
+    elif any(s and (s.studio or s.campaign) for s in _steerings(cfg).values()):
         out.append(f"Whoever does takes the place of {by} in deciding what happens to it.")
     out.append(
         f"It may {'keep its name' if p.keeps_name else 'be carried on only under another name'}. "
         f"Terms: {p.licence}."
     )
-    if cfg.players is not None:
+    if cfg.players is not None and not hasattr(cfg, "towns"):  # the server for one world has keys
         out.append("Your key opens your place in a copy too, wherever it runs.")
     out.append("No vote can change this promise, and it binds whoever carries the world on.")
     return out
 
 
-def news(world: World, today: date | None = None) -> list[str]:
+def news(world: Kept, today: date | None = None) -> list[str]:
     """How the promise stands, in words."""
     s, out = world.standing, []
     for k in s.keepers:
@@ -537,7 +550,7 @@ def seal_matches(world: World, given: str, key: SealKey) -> bool:
     )
 
 
-def public(world: World, today: date) -> Mapping[str, Any]:
+def public(world: Kept, today: date) -> Mapping[str, Any]:
     """Everything about the promise that everybody may read."""
     promise = world.config.promise
     if promise is None:

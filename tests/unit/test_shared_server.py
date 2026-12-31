@@ -226,6 +226,7 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
     tries["set_off"] = {"to": "a", "load": {"coin": 9}}
     tries["arrive"] = {"origin": "a", "load": {"coin": 9}}
     tries |= {"fall_quiet": {}, "wake": {}}
+    tries["pass_power"] = {"to": "keeper", "keeper": "ada"}
     tries |= {"check_in": {"today": "2032-01-01"}, "call_off_end": {"today": "2032-01-01"}}
     tries["announce_end"] = {"last": "2033-01-01", "why": "x", "today": "2032-01-01"}
     tries["hand_over"] = {"keeper": "ada", "why": "x", "today": "2032-01-01"}
