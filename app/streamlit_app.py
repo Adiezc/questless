@@ -75,6 +75,7 @@ EVIDENCE_GROUP = {
     "input_shortage": ("cause", "Effect"),
     "hunger": ("cause", "Effect"),
     "price_spike": ("cause", "Market"),
+    "stocking_up": ("cause", "Market"),
     "transport_backlog": ("cause", "Bottleneck"),
     "unfilled_demand": ("cause", "Shortage"),
     "need_persisted": ("cause", "Need"),

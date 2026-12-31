@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from questless.config import hoarded
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN
 from questless.sim.ledger import Asset
@@ -45,11 +46,26 @@ class MarketReport:
     unaffordable: int  # wanted but not affordable: poverty
     tax: int
     exported: int = 0  # bought by outside traders after the market cleared
+    put_by: int = 0  # units of ``demand`` nobody would have asked for if they weren't hoarding
 
 
 def stock_target(world: World, npc: NPC, good: Asset) -> int:
     """How many units of ``good`` this NPC wants on hand: food and inputs for ``stock_days``,
-    plus one spare of its equipment."""
+    plus one spare of its equipment. More while word of a shortage has people hoarding it."""
+    target = usual_target(world, npc, good)
+    if target and world.modifiers.shocks:
+        target = hoarded(target, world.modifiers.hoarding(good, world.tick))
+    return target
+
+
+def anyone_wants_more(world: World, good: Asset, factor: float, than: float = 1.0) -> bool:
+    """Whether hoarding at ``factor`` makes anybody want even one more unit than at ``than``."""
+    usual = {usual_target(world, npc, good) for npc in world.npcs_in_order()}
+    return any(hoarded(units, factor) > hoarded(units, than) for units in usual)
+
+
+def usual_target(world: World, npc: NPC, good: Asset) -> int:
+    """``stock_target`` when nobody is hoarding."""
     pc = world.config.professions[npc.profession]
     days = npc.traits.stock_days
     target = 0
@@ -136,7 +152,8 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
     ledger = world.ledger
     asks: list[tuple[str, int]] = []
     bids: list[tuple[str, int]] = []
-    unaffordable = 0
+    unaffordable = put_by = 0
+    hoarding = world.modifiers.hoarding(good, world.tick) > 1
     for npc in world.npcs_in_order():
         held = ledger.balance(npc.account, good)
         target = stock_target(world, npc, good)
@@ -150,6 +167,8 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
                 _add(_rec(npc).unaffordable, good, want - bid)
             if bid:
                 bids.append((npc.id, bid))
+                if hoarding:  # the same purse, but wanting only the usual stock
+                    put_by += bid - min(bid, max(usual_target(world, npc, good) - held, 0))
 
     supply = sum(q for _, q in asks)
     demand = sum(q for _, q in bids)
@@ -190,6 +209,7 @@ def _clear_good(world: World, good: Asset) -> MarketReport:
         unfilled=demand - traded,
         unaffordable=unaffordable,
         tax=tax_total,
+        put_by=put_by,
     )
 
 

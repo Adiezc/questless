@@ -67,8 +67,16 @@ the original design; the differences are listed at the end.
 ## Story desk
 
 Off unless a scenario has a `[story]` table. The `press` action starts one of the listed pressures as
-an ordinary shock, and costs `strength × |1 - factor| × days × places` points. Rules in
+an ordinary shock, and costs `strength × |1 - factor| × days × places` points. A `hoarding` pressure
+costs `min(days, strength × (factor - 1) × usual stock ÷ daily use)`. Rules in
 [STORY_DESK.md](STORY_DESK.md).
+
+## Hoarding
+
+- A `hoarding` shock multiplies every NPC's stock target for one good by its factor (above 1, at most 10),
+  rounded down. Of several running for a good, only the largest counts.
+- Everything that reads the stock target follows: asks, bids, exports, producers' unsold stock, the
+  food reserve, guild loan sizes, what a player can buy and whether a quest can be met at all. Contract quantities use the target without hoarding.
 
 ## Needs
 
@@ -120,6 +128,10 @@ The reward is escrowed before the contract is posted.
     percentage points in producers' broken-equipment or hunger share. Each rise recurses into
     tools or food.
   - **Crafted goods:** a ≥15-point rise in crafters' idle share recurses into the inputs.
+  - **Stocking up:** only for a good people are hoarding. The market counts the units each buyer asked for
+    beyond what the same buyer, with the same coin and stock, would have asked for without the shock. If
+    that is over 20% of what was asked for in the last 3 days (or since the word got out), the hoarding shock is
+    a cause. Haul contracts check this too.
   - **Price spike:** ≥125% of the baseline price.
 - **Lineage:** the most recent contract for an upstream good becomes the parent.
 - **Verification:** measured evidence stores `(metric key, tick)`; `verify()` recomputes value
@@ -135,7 +147,7 @@ The reward is escrowed before the contract is posted.
     shocks. **Not needed:** the quest is posted anyway, though it may be smaller.
   - Any player action other than a shock, on or before the quest's day, gives "can't tell".
 - **Quest summary:** the middle step prefers evidence for the contract's good, in order of
-  production drop, transport backlog, price spike and unfilled demand. If only an upstream
+  production drop, transport backlog, stocking up, price spike and unfilled demand. If only an upstream
   good has such evidence, its own name labels the quoted numbers. Funding still names the
   contract's good and quantity.
 
