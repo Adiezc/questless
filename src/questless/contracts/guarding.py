@@ -13,13 +13,15 @@ safe from what the crew would have got away with, after the town's guards have d
 
 The pay is for units kept safe and nothing else, so a quiet road pays nothing. The job ends when
 enough are safe, when the player hands it in, when its time is up, or when nobody robs that good any
-more. Those who rob the road can't be paid to guard it.
+more. Those who rob the road can't be paid to guard it, and nobody is paid to stop a crew that a
+player founded.
 """
 
 from __future__ import annotations
 
 import math
 from collections import Counter
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from questless.contracts.causes import RECENT_DAYS, ROBBED, raid_chain
@@ -32,8 +34,8 @@ from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.quests import GuardTerms
-    from questless.sim.transport import TransportReport
-    from questless.sim.world import World
+    from questless.sim.institutions import Institution
+    from questless.sim.world import TickStats, World
 
 
 # --- posting --------------------------------------------------------------------------------------
@@ -43,7 +45,7 @@ def offers(world: World) -> list[Offer]:
     terms = _terms(world)
     if terms is None or world.tick + 1 < RECENT_DAYS:
         return []
-    found = [_offer(world, good, terms) for good in world.goods if _held_up_often(world, good)]
+    found = [_offer(world, good, terms) for good in world.goods]
     return [o for o in found if o is not None]
 
 
@@ -52,15 +54,15 @@ def _terms(world: World) -> GuardTerms | None:
     return quests.guard if quests else None
 
 
-def _held_up_often(world: World, good: Asset) -> bool:
-    lost = measure(world, ("held_up", str(good), RECENT_DAYS), world.tick)
-    made = measure(world, ("produced", str(good), RECENT_DAYS), world.tick)
-    return lost > 0 and lost >= ROBBED * made
-
-
 def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
-    """``None`` when nobody sends the good by road any more. An offer nobody can pay for has a
-    reward of 0, and the board counts it."""
+    """``None`` when too little is held up, or nobody sends the good by road any more. An offer
+    nobody can pay for has a reward of 0, and the board counts it."""
+    crews = _busy_crews(world, good)
+    a_day = measure(world, ("held_up", str(good), RECENT_DAYS, *crews), world.tick)
+    if not a_day or a_day < ROBBED * measure(
+        world, ("produced", str(good), RECENT_DAYS), world.tick
+    ):
+        return None
     owners = [
         n
         for n in world.npcs_in_order()
@@ -68,8 +70,9 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     ]
     if not owners:
         return None
-    a_day = measure(world, ("held_up", str(good), RECENT_DAYS), world.tick)
-    wanted = max(round(a_day * terms.days), 1)
+    # No more than one player's hands could keep safe in time.
+    in_time = terms.hands * terms.hold * (world.config.contracts.deadline_days - 1)
+    wanted = max(min(round(a_day * terms.days), in_time), 1)
     each = world.unit_price(good) * terms.pay
 
     guild_ids = {n.guild_id for n in owners}
@@ -91,8 +94,7 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     qty = min(wanted, int(cap // each))
     reward = min(round(qty * each), cap)
     requester = guild_account(guild.id) if guild is not None else TOWN
-    crews = _busy_crews(world)
-    since = _since(world, good)
+    since = _since(world, good, crews)
     chain = []
     if qty > 0:
         paid = Evidence(
@@ -119,27 +121,36 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     )
 
 
-def _busy_crews(world: World) -> list[str]:
-    books = [s.institutions for s in world.stats[-RECENT_DAYS:]]
-    crews = [i for i, inst in sorted(world.institutions.items()) if inst.charter.raids]
-    return [i for i in crews if any(i in b and b[i].income for b in books)]
+def _crews(world: World) -> list[str]:
+    """Crews nobody here founded. Guarding against one a player founded is never paid for, or two
+    friends could rob the road and be paid to guard it."""
+    insts = sorted(world.institutions.items())
+    return [i for i, inst in insts if inst.charter.raids and inst.founder == TOWN]
 
 
-def _since(world: World, good: Asset) -> int:
+def _busy_crews(world: World, good: Asset) -> list[str]:
+    """Those that got hold of some of the good lately."""
+    days = world.stats[-RECENT_DAYS:]
+    return [c for c in _crews(world) if any(_held_up(s, good, [c]) for s in days)]
+
+
+def _held_up(day: TickStats, good: Asset, crews: list[str]) -> int:
+    if day.transport is None:
+        return 0
+    return sum(day.transport.held_up.get(c, {}).get(good, 0) for c in crews)
+
+
+def _since(world: World, good: Asset, crews: list[str]) -> int:
     """The first day of the robberies, allowing for a day without."""
     first = calm = 0
     for s in reversed(world.stats):
-        if s.transport and _taken_from(s.transport, good):
+        if _held_up(s, good, crews):
             first, calm = s.tick, 0
         elif calm:
             break
         else:
             calm = 1
     return first
-
-
-def _taken_from(trip: TransportReport, good: Asset) -> int:
-    return trip.robbed.get(good, 0) + trip.ransomed.get(good, 0)
 
 
 def _reason(world: World, good: Asset, a_day: float, qty: int, crews: list[str]) -> str:
@@ -173,43 +184,65 @@ def gear(world: World) -> tuple[Asset | None, float]:
     return None, 0.0
 
 
-def able(world: World, contract: Contract, hands: int) -> int:
-    """How many of ``hands`` the player can feed and arm today."""
-    holder = contract.accepted_by or ""
+def muster(
+    world: World, holder: str, asked: Mapping[str, int] | None = None
+) -> dict[str, tuple[int, int]]:
+    """By job: how many of the hands this player means to lead can be fed and armed today, and how
+    many weapons their work will wear out. What one job takes, another can't have. ``asked`` is
+    what they are thinking of leading instead, by job."""
+    terms = _terms(world)
+    if terms is None or takes_part_in_raids(world, holder):
+        return {}
     weapon, wear = gear(world)
-    needs, p = world.config.needs, contract.progress
-    in_use = p.get("used", 0) > p.get("hand_days", 0) * wear + 1e-9
-    for n in range(hands, 0, -1):
-        takes = Counter({needs.staple: n * needs.food_per_day})
-        if weapon is not None:
-            takes[weapon] += n - in_use
-        if all(world.ledger.balance(holder, good) >= qty for good, qty in takes.items()):
-            return n
-    return 0
+    staple, a_day = world.config.needs.staple, world.config.needs.food_per_day
+    left = {good: world.ledger.balance(holder, good) for good in {staple, weapon or staple}}
+    out = {}
+    for c in _taken(world):
+        if c.accepted_by != holder:
+            continue
+        worked, used = c.progress.get("hand_days", 0), c.progress.get("used", 0)
+        in_use = used > worked * wear + 1e-9  # one weapon that isn't worn out yet
+        hands = (asked or {}).get(c.id, c.progress.get("hands", 0))
+        for n in range(hands, 0, -1):
+            worn = max(math.ceil((worked + n) * wear - 1e-9) - used, 0) if weapon else 0
+            takes = Counter({staple: n * a_day})
+            if weapon is not None:
+                takes[weapon] += max(n - in_use, worn)
+            if all(left[good] >= qty for good, qty in takes.items()):
+                out[c.id] = (n, worn)
+                left = {good: qty - takes[good] for good, qty in left.items()}
+                break
+    return out
 
 
 def set_out(world: World, consumed: Counter[Asset]) -> None:
     """In the morning: feed and arm the hands each player leads today."""
-    weapon, wear = gear(world)
+    weapon, _ = gear(world)
     staple, a_day = world.config.needs.staple, world.config.needs.food_per_day
-    for c in _taken(world):
+    taken = _taken(world)
+    ready: dict[str, tuple[int, int]] = {}
+    for holder in sorted({c.accepted_by or "" for c in taken}):
+        ready |= muster(world, holder)
+    for c in taken:
         p, holder = c.progress, c.accepted_by or ""
-        out = 0
-        if p.get("hands") and not takes_part_in_raids(world, holder):
-            out = able(world, c, p["hands"])
-        p["out"] = out
-        if not out:
+        p["out"], worn = ready.get(c.id, (0, 0))
+        if not p["out"]:
             continue
         p["days"] = p.get("days", 0) + 1
-        p["hand_days"] = p.get("hand_days", 0) + out
-        eaten = out * a_day
+        p["hand_days"] = p.get("hand_days", 0) + p["out"]
+        p["used"] = p.get("used", 0) + worn
+        eaten = p["out"] * a_day
         world.ledger.consume(holder, staple, eaten, tick=world.tick, reason="guards eat")
         consumed[staple] += eaten
-        worn = math.ceil(p["hand_days"] * wear - 1e-9) - p.get("used", 0) if weapon else 0
         if weapon and worn:
             world.ledger.consume(holder, weapon, worn, tick=world.tick, reason="guards' weapons")
             consumed[weapon] += worn
-            p["used"] = p.get("used", 0) + worn
+
+
+def led_elsewhere(world: World, contract: Contract) -> int:
+    """Hands the player already leads on their other guard jobs."""
+    mine = [c for c in _taken(world) if c.accepted_by == contract.accepted_by]
+    return sum(c.progress.get("hands", 0) for c in mine if c is not contract)
 
 
 def _taken(world: World) -> list[Contract]:
@@ -230,8 +263,10 @@ class Escort:
             else {}
         )
 
-    def hold(self, good_of: dict[str, Asset], taken: dict[str, int]) -> dict[str, int]:
-        """Of what a crew is about to take, by owner and good, the units it doesn't get."""
+    def hold(
+        self, crew: Institution, good_of: dict[str, Asset], taken: dict[str, int]
+    ) -> dict[str, int]:
+        """Of what ``crew`` is about to take, by owner and good, the units it doesn't get."""
         out: Counter[str] = Counter()
         for contract_id, room in self.room.items():
             c = self.world.contracts.contracts[contract_id]
@@ -242,7 +277,8 @@ class Escort:
             out.update(allocate(safe, marks, self.world.rng.stream("guarding")))
             self.room[contract_id] -= safe
             self.kept[c.good] += safe
-            c.progress["kept"] = c.progress.get("kept", 0) + safe
+            if crew.founder == TOWN:  # nobody is paid to stop a crew that a player founded
+                c.progress["kept"] = c.progress.get("kept", 0) + safe
         return {k: qty for k, qty in out.items() if qty}
 
 
@@ -252,15 +288,18 @@ class Escort:
 def evening(world: World, c: Contract) -> Status | None:
     """What today makes of a live job: how it ended, or ``None`` if it goes on. A finished one has
     been paid; the board gives the coin back for any other."""
-    p, today = c.progress, world.stats[-1].transport
-    if c.status is Status.ACCEPTED and today is not None:
-        p["lost"] = p.get("lost", 0) + _taken_from(today, c.good)
+    p = c.progress
+    if c.status is Status.ACCEPTED:
+        p["lost"] = p.get("lost", 0) + _held_up(world.stats[-1], c.good, _crews(world))
     kept, over, calm = p.get("kept", 0), world.tick >= c.deadline_tick, _calm(world, c.good)
     if c.status is Status.ACCEPTED and kept and (kept >= c.qty or over or calm):
         finish(world, c)
         return Status.FULFILLED
-    if calm:
+    idle = c.status is Status.ACCEPTED and p.get("lost") and not p.get("days")
+    if calm and not idle:
         return Status.CANCELLED
+    if calm:  # they let it be robbed, and never went out
+        return Status.EXPIRED
     if over:  # somebody who stood guard while the crew went after other goods is not to blame
         waited = p.get("days") and not p.get("lost")
         return Status.CANCELLED if waited else Status.EXPIRED
@@ -269,8 +308,8 @@ def evening(world: World, c: Contract) -> Status | None:
 
 def _calm(world: World, good: Asset) -> bool:
     days = world.stats[-world.config.contracts.resolve_days :]
-    trips = [s.transport for s in days if s.transport]
-    return not any(_taken_from(t, good) or t.kept.get(good, 0) for t in trips)
+    kept = any(s.transport.kept.get(good, 0) for s in days if s.transport)
+    return not kept and not any(_held_up(s, good, _crews(world)) for s in days)
 
 
 def finish(world: World, c: Contract) -> int:
@@ -293,24 +332,27 @@ def finish(world: World, c: Contract) -> int:
         "kept": c.progress["kept"],
         "paid": pay,
     }
-    adjust_reputation(world, c, c.rep_reward * kept // c.qty)
-    # Keeping a token unit safe earns nobody the right to hold more jobs.
+    # A token effort, while more was lost than kept, is as bad as none.
     if 2 * kept >= c.qty:
+        adjust_reputation(world, c, c.rep_reward * kept // c.qty)
         players.delivered(world, holder)
     elif c.progress.get("lost", 0) > kept:
+        adjust_reputation(world, c, -c.rep_reward)
         players.let_down(world, holder)
     return pay
 
 
 def cost(world: World, c: Contract) -> int:
-    """Roughly what the food and weapons for the rest of the job cost at today's prices."""
+    """What the food and weapons to finish the job in time cost at today's prices, for somebody with
+    none in hand."""
     terms = _terms(world)
     assert terms is not None  # or there would be no such job
     left = max(c.qty - c.progress.get("kept", 0), 0)
     hand_days = math.ceil(left / terms.hold)
+    hands = math.ceil(hand_days / max(c.deadline_tick - world.tick, 1))
     weapon, wear = gear(world)
     needs = world.config.needs
     coin = hand_days * needs.food_per_day * world.unit_price(needs.staple)
     if weapon is not None:
-        coin += math.ceil(hand_days * wear) * world.unit_price(weapon)
+        coin += max(hands, math.ceil(hand_days * wear)) * world.unit_price(weapon)
     return coin

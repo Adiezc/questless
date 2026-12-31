@@ -176,6 +176,9 @@ class EventLog:
             job = f"{c.id} ({guarded}{c.qty} {_words(str(c.good))} for {who})"
             if c.status is Status.CANCELLED and world.quiet is not None:
                 text = "{job} was withdrawn: the town has gone quiet."
+            if "kept" in c.outcome and c.outcome["kept"] < c.qty:
+                kept_safe = f"{c.outcome['kept']} of {c.qty} {_words(str(c.good))}"
+                text = f"{{who}} kept {kept_safe} safe on {c.id} and was paid {{paid}} coin."
             sentence = text.format(job=job, paid=earned, who=_called(holder))
             self._add(day, type_, c.id, sentence, holder, **_terms(c), **paid)
 

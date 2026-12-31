@@ -337,21 +337,21 @@ def raid_chain(
             found.append(_share_rise(walk, prof, "broken", "equipment_shortage", pc.equipment, 0))
         causes += [i for i in found if i is not None]
     for crew in crews:
-        took = ("institution", crew, "income", RECENT_DAYS)
+        took = ("held_up", str(good), RECENT_DAYS, crew)
         causes.append(
             walk.add(
                 Evidence(
                     world.tick,
                     "raiding",
                     world.institutions[crew].account,
-                    "coin_taken",
+                    str(good),
                     measure(world, took, world.tick),
-                    threshold=RECENT_DAYS,
                     measure=(took, world.tick),
                 )
             )
         )
-    key, made_key = ("held_up", str(good), RECENT_DAYS), ("produced", str(good), RECENT_DAYS)
+    key = ("held_up", str(good), RECENT_DAYS, *crews)
+    made_key = ("produced", str(good), RECENT_DAYS)
     made = measure(world, made_key, world.tick)
     held_up = walk.add(
         Evidence(

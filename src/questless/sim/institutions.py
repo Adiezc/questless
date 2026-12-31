@@ -189,6 +189,8 @@ EVENTS = {
     "raided": "{name} began robbing the road: {units} units carried off and {coin} coin in ransom "
     "on the first day.",
     "raid_stopped": "The guards kept {name} from taking anything, and saved {units} units.",
+    "raid_beaten": "{name} was kept from taking anything. The guards saved {units} units, and "
+    "players on the road {kept}.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
 }
 

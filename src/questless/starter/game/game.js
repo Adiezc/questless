@@ -49,7 +49,8 @@ async function refresh() {
   [world, player, jobs] = await Promise.all([
     call("world"),
     call("player"),
-    call("contracts").then((answer) => answer.contracts),
+    // This page has no buttons for the further kinds in docs/QUESTS.md.
+    call("contracts").then((answer) => answer.contracts.filter((job) => job.kind !== "guard")),
   ]);
   const seen = news.length ? news[news.length - 1].seq : 0;
   let answer = await call(`events?since=${run === world.run ? seen : 0}`);

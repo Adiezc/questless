@@ -437,7 +437,8 @@ def abandon(world: World, contract_id: str) -> str:
 
 
 def guard(world: World, contract_id: str, hands: int) -> int:
-    """On a guard job, lead this many armed hands from today until told otherwise. Each eats from
+    """On a guard job, lead this many armed hands from today until told otherwise. The limit is
+    for all their jobs together. Each eats from
     the player's food and carries one of their weapons. 0 sends everyone home. Returns how many can
     set out as things stand."""
     c = _contract(world, contract_id)
@@ -449,7 +450,10 @@ def guard(world: World, contract_id: str, hands: int) -> int:
     most = world.config.quests.guard.hands
     if isinstance(hands, bool) or not isinstance(hands, int) or not 0 <= hands <= most:
         raise ActionError(f"hands must be a whole number from 0 to {most}")
-    ready = guarding.able(world, c, hands)
+    others = guarding.led_elsewhere(world, c)
+    if hands and hands + others > most:
+        raise ActionError(f"you can lead {most} hands in all, and {others} are on another job")
+    ready = guarding.muster(world, world.actor, {c.id: hands}).get(c.id, (0, 0))[0]
     if hands and not ready:
         weapon, _ = guarding.gear(world)
         needs = world.config.needs

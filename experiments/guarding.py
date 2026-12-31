@@ -25,23 +25,24 @@ VERSIONS = ("no crew", "nobody guards", "one player guards")
 
 
 def play_a_day(sim: Simulation) -> None:
-    """Take every guard job, keep two days of food and the weapons in stock, lead all you can."""
+    """Take every guard job, keep two days of food and five weapons in stock, and lead five hands,
+    split between the jobs."""
     for c in sim.contracts("open"):
         if c.kind is ContractKind.GUARD:
             sim.accept(c.id)
     jobs = sim.player()["accepted"]
+    if not jobs:
+        return
     held = sim.player()["goods"]
-    for good, want in (("food", 10 * len(jobs)), ("weapons", 5 * len(jobs))):
+    for good, want in (("food", 10), ("weapons", 5)):
         if held.get(good, 0) < want:
             with contextlib.suppress(ActionError):
                 sim.buy(good, want - held.get(good, 0))
-    for job in jobs:
-        for hands in (5, 4, 3, 2, 1):
-            try:
-                sim.guard(job, hands)
-                break
-            except ActionError:
-                continue
+    split = {1: [5], 2: [3, 2]}[len(jobs)]
+    for hands in ([0] * len(jobs), split):  # stand everybody down, then share them out again
+        for job, n in zip(jobs, hands, strict=True):
+            with contextlib.suppress(ActionError):
+                sim.guard(job, n)
 
 
 def run(task: tuple[str, int]) -> dict[str, float]:

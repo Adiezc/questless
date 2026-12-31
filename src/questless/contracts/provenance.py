@@ -130,7 +130,7 @@ TEMPLATES = {
     "stocking_up": "{subject}: buyers asked for {baseline}/day, {value} of them only to put by.",
     "imports_fell": "{subject}: {value}/day came by road (normal {baseline}/day).",
     "robbed": "{subject}: raiders carried off {value}/day, when {baseline}/day was being made.",
-    "raiding": "{subject} took {value} coin on the road in {threshold} days.",
+    "raiding": "{subject} held up {value} {metric} a day on the road.",
     "held_up": (
         "{subject}: raiders held up {value}/day on the way there, when {baseline}/day was being "
         "made."
@@ -187,11 +187,11 @@ def _robbed(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(t.robbed.get(Asset(good), 0) if t else 0 for t in trips), 2)
 
 
-def _held_up(world: World, tick: int, good: str, days: int) -> float:
-    """Units a day that pirate crews got hold of, whether or not they were bought back."""
+def _held_up(world: World, tick: int, good: str, days: int, *crews: str) -> float:
+    """Units a day that these crews got hold of, whether or not they were bought back."""
     trips = [s.transport for s in _window(world, tick, days)]
-    both = (t.robbed.get(Asset(good), 0) + t.ransomed.get(Asset(good), 0) for t in trips if t)
-    return round(sum(both) / len(trips), 2)
+    held = (t.held_up.get(c, {}).get(Asset(good), 0) for t in trips if t for c in crews)
+    return round(sum(held) / len(trips), 2)
 
 
 def _landed(world: World, tick: int, good: str, days: int) -> float:

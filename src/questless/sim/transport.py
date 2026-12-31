@@ -32,7 +32,8 @@ class TransportReport:
     fees_paid: int
     fees_waived: int  # owed by producers who had no coin; goods still ship
     robbed: Mapping[Asset, int] = field(default_factory=dict)  # units raiders carried off
-    ransomed: Mapping[Asset, int] = field(default_factory=dict)  # units owners bought back
+    # Units each crew got hold of, whether or not their owners bought them back.
+    held_up: Mapping[str, Mapping[Asset, int]] = field(default_factory=dict)
     kept: Mapping[Asset, int] = field(default_factory=dict)  # units players on guard kept safe
 
 
@@ -87,7 +88,7 @@ def ship(world: World) -> TransportReport:
         )
 
     escort = Escort(world)
-    robbed, ransomed = raiders.raid(world, arrived, escort) if world.institutions else ({}, {})
+    robbed, held_up = raiders.raid(world, arrived, escort) if world.institutions else ({}, {})
     return TransportReport(
         capacity=capacity,
         backlog=sum(q for _, q in claims),
@@ -95,6 +96,6 @@ def ship(world: World) -> TransportReport:
         fees_paid=paid,
         fees_waived=waived,
         robbed=robbed,
-        ransomed=ransomed,
+        held_up=held_up,
         kept=dict(escort.kept),
     )

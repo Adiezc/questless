@@ -17,10 +17,11 @@ from tests.conftest import SCENARIOS
 FOOD, WEAPONS = Asset.FOOD, Asset.WEAPONS
 
 
-def road(seed=42, players=None, law=None, **terms) -> Simulation:
+def road(seed=42, players=None, law=None, wear=0.05, **terms) -> Simulation:
     raw = load_raw(SCENARIOS / "guarded_road.toml")
     raw["scenario"]["seed"] = seed
     raw["quests"]["guard"].update(terms)
+    raw["professions"]["guard"]["wear"] = wear
     raw["chartering"].update(law or {})
     if players is not None:
         raw["players"] = {"places": 5, "buy_share_each": 0.1, **players}
@@ -50,7 +51,7 @@ def test_a_job_is_posted_for_what_the_crew_holds_up_and_says_why():
     assert sum(c.beneficiaries.values()) == c.qty and c.reward >= 60
     assert "The Black Lantern" in c.reason
     why = " ".join(sim.explain(c.id))
-    assert "raiders held up" in why and "coin on the road in 3 days" in why
+    assert "raiders held up" in why and "food a day on the road" in why
     assert "guard" not in {str(k.kind) for k in road_without().contracts()}
     sim.step(40)
     assert not any(sim.audit().values())
@@ -79,7 +80,7 @@ def test_the_whole_job_from_the_market_to_the_pay_replays():
     assert c.outcome["paid"] == c.reward * min(c.outcome["kept"], c.qty) // c.qty
     assert sim.player()["coin"] == coin + c.outcome["paid"]
     told = next(e for e in sim.events() if e["type"] == "contract.delivered")
-    assert told["data"]["paid"] == c.outcome["paid"] and "guarding" in told["text"]
+    assert told["data"]["kept"] == c.outcome["kept"] and told["data"]["paid"] == c.outcome["paid"]
     assert from_save(to_save(sim.world)).state_hash() == sim.world.state_hash()
     assert not any(sim.audit().values())
 
@@ -117,7 +118,8 @@ def test_hands_without_food_or_weapons_stay_home():
     sim.step()
     assert c.progress["out"] == 2
     sim.step(2)
-    assert c.progress["out"] == 0 and c.progress["days"] == 2 - (sim.player()["goods"] == {})
+    assert c.progress["out"] == 0 and c.progress["hand_days"] == 3
+    assert sim.player()["goods"] == {"weapons": 1}
 
 
 def test_more_kept_safe_means_less_taken():
@@ -130,7 +132,7 @@ def test_more_kept_safe_means_less_taken():
         sim.guard(c.id, lead)
         sim.step()
         trip = sim.world.stats[-1].transport
-        held[lead] = trip.robbed.get(FOOD, 0) + trip.ransomed.get(FOOD, 0)
+        held[lead] = trip.held_up.get("crew", {}).get(FOOD, 0)
         assert trip.kept.get(FOOD, 0) == c.progress.get("kept", 0)
     assert held[5] == max(held[0] - 25, 0)
 
@@ -167,27 +169,145 @@ def test_a_job_given_back_starts_again_from_nothing():
         sim.deliver(c.id)
 
 
-def test_doing_nothing_costs_reputation_but_a_road_gone_quiet_does_not():
+def test_doing_nothing_costs_reputation():
     sim = road()
     c = first_job(sim, "iron_ore")
     sim.accept(c.id)
     sim.step(c.deadline_tick - sim.day + 1)
     assert str(c.status) == "expired" and sim.player()["reputation"]["miners"] < 0
 
+
+@pytest.mark.parametrize("went_out, ends, blamed", [(True, "fulfilled", 0), (False, "expired", 1)])
+def test_a_crew_that_breaks_up_ends_the_job(went_out, ends, blamed):
     sim = road()
     c = first_job(sim, "iron_ore")
     sim.accept(c.id)
-    crew = sim.world.institutions["crew"]
-    crew.staff.clear()
-    crew.working = 0
-    sim.world.stats[-1].transport.robbed.clear()
-    for _ in range(sim.config.contracts.resolve_days + 1):
-        crew.working = 0
+    if went_out:
+        supply(sim)
+        sim.guard(c.id, 5)
+    sim.step()
+    sim.world.institutions["crew"].standing = "closed"
+    assert not sim.world.institutions["crew"].is_open
+    sim.step(sim.config.contracts.resolve_days + 1)
+    assert str(c.status) == ends and (sim.player()["reputation"]["miners"] < 0) == blamed
+
+
+def test_a_token_effort_is_blamed_and_told_as_it_was():
+    sim = road()
+    c = first_job(sim)
+    sim.accept(c.id)
+    sim.events()  # from here on it follows the world, instead of replaying it
+    supply(sim, food=1, weapons=1)
+    sim.guard(c.id, 1)
+    while c.live:
         sim.step()
-    if str(c.status) == "cancelled":
-        assert sim.player()["reputation"]["miners"] == 0
-    else:
-        assert crew.working  # it hired again
+    assert c.outcome["kept"] == 5 and sim.player()["reputation"]["merchants"] < 0
+    told = next(e["text"] for e in sim.events() if e["type"] == "contract.delivered")
+    assert f"kept 5 of {c.qty} food safe" in told
+
+
+@pytest.mark.parametrize("wear", [0.05, 0.1, 0.15, 0.3, 0.4, 0.7, 1.0])
+@pytest.mark.parametrize("hands", [1, 3])
+def test_weapons_run_out_and_the_world_goes_on(wear, hands):
+    sim = road(wear=wear)
+    c = first_job(sim)
+    sim.accept(c.id)
+    supply(sim, weapons=hands)
+    assert sim.guard(c.id, hands) == hands
+    sim.step(9)
+    used = c.progress.get("used", 0)
+    assert sim.player()["goods"].get("weapons", 0) == hands - used
+    assert used >= c.progress["hand_days"] * wear - 1e-9
+
+
+def test_one_player_leads_five_in_all_and_no_weapon_is_carried_twice():
+    sim = road()
+    food, ore = first_job(sim), first_job(sim, "iron_ore")
+    sim.accept(food.id)
+    sim.accept(ore.id)
+    supply(sim, weapons=3)
+    assert sim.guard(food.id, 2) == 2
+    before = sim.world.state_hash()
+    with pytest.raises(ActionError, match="5 hands in all, and 2 are on another"):
+        sim.guard(ore.id, 4)
+    assert sim.world.state_hash() == before
+    assert sim.guard(ore.id, 3) == 1
+    sim.step()
+    assert (food.progress["out"], ore.progress["out"]) == (2, 1)
+
+
+def two_crews():
+    raw = load_raw(SCENARIOS / "guarded_road.toml")
+    one = raw["institutions"]["crew"]
+    raw["institutions"]["ore_gang"] = {**one, "name": "The Ore Gang"}
+    raw["player"]["wallet"] = 2000
+    return raw
+
+
+def test_only_crews_that_touched_the_good_are_blamed():
+    sim = Simulation.from_scenario(parse_scenario(two_crews()))
+    sim.step()
+    sim.take_post("ore_gang")
+    sim.world.contracts.contracts.clear()  # what was posted before it changed its ways
+    sim.world.ledger.transfer("escrow", "town", Asset.COIN, escrow(sim), tick=1, reason="test")
+    for _ in range(26):
+        if any(q["id"] == "raid:food" for q in sim.agenda()):
+            sim.decide("raid:food", "spare")
+        sim.step()
+    job = [c for c in sim.contracts() if c.kind == "guard" and c.good == "food"][-1]
+    assert job.created_tick > 4
+    assert "Black Lantern" in job.reason and "Ore Gang" not in job.reason
+    assert not any("Ore Gang" in line for line in sim.explain(job.id))
+
+
+def escrow(sim):
+    return sim.world.ledger.balance("escrow", Asset.COIN)
+
+
+def test_a_crew_nobody_can_pay_is_still_named():
+    sim = road()
+    for _ in range(4):
+        for npc in sim.world.npcs:
+            coin = sim.world.ledger.balance(npc, Asset.COIN)
+            sim.world.ledger.transfer(npc, "town", Asset.COIN, coin, tick=sim.day, reason="test")
+        sim.step()
+    job = next(c for c in sim.contracts() if c.kind == "guard")
+    assert job.reason.startswith("The Black Lantern is holding up")
+
+
+def test_nobody_is_paid_to_stop_a_crew_a_player_founded():
+    raw = load_raw(SCENARIOS / "guarded_road.toml")
+    charter = raw["institutions"].pop("crew")
+    raw["player"]["wallet"] = 2000
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.found("mine", {**charter, "name": "Mine"})
+    sim.step(30)
+    assert sum(sum(h.values()) for s in sim.world.stats for h in s.transport.held_up.values())
+    assert not [c for c in sim.contracts() if c.kind is ContractKind.GUARD]
+
+
+def test_the_news_says_who_kept_the_crew_off():
+    sim = road(hold=60, law={"watch": 0.5})
+    food, ore = first_job(sim), first_job(sim, "iron_ore")
+    sim.accept(food.id)
+    sim.accept(ore.id)
+    supply(sim)
+    sim.guard(food.id, 3)
+    sim.guard(ore.id, 2)
+    sim.step()
+    told = [e.kind for e in sim.world.institution_events if e.tick == sim.day - 1]
+    assert "raid_beaten" in told and "raid_stopped" not in told
+
+
+def test_a_world_that_eats_its_weapons():
+    raw = load_raw(SCENARIOS / "guarded_road.toml")
+    raw["professions"]["guard"]["equipment"] = "food"
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    c = first_job(sim)
+    sim.accept(c.id)
+    supply(sim, food=6, weapons=0)
+    assert sim.guard(c.id, 5) == 3  # three to eat and three to carry
+    sim.step(4)
 
 
 def test_raiders_are_not_paid_to_guard():
