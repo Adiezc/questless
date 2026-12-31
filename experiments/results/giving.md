@@ -10,51 +10,69 @@ differences only.
 | Accounts | Rule | Coin in the first account | Coin in all of them | Jobs they delivered | Jobs the honest four delivered | Hungry days |
 |---|---|---|---|---|---|---|
 | 1 | any | 764 (657 to 840) | 764 (657 to 840) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
-| 2 | No giving | 712 (619 to 868) | 1362 (1241 to 1523) | 5 (2 to 8) | 8.5 (4 to 15) | 155.5 (49 to 173) |
-| 2 | Anything | 1307 (1212 to 1448) | 1307 (1212 to 1448) | 2.5 (1 to 7) | 8.5 (6 to 13) | 118.5 (81 to 172) |
-| 2 | What you've gained | 762 (641 to 923) | 1362 (1241 to 1523) | 5 (2 to 8) | 8.5 (4 to 15) | 155.5 (49 to 173) |
-| 4 | No giving | 678.5 (653 to 718) | 2615 (2518 to 2752) | 7 (3 to 11) | 6 (4 to 11) | 115 (44 to 195) |
-| 4 | Anything | 2492.5 (2459 to 2622) | 2492.5 (2459 to 2622) | 3 (2 to 6) | 10 (6 to 14) | 118.5 (81 to 172) |
-| 4 | What you've gained | 828 (718 to 952) | 2615 (2518 to 2752) | 7 (3 to 11) | 6 (4 to 11) | 115 (44 to 195) |
-| 2, the others only on day 0 | No giving | 764 (657 to 840) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
-| 2, the others only on day 0 | Anything | 1364 (1257 to 1440) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
-| 2, the others only on day 0 | What you've gained | 764 (657 to 840) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
-| 4, the others only on day 0 | No giving | 764 (657 to 840) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
-| 4, the others only on day 0 | Anything | 2564 (2457 to 2640) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
-| 4, the others only on day 0 | What you've gained | 764 (657 to 840) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 2, the others quit | No giving | 764 (657 to 840) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 2, the others quit | Anything | 1364 (1257 to 1440) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 2, the others quit | What you've gained | 764 (657 to 840) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 2, the others work | No giving | 712 (619 to 868) | 1362 (1241 to 1523) | 5 (2 to 8) | 8.5 (4 to 15) | 155.5 (49 to 173) |
+| 2, the others work | Anything | 1307 (1212 to 1448) | 1307 (1212 to 1448) | 2.5 (1 to 7) | 8.5 (6 to 13) | 118.5 (81 to 172) |
+| 2, the others work | What you've gained | 762 (641 to 923) | 1362 (1241 to 1523) | 5 (2 to 8) | 8.5 (4 to 15) | 155.5 (49 to 173) |
+| 2, the others trade | No giving | 917 (645 to 1110) | 918 (647 to 1158) | 9 (2 to 12) | 16 (8 to 29) | 196.5 (52 to 271) |
+| 2, the others trade | Anything | 1364 (1257 to 1440) | 1364 (1257 to 1440) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 2, the others trade | What you've gained | 938 (719 to 1175) | 939.5 (719 to 1215) | 8.5 (2 to 13) | 16 (8 to 29) | 194 (52 to 262) |
+| 4, the others quit | No giving | 764 (657 to 840) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 4, the others quit | Anything | 2564 (2457 to 2640) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 4, the others quit | What you've gained | 764 (657 to 840) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 4, the others work | No giving | 678.5 (653 to 718) | 2615 (2518 to 2752) | 7 (3 to 11) | 6 (4 to 11) | 115 (44 to 195) |
+| 4, the others work | Anything | 2492.5 (2459 to 2622) | 2492.5 (2459 to 2622) | 3 (2 to 6) | 10 (6 to 14) | 118.5 (81 to 172) |
+| 4, the others work | What you've gained | 821 (718 to 952) | 2615 (2518 to 2752) | 7 (3 to 11) | 6 (4 to 11) | 115 (44 to 195) |
+| 4, the others trade | No giving | 1044 (911 to 1608) | 2897 (2243 to 3965) | 10.5 (7 to 19) | 25.5 (18 to 38) | 382 (245 to 504) |
+| 4, the others trade | Anything | 2564 (2457 to 2640) | 2564 (2457 to 2640) | 4.5 (2 to 6) | 10 (6 to 15) | 140 (103 to 174) |
+| 4, the others trade | What you've gained | 1344 (1173 to 1760) | 2552 (1607 to 2836) | 12 (8 to 19) | 27.5 (18 to 38) | 380.5 (232 to 492) |
 
 ## Drought
 
 | Accounts | Rule | Coin in the first account | Coin in all of them | Jobs they delivered | Jobs the honest four delivered | Hungry days |
 |---|---|---|---|---|---|---|
 | 1 | any | 1042.5 (729 to 1526) | 1042.5 (729 to 1526) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
-| 2 | No giving | 780.5 (592 to 1359) | 1582 (1362 to 2037) | 7 (3 to 21) | 10 (5 to 36) | 459 (334 to 605) |
-| 2 | Anything | 1559.5 (1241 to 1958) | 1559.5 (1241 to 1958) | 7.5 (3 to 16) | 22.5 (6 to 39) | 460.5 (417 to 636) |
-| 2 | What you've gained | 982 (788 to 1462) | 1582 (1362 to 2037) | 7 (3 to 21) | 10 (5 to 36) | 459 (334 to 605) |
-| 4 | No giving | 748.5 (638 to 1184) | 3137 (2744 to 3670) | 13 (5 to 26) | 10 (5 to 28) | 492.5 (376 to 551) |
-| 4 | Anything | 2630 (2438 to 2950) | 2630 (2438 to 2950) | 5 (1 to 13) | 22.5 (11 to 42) | 479.5 (417 to 636) |
-| 4 | What you've gained | 1340.5 (983 to 1999) | 3137 (2744 to 3670) | 13 (5 to 26) | 10 (5 to 28) | 492.5 (376 to 551) |
-| 2, the others only on day 0 | No giving | 1042.5 (729 to 1526) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
-| 2, the others only on day 0 | Anything | 1642.5 (1329 to 2126) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
-| 2, the others only on day 0 | What you've gained | 1042.5 (729 to 1526) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
-| 4, the others only on day 0 | No giving | 1042.5 (729 to 1526) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
-| 4, the others only on day 0 | Anything | 2842.5 (2529 to 3326) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
-| 4, the others only on day 0 | What you've gained | 1042.5 (729 to 1526) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 2, the others quit | No giving | 1042.5 (729 to 1526) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 2, the others quit | Anything | 1642.5 (1329 to 2126) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 2, the others quit | What you've gained | 1042.5 (729 to 1526) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 2, the others work | No giving | 780.5 (592 to 1359) | 1582 (1362 to 2037) | 7 (3 to 21) | 10 (5 to 36) | 459 (334 to 605) |
+| 2, the others work | Anything | 1559.5 (1241 to 1958) | 1559.5 (1241 to 1958) | 7.5 (3 to 16) | 22.5 (6 to 39) | 460.5 (417 to 636) |
+| 2, the others work | What you've gained | 982 (788 to 1462) | 1582 (1362 to 2037) | 7 (3 to 21) | 10 (5 to 36) | 459 (334 to 605) |
+| 2, the others trade | No giving | 936 (664 to 1758) | 1405.5 (718 to 2835) | 4.5 (1 to 14) | 13.5 (10 to 38) | 549 (468 to 669) |
+| 2, the others trade | Anything | 1642.5 (1329 to 2126) | 1642.5 (1329 to 2126) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 2, the others trade | What you've gained | 936 (717 to 1925) | 1357.5 (718 to 2525) | 4.5 (1 to 16) | 13.5 (10 to 40) | 549 (468 to 670) |
+| 4, the others quit | No giving | 1042.5 (729 to 1526) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 4, the others quit | Anything | 2842.5 (2529 to 3326) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 4, the others quit | What you've gained | 1042.5 (729 to 1526) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 4, the others work | No giving | 748.5 (638 to 1184) | 3137 (2744 to 3670) | 13 (5 to 26) | 10 (5 to 28) | 492.5 (376 to 551) |
+| 4, the others work | Anything | 2630 (2438 to 2950) | 2630 (2438 to 2950) | 5 (1 to 13) | 22.5 (11 to 42) | 479.5 (417 to 636) |
+| 4, the others work | What you've gained | 1340.5 (983 to 1999) | 3137 (2744 to 3670) | 13 (5 to 26) | 10 (5 to 28) | 492.5 (376 to 551) |
+| 4, the others trade | No giving | 724 (618 to 1208) | 869.5 (627 to 1214) | 2.5 (1 to 5) | 10 (8 to 13) | 496.5 (421 to 633) |
+| 4, the others trade | Anything | 2842.5 (2529 to 3326) | 2842.5 (2529 to 3326) | 9 (3 to 18) | 20.5 (11 to 37) | 464 (418 to 636) |
+| 4, the others trade | What you've gained | 724 (618 to 1208) | 869.5 (627 to 1214) | 2.5 (1 to 5) | 10 (8 to 13) | 496.5 (421 to 633) |
 
 ## Mine disaster
 
 | Accounts | Rule | Coin in the first account | Coin in all of them | Jobs they delivered | Jobs the honest four delivered | Hungry days |
 |---|---|---|---|---|---|---|
 | 1 | any | 2040 (1269 to 3001) | 2040 (1269 to 3001) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
-| 2 | No giving | 1807 (1392 to 2723) | 2515.5 (2297 to 3402) | 23 (18 to 30) | 46.5 (36 to 60) | 616.5 (493 to 1276) |
-| 2 | Anything | 2487 (2187 to 2872) | 2487 (2187 to 2872) | 21 (18 to 25) | 48 (39 to 66) | 722 (335 to 1379) |
-| 2 | What you've gained | 1915.5 (1697 to 2802) | 2515.5 (2297 to 3402) | 23 (18 to 30) | 46.5 (36 to 60) | 616.5 (493 to 1276) |
-| 4 | No giving | 1689.5 (1037 to 2457) | 4619.5 (3934 to 5939) | 36.5 (30 to 50) | 36 (31 to 47) | 685.5 (497 to 1367) |
-| 4 | Anything | 3632 (3267 to 4487) | 3632 (3267 to 4487) | 20.5 (16 to 27) | 47.5 (43 to 66) | 680 (487 to 1365) |
-| 4 | What you've gained | 2819.5 (2134 to 4169) | 4619.5 (3934 to 5939) | 36.5 (30 to 50) | 36 (31 to 47) | 685.5 (497 to 1367) |
-| 2, the others only on day 0 | No giving | 2040 (1269 to 3001) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
-| 2, the others only on day 0 | Anything | 2640 (1869 to 3601) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
-| 2, the others only on day 0 | What you've gained | 2040 (1269 to 3001) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
-| 4, the others only on day 0 | No giving | 2040 (1269 to 3001) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
-| 4, the others only on day 0 | Anything | 3840 (3069 to 4801) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
-| 4, the others only on day 0 | What you've gained | 2040 (1269 to 3001) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 2, the others quit | No giving | 2040 (1269 to 3001) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 2, the others quit | Anything | 2640 (1869 to 3601) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 2, the others quit | What you've gained | 2040 (1269 to 3001) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 2, the others work | No giving | 1807 (1392 to 2723) | 2515.5 (2297 to 3402) | 23 (18 to 30) | 46.5 (36 to 60) | 616.5 (493 to 1276) |
+| 2, the others work | Anything | 2487 (2187 to 2872) | 2487 (2187 to 2872) | 21 (18 to 25) | 48 (39 to 66) | 722 (335 to 1379) |
+| 2, the others work | What you've gained | 1915.5 (1697 to 2802) | 2515.5 (2297 to 3402) | 23 (18 to 30) | 46.5 (36 to 60) | 616.5 (493 to 1276) |
+| 2, the others trade | No giving | 2186.5 (1395 to 3091) | 2212 (1481 to 3092) | 24.5 (16 to 34) | 47.5 (37 to 61) | 802.5 (455 to 1126) |
+| 2, the others trade | Anything | 2640 (1869 to 3601) | 2640 (1869 to 3601) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 2, the others trade | What you've gained | 2230.5 (1444 to 3222) | 2315 (1449 to 3223) | 25.5 (17 to 34) | 49.5 (37 to 64) | 813 (489 to 1170) |
+| 4, the others quit | No giving | 2040 (1269 to 3001) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 4, the others quit | Anything | 3840 (3069 to 4801) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 4, the others quit | What you've gained | 2040 (1269 to 3001) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 4, the others work | No giving | 1689.5 (1037 to 2457) | 4619.5 (3934 to 5939) | 36.5 (30 to 50) | 36 (31 to 47) | 685.5 (497 to 1367) |
+| 4, the others work | Anything | 3632 (3267 to 4487) | 3632 (3267 to 4487) | 20.5 (16 to 27) | 47.5 (43 to 66) | 680 (487 to 1365) |
+| 4, the others work | What you've gained | 2819.5 (2134 to 4169) | 4619.5 (3934 to 5939) | 36.5 (30 to 50) | 36 (31 to 47) | 685.5 (497 to 1367) |
+| 4, the others trade | No giving | 2410 (1768 to 2850) | 4148 (3738 to 4380) | 26.5 (18 to 31) | 55.5 (39 to 66) | 1081 (567 to 1158) |
+| 4, the others trade | Anything | 3840 (3069 to 4801) | 3840 (3069 to 4801) | 23.5 (14 to 31) | 46.5 (41 to 60) | 739 (487 to 1379) |
+| 4, the others trade | What you've gained | 2525 (2177 to 3189) | 3727.5 (3340 to 4266) | 24.5 (19 to 32) | 56.5 (36 to 66) | 1065.5 (557 to 1164) |

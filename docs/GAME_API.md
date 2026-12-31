@@ -67,7 +67,7 @@ day 0, so give a surprise crisis a neutral credit name.
 | `accept`, `deliver`, `abandon` | `contract_id` | The job's id |
 | `buy`, `sell` | `good`, `qty` | How many changed hands, which can be fewer than you asked |
 | `caravan` | `good`, `qty` | The day it arrives |
-| `give` | `to` (a player's id), `what` (`coin` or a good), `qty` | How many were given. For a [shared world](#several-players) with `may_give`, where `/v1/player` says how much you `may_give` |
+| `give` | `to` (a player's id), `what` (`coin` or a good), `qty` | How many were given. For a [shared world](#several-players) with `may_give`, where `/v1/player` says how much coin you `may_give` |
 | `shock` | `effect`, `factor`, `duration`, `name`, `site` for `site_output`, and `good` for `hoarding`. `factor` is from 0 to 1,000,000, or above 1 and at most 10 for `hoarding` | Its name |
 | `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused. In a world that [says who steers it](STEERING.md), add `by`, and for a campaign's d20 roll, `check` |
 | `propose` | `by`, `pressure`, `days`, `why` and optionally `strength` | The proposal's id. For a world [steered by votes](STEERING.md) |

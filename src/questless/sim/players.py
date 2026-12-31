@@ -13,9 +13,9 @@ Two rules keep one person, or a few friends, from taking every job in town and d
 - **Others go first.** On a job's first day on the board, only people who haven't taken a job in
   the last ``turn_days`` can have it. After that anyone can.
 
-Where a world lets players give each other things (``may_give``), nobody can give so much that less
-than their starting coin is left. So a second account can pass on what it earned, never what it
-was handed for joining.
+Where a world lets players give each other things (``may_give``), nobody can give anything
+unless they hold at least their starting coin afterwards. So a second account can pass on what it
+earned, never what it was handed for joining.
 
 The engine knows ids and nothing else about anybody. The game has to make sure one person has one.
 """
@@ -113,17 +113,12 @@ def let_down(world: World, holder: str) -> None:
             player.second_chance = world.tick + world.config.players.second_chance_days
 
 
-def spare(world: World, holder: str, gift: Asset | None = None, qty: int = 0) -> int:
-    """How much more than their starting coin ``holder`` has, so how much they may give away.
-    With ``gift``, what would be left of that after giving ``qty`` of it.
-    Goods count at today's price or the usual one, whichever is lower: a shortage makes nobody
-    richer until they sell. Below zero for somebody who has lost some of it."""
-    held = world.ledger.balance(holder, Asset.COIN) - (qty if gift == Asset.COIN else 0)
-    for good, config in world.config.goods.items():
-        price = min(world.unit_price(good), config.base_price)
-        kept = world.ledger.balance(holder, good) - (qty if gift == good else 0)
-        held += int(kept * price)
-    return held - world.original.player_wallet
+def spare(world: World, holder: str) -> int:
+    """How much more coin than their starting coin ``holder`` has, so how much they may give away.
+    Goods don't count. If they did, an account could keep some that nobody will buy in place of
+    its starting coin, and pass the coin on. Below zero for somebody who has less than they
+    started with."""
+    return world.ledger.balance(holder, Asset.COIN) - world.original.player_wallet
 
 
 def step(world: World) -> None:

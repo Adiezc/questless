@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "experiments"))
 
-from giving import ANYTHING, GAINED, NONE, play  # noqa: E402
+from giving import ANYTHING, GAINED, NONE, QUIT, play  # noqa: E402
 
 from questless import Simulation, persistence  # noqa: E402
 from questless.bots import ScriptedPlayer  # noqa: E402
@@ -51,26 +51,40 @@ def test_you_can_give_what_you_have_gained_and_no_more():
     assert ben.give("ada", "coin", 50) == 50  # a gift can be passed on
 
 
-def test_goods_bought_with_starting_coin_cannot_be_given_either():
+def test_goods_do_not_stand_in_for_starting_coin():
+    """An account could otherwise keep goods nobody will buy, and pass its free coin on."""
     sim, ada, ben = two()
     got = ada.buy("food", 10)
     with pytest.raises(ActionError, match="short"):
         ada.give("ben", "food", got)
-    assert ada.player()["goods"] == {"food": got} and ben.player()["goods"] == {}
+    assert ada.player()["may_give"] == 0
     earn(sim, "ada", 500)
     assert ada.give("ben", "food", got) == got
     assert ben.player()["goods"] == {"food": got}
+    # a new account can't swap goods it is given for its coin
+    assert ben.player()["may_give"] == 0
+    with pytest.raises(ActionError, match="short"):
+        ben.give("ada", "coin", 1)
+    # with less than its starting coin it can't give goods back either
+    ben.buy("tools", 1)
+    with pytest.raises(ActionError, match="short"):
+        ben.give("ada", "food", 1)
 
 
-def test_a_shortage_makes_nobody_richer_until_they_sell():
-    sim, ada, _ = two()
-    ada.buy("food", 10)
-    food = Asset("food")
-    sim.world.prices[food] = 50.0
-    assert ada.player()["may_give"] == 0
-    sim.world.prices[food] = 1.0  # and what lost its value counts for less
-    earn(sim, "ada", 10)
-    assert ada.player()["may_give"] == 0
+def test_accounts_that_only_buy_and_give_pass_nothing_on():
+    """From the review: in the iron shortage this took the first account from 600 to 889 coin."""
+    sim = shared("iron_shortage", seed=2, may_give=True)
+    main, extra = sim.join("main"), [sim.join(f"x{i}") for i in range(3)]
+    for _ in range(100):
+        for seat in extra:
+            for good, config in sim.config.goods.items():
+                if sim.world.unit_price(good) < config.base_price:
+                    ScriptedPlayer._try(seat.buy, str(good), 10**6)
+            for good, qty in seat.player()["goods"].items():
+                assert not ScriptedPlayer._try(seat.give, "main", good, qty)
+        sim.step()
+    assert main.player()["coin"] == sim.config.player_wallet
+    assert main.player()["goods"] == {}
 
 
 @pytest.mark.parametrize(
@@ -122,11 +136,11 @@ def test_everyone_sees_a_gift_and_a_save_keeps_it():
     sim = shared("mine_disaster", may_give=True)
     ada, _, cy = sim.join("ada"), sim.join("ben"), sim.join("cy")
     worker = ScriptedPlayer(ada, "local")
-    while not min(ada.player()["may_give"], ada.player()["coin"]):  # a real gain, so it replays
+    while not ada.player()["may_give"]:  # a real gain, so it replays
         worker.act()
         sim.step()
         assert sim.day < 120
-    ada.give("ben", "coin", min(ada.player()["may_give"], ada.player()["coin"]))
+    ada.give("ben", "coin", ada.player()["may_give"])
     (told,) = [e for e in cy.events() if e["type"] == "player.gave"]
     assert (told["player"], told["subject"], told["data"]["to"]) == ("ada", "coin", "ben")
     again = persistence.from_save(json.loads(json.dumps(persistence.to_save(sim.world))))
@@ -134,7 +148,7 @@ def test_everyone_sees_a_gift_and_a_save_keeps_it():
 
 
 def test_no_mixture_of_trades_and_gifts_passes_on_starting_coin():
-    """Ada only trades and gives. What Ben gets is never more than what she gained by trading."""
+    """Ada only trades and gives. After any gift she still has the coin she started with."""
     for seed in range(4):
         rng = random.Random(seed)
         sim, ada, ben = two()
@@ -156,7 +170,7 @@ def test_no_mixture_of_trades_and_gifts_passes_on_starting_coin():
                 except ActionError:
                     continue
                 if move == ada.give:
-                    assert players.spare(sim.world, players.account("ada")) >= 0
+                    assert ada.player()["coin"] >= start
                     assert ben.player()["coin"] >= start
             sim.step()
         sim.world.check_invariants()
@@ -164,6 +178,6 @@ def test_no_mixture_of_trades_and_gifts_passes_on_starting_coin():
 
 def test_a_second_account_that_only_joins_is_worth_nothing():
     def first(rule):
-        return play("drought", 1, 2, rule, quick=True, days=40)["first_account"]
+        return play("drought", 1, 2, rule, QUIT, days=40)["first_account"]
 
     assert first(GAINED) == first(NONE) < first(ANYTHING)

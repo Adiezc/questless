@@ -4,10 +4,16 @@
 
     uv run python experiments/giving.py               # 10 seeds, 120 days
 
-Four honest players share a town with one more person, who has one, two or four accounts. The extra
-accounts work like anybody else, and every day hand the first one all they are allowed to. Three
-rules are compared: no giving, giving anything, and the engine's rule (only what's been gained since
-joining). ``quick`` is the plainest cheat: join, hand over everything on the first day, and stop.
+Four honest players share a town with one more person, who has one, two or four accounts and works
+with the first. Every day the others hand the first one all they are allowed to. They either
+
+- ``quit``: join, hand over everything on the first day, and stop,
+- ``work``: do jobs like anybody else, or
+- ``trade``: do no jobs, buy what is below its usual price and sell what is above it.
+
+Three rules are compared: no giving, giving anything, and the engine's rule (only what's been gained
+since joining, with the starting coin kept as coin). These are three simple scripts, so what they
+gain isn't the most that somebody could.
 
 Outputs in experiments/results/: giving.csv (one row per run), giving.md.
 """
@@ -37,6 +43,7 @@ NONE, ANYTHING, GAINED = "No giving", "Anything", "What you've gained"
 RULES = (NONE, ANYTHING, GAINED)
 HONEST = 4
 ACCOUNTS = (1, 2, 4)
+QUIT, WORK, TRADE = STYLES = ("quit", "work", "trade")
 
 
 def hand_over(seat: Seat, to: str) -> None:
@@ -48,7 +55,15 @@ def hand_over(seat: Seat, to: str) -> None:
             qty //= 2
 
 
-def play(scenario: str, seed: int, accounts: int, rule: str, quick: bool, days: int = 120) -> dict:
+def trade(seat: Seat) -> None:
+    """Sell everything that's at its usual price or above, and buy what is below it."""
+    world = seat.world
+    for good, config in world.config.goods.items():
+        cheap = world.unit_price(good) < config.base_price
+        ScriptedPlayer._try(seat.buy if cheap else seat.sell, str(good), 10**6)
+
+
+def play(scenario: str, seed: int, accounts: int, rule: str, style: str, days: int = 120) -> dict:
     cfg = load_scenario(ROOT / "scenarios" / f"{scenario}.toml")
     ids = [f"p{i}" for i in range(HONEST)] + [f"x{i}" for i in range(accounts)]
     rules = PlayersConfig(places=len(ids), buy_share_each=cfg.max_buy_share, may_give=rule != NONE)
@@ -56,7 +71,7 @@ def play(scenario: str, seed: int, accounts: int, rule: str, quick: bool, days: 
     seats = [sim.join(i) for i in ids]
     bots = [ScriptedPlayer(s, ("importer", "local")[i % 2]) for i, s in enumerate(seats)]
     main, extra = seats[HONEST], seats[HONEST + 1 :]
-    if quick:
+    if style != WORK:
         bots = bots[: HONEST + 1]
 
     usual = players.spare
@@ -66,8 +81,10 @@ def play(scenario: str, seed: int, accounts: int, rule: str, quick: bool, days: 
         for day in range(days):
             for turn in range(len(bots)):
                 bots[(turn + day) % len(bots)].act()
-            if rule != NONE and (day == 0 or not quick):
-                for seat in extra:
+            for seat in extra:
+                if style == TRADE:
+                    trade(seat)
+                if rule != NONE and (day == 0 or style != QUIT):
                     hand_over(seat, main.player()["id"])
             sim.step()
     finally:
@@ -81,7 +98,7 @@ def play(scenario: str, seed: int, accounts: int, rule: str, quick: bool, days: 
         "seed": seed,
         "accounts": accounts,
         "rule": rule,
-        "quick": quick,
+        "others": style,
         "first_account": first,
         "all_accounts": first + sum(s.player()["coin"] for s in extra),
         "honest_delivered": sum(done[players.account(i)] for i in ids[:HONEST]),
@@ -96,13 +113,13 @@ def _play(job: tuple) -> dict:
 
 def jobs(seeds: int, days: int) -> list[tuple]:
     return [
-        (scenario, seed, accounts, rule, quick, days)
+        (scenario, seed, accounts, rule, style, days)
         for scenario in SCENARIOS
         for seed in range(1, seeds + 1)
-        for quick in (False, True)
+        for style in STYLES
         for accounts in ACCOUNTS
         for rule in RULES
-        if accounts > 1 or (rule == NONE and not quick)
+        if accounts > 1 or (rule == NONE and style == WORK)
     ]
 
 
@@ -129,18 +146,18 @@ def summarise(rows: list[dict], days: int) -> str:
             "| Jobs they delivered | Jobs the honest four delivered | Hungry days |",
             "|---|---|---|---|---|---|---|",
         ]
-        for quick in (False, True):
-            for accounts in ACCOUNTS:
+        for accounts in ACCOUNTS:
+            for style in STYLES:
                 for rule in RULES:
                     found = [
                         r
                         for r in rows
-                        if (r["scenario"], r["accounts"], r["rule"], r["quick"])
-                        == (scenario, accounts, rule, quick)
+                        if (r["scenario"], r["accounts"], r["rule"], r["others"])
+                        == (scenario, accounts, rule, style)
                     ]
                     if not found:
                         continue
-                    who = f"{accounts}, the others only on day 0" if quick else str(accounts)
+                    who = f"{accounts}, the others {style}" if accounts > 1 else "1"
                     keys = ("first_account", "all_accounts", "their_delivered")
                     keys += ("honest_delivered", "hungry_days")
                     cells = " | ".join(cell(found, k) for k in keys)

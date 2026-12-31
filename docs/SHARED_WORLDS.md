@@ -204,10 +204,11 @@ ada.give("ben", "coin", 50)
 ada.give("ben", "food", 10)
 ```
 
-**You can only give what you've gained.** After a gift you must have at least your starting coin left, counting
-the goods you keep at today's price or their usual one, whichever is lower. `player()["may_give"]` says how much
-that leaves. Everybody can see who gave what to whom, so favours to a judge and accounts that feed each other
-show.
+**You can only give what you've gained.** After a gift, of coin or goods, you must still hold at least your
+starting coin. `player()["may_give"]` says how much coin that leaves. Goods don't count towards it: our first
+version counted them, and accounts could then keep goods nobody would buy and pass their free coin on.
+Somebody whose gains are all in goods has to sell some first. Everybody can see who gave what to whom, so
+favours to a judge and accounts that feed each other show.
 
 [`experiments/giving.py`](../experiments/giving.py) puts four honest players beside one person with several
 accounts (10 seeds, 120 days, medians; [all results](../experiments/results/giving.md)):
@@ -217,12 +218,18 @@ accounts (10 seeds, 120 days, medians; [all results](../experiments/results/givi
 | One account | 764 | 1,042 | 2,040 |
 | Three more that join, give all they can and stop, if anything could be given | 2,564 | 2,842 | 3,840 |
 | The same, with this rule | 764 | 1,042 | 2,040 |
-| Three more that work every day and give all they can, with this rule | 828 | 1,340 | 2,820 |
+| Three more that do jobs every day and give all they can, with this rule | 821 | 1,340 | 2,820 |
+| Three more that only trade and give all they can, with this rule | 1,344 | 724 | 2,525 |
 
-- **Joining under more names is worth nothing.** The free coin can't be passed on.
-- **Working under more names still pays.** Three extra accounts that do jobs hand their earnings over, for 8% to
-  38% more coin in the first one. They also take jobs from the others: in the drought the honest four delivered 10
-  instead of 20.5. That happens without giving too, but giving puts the earnings in one purse.
+- **Joining under more names and stopping is worth nothing.** The free coin can't be passed on.
+- **Working or trading under more names can still pay.** The first account ended with up to 38% more when three
+  others did jobs, and up to 76% more when they traded. These are simple scripts, and a better trader would
+  gain more. One extra account gained little.
+- **The others pay for it.** With three extra workers, the honest four delivered 10 jobs in the drought instead
+  of 20.5. With three extra traders, hungry days in the iron shortage went from 140 to 380. Both happen without
+  giving too, because they come from having more accounts, but giving puts the gains in one purse.
+- **Limits for each person count accounts.** Somebody with three accounts can buy three times
+  `buy_share_each` and collect it in one, up to the limit everybody shares. The same goes for jobs.
 
 So leave `may_give` off where strangers play, unless your game makes sure one person has one id.
 

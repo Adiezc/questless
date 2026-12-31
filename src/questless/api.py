@@ -272,7 +272,7 @@ class Simulation:
 
     def give(self, to: str, what: str, qty: int) -> int:
         """In a shared world with ``may_give``: give another player coin (``what="coin"``) or a
-        good. You can only give what you've gained since you joined (docs/SHARED_WORLDS.md)."""
+        good. You must still hold the coin you started with afterwards (docs/SHARED_WORLDS.md)."""
         return self.act("give", to=to, what=what, qty=qty)
 
     def caravan(self, good: str, qty: int) -> int:

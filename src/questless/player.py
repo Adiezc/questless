@@ -238,7 +238,7 @@ def sell(world: World, good: str, qty: int) -> int:
 
 def give(world: World, to: str, what: str, qty: int) -> int:
     """Give another player ``qty`` coin (``what="coin"``) or units of a good. Whoever gives must
-    have at least their starting coin left, counting the goods they keep. Returns ``qty``."""
+    hold at least their starting coin afterwards, whichever it is. Returns ``qty``."""
     if not world.shared:
         raise ActionError("this world has one player, so there is nobody to give to")
     assert world.config.players is not None
@@ -254,10 +254,10 @@ def give(world: World, to: str, what: str, qty: int) -> int:
     held = world.ledger.balance(world.actor, asset)
     if held < qty:
         raise ActionError(f"you have {held} {what}")
-    if (short := -players.spare(world, world.actor, asset, qty)) > 0:
+    if (short := (qty if asset == Asset.COIN else 0) - players.spare(world, world.actor)) > 0:
         raise ActionError(
-            f"you can only give away what you've gained: that would leave you {short} coin short "
-            "of what you started with"
+            "you can only give away what you've gained: that would leave you "
+            f"{short} coin short of the {world.original.player_wallet} you started with"
         )
     world.ledger.transfer(world.actor, receiver, asset, qty, tick=world.tick, reason="gift")
     return qty
