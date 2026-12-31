@@ -192,7 +192,7 @@ A change that breaks this gets a new number.
 | Option | What it does |
 |---|---|
 | `questless serve station` | A built-in world by name, or a path. The default is `world.toml` in this folder. |
-| `--save my-save.json` | Saves the world after every change and resumes from it. While the server runs, the newest changes are in a second file beside it, ending in `.log`, so copy both, or stop the server first. A save keeps the rules it started with, so later changes to the world file don't reach it. Saves load by replaying from day 0, so a very long game takes a while to open: about 2 seconds for each simulated year. |
+| `--save my-save.json` | Saves the world after every change and resumes from it. While the server runs, the newest changes are in a second file beside it, ending in `.running`. If that file is there, copy both. A stopped server leaves only the save; one that was killed leaves both, and carries on from them. A save keeps the rules it started with, so later changes to the world file don't reach it. Saves load by replaying from day 0, so a very long game takes a while to open: about 2 seconds for each simulated year. |
 | `--day-every 60` | A day passes every 60 seconds, and `/v1/step` is refused. |
 | `--when-ready 10` | In a [shared world](#several-players): the day ends once everyone who did something in the last 10 minutes says they're done. Only looking doesn't count. One person playing while the others are away can end day after day. Not together with `--day-every`. |
 | `--game folder` | Serves a web game from that folder. The default is `game/` beside the world file. |

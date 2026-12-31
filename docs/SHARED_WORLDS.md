@@ -274,9 +274,11 @@ take 41 ms and 100,000 take 512 ms, while a day of the world takes about 10 ms. 
 pass 100,000 actions in 14 months of world time.
 
 1. **A running file** (done). The server writes the whole save when it starts and stops. In between, each
-   change adds one line to a file beside it, ending in `.log`, which takes about 2 ms after 100 actions and after
+   change adds one line to a file beside it, ending in `.running`, which takes about 2 ms after 100 actions and after
    100,000. If the program crashes, at most the line being written is lost. A power cut can lose the last few,
-   because the server doesn't wait for the disk. Every line has the world's state hash, so opening the
+   because the server doesn't wait for the disk after each one. If it leaves a hole in the middle, the save says
+   from which line and which day. If something else changes either file while the server runs, it writes everything
+   again. Every line has the world's state hash, so opening the
    save still proves that nothing was changed or left out.
 2. **Snapshots.** Opening a save replays it from day 0. A stored copy of the state from a recent day would
    make opening fast. The full replay stays available as the proof that nobody edited it. This is

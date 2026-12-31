@@ -37,7 +37,7 @@ def save(tmp_path):
 
 @pytest.fixture
 def log(tmp_path):
-    return tmp_path / "world.json.log"
+    return tmp_path / "world.json.running"
 
 
 def test_every_change_can_be_loaded_at_once(save, log):
@@ -83,20 +83,13 @@ def test_a_crash_at_any_byte_loses_one_line_at_most(save, log):
     assert hash_of(save) == after
 
 
-@pytest.mark.parametrize("text", [b"", b"\n", b"nonsense\n", b'{"format": "questless-l'])
-def test_a_crash_before_the_first_line_leaves_the_save(save, log, text):
-    game = town(save)
-    log.write_bytes(text)
-    assert hash_of(save) == game.sim.world.state_hash()
-
-
 def test_damage_in_the_middle_is_reported(save, log):
     game = town(save)
     buy(game)
     buy(game)
     lines = log.read_bytes().splitlines(keepends=True)
     log.write_bytes(lines[0] + b"{}\n" + lines[2])
-    with pytest.raises(ValueError, match="line 2"):
+    with pytest.raises(ValueError, match="line 2.*on day 0"):
         persistence.load(save)
     log.write_bytes(lines[0] + lines[2])  # a line is missing
     with pytest.raises(persistence.ReplayMismatch):
@@ -117,20 +110,123 @@ def test_a_save_made_elsewhere_replaces_the_running_file(save, log):
     buy(game)
     sim = Simulation.from_scenario("baseline")
     sim.save(save)
-    assert not log.exists() and hash_of(save) == sim.world.state_hash()
+    assert hash_of(save) == sim.world.state_hash()
 
 
 def test_a_failed_line_is_made_up_for_by_the_next(save, monkeypatch, capsys):
     game = town(save)
 
-    def full(entry):
+    def full(world):
         game.running._file.write(b'{"tick')
         raise OSError("No space left on device")
 
-    monkeypatch.setattr(game.running, "_line", full)
+    monkeypatch.setattr(game.running, "add", full)
     buy(game)
     assert "could not save" in capsys.readouterr().err
     buy(game)
+    assert hash_of(save) == game.sim.world.state_hash()
+
+
+def broken(*args, **kwargs):
+    raise OSError("No space left on device")
+
+
+def test_a_restart_after_a_full_disk_keeps_the_old_world(save, log, tmp_path, monkeypatch):
+    game = town(save)
+    buy(game)
+    was = game.sim.world.state_hash()
+    with monkeypatch.context() as full:
+        full.setattr(persistence, "_finish", broken)
+        for _ in range(2):  # however often it's tried
+            with pytest.raises(OSError):
+                game.restart()
+            assert game.sim.world.state_hash() == was == hash_of(save)
+    buy(game)  # and the game goes on
+    assert hash_of(save) == game.sim.world.state_hash()
+    with monkeypatch.context() as full:
+        full.setattr(game.running, "add", broken)
+        buy(game)
+    was = game.sim.world.state_hash()
+    game.restart()
+    assert hash_of(tmp_path / "world.json.old") == was
+
+
+def test_a_stop_saves_what_could_not_be_saved_before(save, monkeypatch):
+    game = town(save)
+    with monkeypatch.context() as full:
+        full.setattr(game.running, "add", broken)
+        buy(game)
+    game.close()
+    assert hash_of(save) == game.sim.world.state_hash()
+
+
+@pytest.mark.parametrize("change", ["save", "backup", "no save", "no running file", "emptied"])
+def test_files_changed_while_serving_are_written_again(save, log, change):
+    game = town(save)
+    backup = save.read_bytes()
+    buy(game)
+    if change == "save":
+        Simulation.from_scenario("baseline").save(save)
+    elif change == "backup":
+        save.write_bytes(backup)
+    elif change == "emptied":
+        log.write_bytes(b"")
+    else:
+        (save if change == "no save" else log).unlink()
+    buy(game)
+    assert hash_of(save) == game.sim.world.state_hash()
+
+
+def test_two_servers_on_one_save_leave_one_that_opens(save):
+    first, second = town(save), None
+    buy(first)
+    second = Game(first.config, save=save)
+    for game in (second, first, second, second, first):
+        buy(game)
+        assert hash_of(save) == game.sim.world.state_hash()
+
+
+def test_a_file_of_somebody_elses_is_left_alone(save, log):
+    Simulation.from_scenario("shared_town").save(save)
+    log.write_text("my own notes\n")
+    persistence.load(save)
+    game = Game(load_scenario(bundled.find_scenario("shared_town")), save=save)
+    with pytest.raises(OSError, match="some other file"):
+        game.write_save()
+    assert log.read_text() == "my own notes\n"
+
+
+def test_a_running_file_is_never_read_with_another_save(save, log):
+    """Two worlds begun from one scenario look the same on day 0."""
+    game = town(save)
+    buy(game)
+    left = log.read_bytes()
+    again = town(save.with_name("other.json"))
+    save.write_bytes(again.save.read_bytes())
+    log.write_bytes(left)
+    assert hash_of(save) == again.sim.world.state_hash() != game.sim.world.state_hash()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs symbolic links")
+def test_a_link_to_a_save_opens_the_same_world(save, tmp_path):
+    link = tmp_path / "latest.json"
+    game = town(save)
+    link.symlink_to(save)
+    buy(game)
+    assert hash_of(link) == game.sim.world.state_hash()
+
+
+def test_opening_while_the_server_stops_gets_the_whole_world(save, monkeypatch):
+    game = town(save)
+    buy(game)
+    real = persistence._with_changes
+
+    def stops_first(data, running):
+        if game.running:
+            game.close()
+        return real(data, running)
+
+    monkeypatch.setattr(persistence, "_with_changes", stops_first)
     assert hash_of(save) == game.sim.world.state_hash()
 
 
@@ -147,39 +243,33 @@ def test_a_stopped_server_leaves_only_the_save(save, tmp_path):
     with serving(save=save) as client:
         client.post("/v1/step", {"days": 5})
         client.act("caravan", good="food", qty=5)
-        assert (tmp_path / "world.json.log").exists()
+        assert (tmp_path / "world.json.running").exists()
         assert len(json.loads(save.read_text())["actions"]) == 0
     assert [p.name for p in tmp_path.iterdir()] == ["world.json"]
     assert len(json.loads(save.read_text())["actions"]) == 1
 
 
-@pytest.mark.skipif(os.name == "nt", reason="needs SIGKILL")
-def test_a_killed_server_carries_on(save, log):
-    code = (
-        "import sys\n"
-        "from questless import bundled\n"
-        "from questless.config import load_scenario\n"
-        "from questless.server import Game, Server\n"
-        "game = Game(load_scenario(bundled.find_scenario('baseline')), save=sys.argv[1])\n"
-        "server = Server(game, port=0)\n"
-        "game.write_save()\n"
-        "print(server.server_address[1], flush=True)\n"
-        "server.serve_forever()\n"
-    )
-    child = subprocess.Popen([sys.executable, "-c", code, str(save)], stdout=subprocess.PIPE)
+@pytest.mark.skipif(os.name == "nt", reason="needs signals")
+@pytest.mark.parametrize("name", ["SIGKILL", "SIGTERM"])
+def test_a_stopped_or_killed_program_carries_on(save, log, name):
+    command = [sys.executable, "-c", "from questless.cli import main; raise SystemExit(main())"]
+    command += ["serve", "baseline", "--save", str(save), "--port", "0"]
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)
     try:
         assert child.stdout is not None
+        address = next(line for line in child.stdout if "For code" in line)
         client = Client.__new__(Client)
-        client.port = int(child.stdout.readline())
+        client.port = int(address.split(":")[-1].split("/")[0])
         client.post("/v1/step", {"days": 2})
         assert client.act("buy", good="food", qty=3)[0] == 200
         player = client.get("/v1/player")[1]
-        child.send_signal(signal.SIGKILL)
+        child.send_signal(getattr(signal, name))
+        child.wait(20)
     finally:
         child.kill()
         child.wait()
         child.stdout.close()
-    assert log.exists()
+    assert log.exists() == (name == "SIGKILL")  # asked to stop, it leaves one whole save
     with serving("baseline", save=save) as client:
         assert client.get("/v1/world")[1]["day"] == 2
         assert client.get("/v1/player")[1] == player
