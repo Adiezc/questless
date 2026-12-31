@@ -709,7 +709,7 @@ class Realm:
         return self.sent(origin, to, good, until, RECENT_DAYS) < DROP * before
 
     def _no_room(self, shock: RouteShock, route: RouteConfig, origin: str, day: int) -> bool:
-        """Whether the shock was on and wagons from ``origin`` took all that the road could carry."""
+        """Whether the shock was on and wagons from ``origin`` took all the road could carry."""
         if shock.factor >= 1 or not shock.active(day):
             return False
         loaded = sum(
