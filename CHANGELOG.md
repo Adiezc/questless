@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Quiet towns. With `[quiet]` in a realm file, towns that no player is near run by habit, which takes about a
+  tenth of the time, and wake before a player arrives. No unit is gained or lost, and they still replay from their own
+  log. Off unless a realm asks for it. New realm: `long_road.toml`. How close they stay to towns in full:
+  [docs/REALMS.md](docs/REALMS.md).
 - Several players in one realm: `[players]` in the realm file, `Realm.join("ada")`, and a seat in the town where they
   are. Starting coin is given once, and the limit on jobs counts all towns together. New realm:
   `shared_valleys.toml`.

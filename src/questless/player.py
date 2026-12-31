@@ -29,7 +29,7 @@ from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guil
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import appeals, founded, institutions, players, posts, roads
+from questless.sim import appeals, founded, institutions, players, posts, quiet, roads
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, TOWN, Guild, Site
 from questless.sim.institutions import Decision
@@ -60,6 +60,8 @@ def apply_action(world: World, action: str, *, player: str | None = None, **args
     handler = ACTIONS.get(action)
     if handler is None:
         raise ActionError(f"unknown action {action!r}; known: {', '.join(sorted(ACTIONS))}")
+    if world.quiet is not None and action not in quiet.ALLOWED:
+        raise ActionError("nobody is near this town, so it runs by habit until somebody comes")
     args = copy.deepcopy(args)  # the log must not change if the caller reuses a table
     if world.shared:
         _check_turn(world, action, player, args)
@@ -347,6 +349,21 @@ def job_news(world: World, who: str, ran_out: int, elsewhere: int) -> None:
     _check_town(world)
     _traveller(world, who)
     players.hear(world, who, ran_out, elsewhere)
+
+
+def fall_quiet(world: World) -> None:
+    """The realm lets a town nobody is near run by habit (``questless.sim.quiet``)."""
+    why = "it is quiet already" if world.quiet else quiet.why_not(world)
+    if why:
+        raise ActionError(f"this town can't fall quiet: {why}")
+    quiet.fall_quiet(world)
+
+
+def wake(world: World) -> None:
+    """Somebody comes near, so everyone in town goes back to living their own life."""
+    if world.quiet is None:
+        raise ActionError("this town isn't quiet")
+    quiet.wake(world)
 
 
 def _traveller(world: World, who: str | None) -> str:
@@ -751,6 +768,8 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "set_off": set_off,
     "arrive": arrive,
     "job_news": job_news,
+    "fall_quiet": fall_quiet,
+    "wake": wake,
 }
 
 

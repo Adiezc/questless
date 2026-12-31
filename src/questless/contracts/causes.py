@@ -109,7 +109,27 @@ def _base_tick(world: World, since: int) -> int:
         if s.start <= since
         and (world.tick - LOOKBACK <= s.start or _unrecovered(world, s, world.tick))
     ]
-    return min([since, *starts]) - 1
+    return _in_full(world, min([since, *starts]) - 1)
+
+
+def _in_full(world: World, tick: int) -> int:
+    """The last day, up to ``tick``, that ends a "normal" window without days a town ran by habit
+    (``questless.sim.quiet``): those say what the rule made, not what is usual there. Going back
+    past them mustn't end in an older trouble, so it goes back past that too."""
+    if not any(s.quiet for s in world.stats[max(tick - BASELINE_DAYS + 1, 0) : tick + 1]):
+        return tick
+    while tick >= 0:
+        first = max(tick - BASELINE_DAYS + 1, 0)
+        unusual = [t for t in range(first, tick + 1) if world.stats[t].quiet]
+        unusual += [
+            s.start
+            for s in world.modifiers.shocks
+            if s.effect is ShockEffect.SITE_OUTPUT and s.start <= tick and s.end > first
+        ]
+        if not unusual:
+            break
+        tick = min(unusual) - 1
+    return tick
 
 
 def _unrecovered(world: World, shock, tick: int) -> bool:
@@ -130,7 +150,9 @@ def _aftermath_good(world: World, shock, tick: int) -> Asset | None:
         if pc.site is not shock.site:
             continue
         for good in sorted({*pc.output, *pc.recipes}):
-            normal = measure(world, ("produced", str(good), BASELINE_DAYS), shock.start - 1)
+            normal = measure(
+                world, ("produced", str(good), BASELINE_DAYS), _in_full(world, shock.start - 1)
+            )
             peak = measure(world, _peak_key(good, shock), tick)
             if normal > 0 and peak < DROP * normal:
                 return good
@@ -400,7 +422,8 @@ def _aftermath_evidence(walk: _Walk, shock, shock_idx: int) -> Evidence:
     good = _aftermath_good(world, shock, world.tick)
     assert good is not None  # only called for unrecovered shocks
     peak, normal_key = _peak_key(good, shock), ("produced", str(good), BASELINE_DAYS)
-    normal = measure(world, normal_key, shock.start - 1)
+    normal_day = _in_full(world, shock.start - 1)
+    normal = measure(world, normal_key, normal_day)
     return Evidence(
         world.tick,
         "shock_aftermath",
@@ -411,7 +434,7 @@ def _aftermath_evidence(walk: _Walk, shock, shock_idx: int) -> Evidence:
         baseline=normal,
         caused_by=(shock_idx,),
         measure=(peak, world.tick),
-        baseline_measure=(normal_key, shock.start - 1),
+        baseline_measure=(normal_key, normal_day),
     )
 
 

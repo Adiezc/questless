@@ -149,6 +149,8 @@ class EventLog:
             )
             who = world.display_names().get(c.requester, c.requester)
             job = f"{c.id} ({c.qty} {_words(str(c.good))} for {who})"
+            if c.status is Status.CANCELLED and world.quiet is not None:
+                text = "{job} was withdrawn: the town has gone quiet."
             sentence = text.format(job=job, paid=earned, who=_called(holder))
             self._add(day, type_, c.id, sentence, holder, **_terms(c), **paid)
 

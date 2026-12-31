@@ -16,7 +16,7 @@ from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
     from questless.sim.market import MarketReport
-    from questless.sim.world import World
+    from questless.sim.world import TickStats, World
 
 # Days 10-14 are "normal": after the warm-up (days 0-9) and before the scenarios' shocks (day 15).
 REFERENCE_DAYS = slice(10, 15)
@@ -25,6 +25,10 @@ REFERENCE_DAYS = slice(10, 15)
 def timeseries(world: World) -> dict[str, Any]:
     stats = world.stats
     goods = [str(g) for g in world.goods]
+
+    def none(day: TickStats) -> int | None:
+        return None if day.quiet else 0  # nobody counts in a quiet town
+
     return {
         "day": [s.tick for s in stats],
         "price": {g: [round(s.prices[Asset(g)], 2) for s in stats] for g in goods},
@@ -46,8 +50,8 @@ def timeseries(world: World) -> dict[str, Any]:
             for gid in sorted(world.guilds)
         },
         "transport": {
-            "capacity": [s.transport.capacity if s.transport else 0 for s in stats],
-            "backlog": [s.transport.backlog if s.transport else 0 for s in stats],
+            "capacity": [s.transport.capacity if s.transport else none(s) for s in stats],
+            "backlog": [s.transport.backlog if s.transport else none(s) for s in stats],
         },
         "coin_gini": [round(s.coin_gini, 4) for s in stats],
         "coin_top10_share": [round(s.coin_top10_share, 4) for s in stats],

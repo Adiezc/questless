@@ -108,6 +108,10 @@ def _worth_buying(world: World, npc: NPC, good: Asset) -> bool:
 
 def asks(world: World, asset: Asset) -> list[tuple[str, int]]:
     """NPCs holding more ``asset`` than they want, with how many they would sell."""
+    if world.quiet is not None:
+        from questless.sim import quiet  # it needs this module
+
+        return quiet.asks(world, asset)
     offers = []
     for npc in world.npcs_in_order():
         surplus = world.ledger.balance(npc.account, asset) - stock_target(world, npc, asset)
@@ -120,6 +124,10 @@ def bids(world: World, asset: Asset, price: int) -> list[tuple[str, int]]:
     """NPCs below their stock target who would buy ``asset`` at ``price`` in today's market, with
     how many units they can afford. Mirrors the market's bids, so the player can't sell anyone
     something they wouldn't buy from another NPC."""
+    if world.quiet is not None:
+        from questless.sim import quiet  # it needs this module
+
+        return quiet.bids(world, asset, price)
     wants = []
     for npc in world.npcs_in_order():
         want = stock_target(world, npc, asset) - world.ledger.balance(npc.account, asset)

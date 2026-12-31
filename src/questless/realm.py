@@ -62,7 +62,7 @@ from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence
 from questless.persistence import ReplayMismatch
 from questless.player import IN_A_NAME, ActionError
-from questless.sim import players
+from questless.sim import players, quiet
 from questless.sim.alloc import split
 from questless.sim.entities import PLAYER, TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
@@ -136,6 +136,15 @@ class TravelConfig:
 
 
 @dataclass(frozen=True)
+class QuietConfig:
+    """``[quiet]``: towns that nobody has been near for ``after`` days run by habit, which costs
+    far less time (``questless.sim.quiet``)."""
+
+    after: int = 120
+    near: int = 1  # a player keeps towns this many roads away in full
+
+
+@dataclass(frozen=True)
 class RealmConfig:
     name: str
     description: str
@@ -149,6 +158,7 @@ class RealmConfig:
     fund: FundConfig | None = None  # ``None``: each town keeps what it collects
     travel: TravelConfig = field(default_factory=TravelConfig)
     players: PlayersConfig | None = None  # ``None``: one player
+    quiet: QuietConfig | None = None  # ``None``: every town always runs in full
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,7 +234,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
         data,
         "realm file",
         required={"realm", "towns", "routes"},
-        optional={"trade", "travel", "shocks", "common_fund", "players"},
+        optional={"trade", "travel", "shocks", "common_fund", "players", "quiet"},
     )
     top = data["realm"]
     _keys(top, "realm", required={"name", "seed", "days"}, optional={"description", "start"})
@@ -250,6 +260,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
             shocks=_shocks(data.get("shocks", []), routes, towns),
             fund=_fund(data["common_fund"]) if "common_fund" in data else None,
             travel=_travel(data.get("travel", {})),
+            quiet=_quiet(data["quiet"]) if "quiet" in data else None,
             players=_shared(data["players"], towns) if "players" in data else None,
         ),
         seed,
@@ -338,6 +349,15 @@ def _travel(table: Any) -> TravelConfig:
     return TravelConfig(_up_to(MOST, table.get("carries", TravelConfig.carries), "travel.carries"))
 
 
+def _quiet(table: Any) -> QuietConfig:
+    default = QuietConfig()
+    _keys(table, "quiet", required=set(), optional={"after", "near"})
+    return QuietConfig(
+        after=_pos_int(table.get("after", default.after), "quiet.after"),
+        near=_nonneg_int(table.get("near", default.near), "quiet.near"),
+    )
+
+
 def _fund(table: Any) -> FundConfig:
     default = FundConfig()
     _keys(table, "common_fund", required=set(), optional={"every", "share"})
@@ -411,6 +431,7 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
             for s in config.shocks
         ],
         "travel": dataclasses.asdict(config.travel),
+        **({"quiet": dataclasses.asdict(config.quiet)} if config.quiet else {}),
         **({"players": dataclasses.asdict(config.players)} if config.players else {}),
         **({"common_fund": dataclasses.asdict(config.fund)} if config.fund else {}),
     }
@@ -524,6 +545,7 @@ class Realm:
     shipments: list[Shipment] = field(default_factory=list, init=False)  # every one ever sent
     actions: list[dict[str, Any]] = field(default_factory=list, init=False)  # the player's
     people: dict[str | None, Person] = field(default_factory=dict, init=False)
+    near: dict[str, int] = field(default_factory=dict, init=False)  # last day anybody was near
     moving: bool = field(default=False, init=False)  # true while a day is being simulated
     day: int = field(default=0, init=False)
 
@@ -565,6 +587,7 @@ class Realm:
                 for town_id, town in self.towns.items():
                     posted[town_id] += Simulation.step(town)
                 self.day += 1
+                self._hush()
                 self._arrive()
                 self._trade()
                 self._share_taxes()
@@ -607,6 +630,8 @@ class Realm:
         start = self.config.start
         args = {"player_id": player_id, **({"with_role": True} if with_role else {})}
         self.towns[start]._apply(None, "join", args)
+        if self.towns[start].world.quiet is not None:
+            self._wake(start)
         self.actions.append({"tick": self.day, "town": start, "action": "join", "args": args})
         self.people[player_id] = Person(start)
         return PlayerInRealm(self, player_id)
@@ -710,6 +735,31 @@ class Realm:
             args = {"who": player, "ran_out": news, "elsewhere": held}
             self.towns[here]._apply(None, "job_news", args)
             person.told = ran_out
+
+    def _wake(self, town_id: str) -> None:
+        self.towns[town_id]._apply(None, "wake", {})
+        self.near[town_id] = self.day
+
+    def _hush(self) -> None:
+        """Wake towns that somebody is near or on the way to, and let the others fall quiet once
+        nobody has been near for a while."""
+        rules = self.config.quiet
+        if rules is None:
+            return
+        busy = {
+            t for p in self.people.values() for t in (p.here, p.trip.to if p.trip else None) if t
+        }
+        for _ in range(min(rules.near, len(self.towns))):
+            busy |= {r.other(t) for t in busy for r in self._routes_of(t)}
+        for town_id, town in self.towns.items():
+            if town_id in busy:
+                self.near[town_id] = self.day
+                if town.world.quiet is not None:
+                    self._wake(town_id)
+                continue
+            idle = self.day - self.near.get(town_id, 0) >= rules.after
+            if idle and town.world.quiet is None and quiet.why_not(town.world) is None:
+                town._apply(None, "fall_quiet", {})
 
     def _trade(self) -> None:
         """The morning's trade: wagons unload everywhere, then set off. Which house goes first
