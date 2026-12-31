@@ -202,7 +202,7 @@ It grows richer for 60 days. Then the mine collapses. We ran each version on 10 
 | As it is | 10 of 10 | 576 coin | 51 |
 | Four times the starting money | 10 of 10 | 692 coin | 51 |
 | A third off the payout | 10 of 10 | 418 coin | 51 |
-| A player works there and refuses every miner | 7 of 10 | 44 coin | 35 |
+| A player works there and refuses every miner | 7 of 10 | 45 coin | 35 |
 | The player refuses miners and blacksmiths | 0 of 10 | 0 coin | 34 |
 
 **Rescuing this insurer once doesn't save it.** Its appeal asks for ten days of claims, and the mine

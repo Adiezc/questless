@@ -201,6 +201,10 @@ class Game:
         with self.lock:
             return self.sim.story()
 
+    def steering(self) -> dict[str, Any]:
+        with self.lock:
+            return self.sim.steering()
+
     def quote(self, good: str, qty: int) -> dict[str, Any]:
         """What ``qty`` would cost today at the market and by caravan; null if it can't be had."""
         with self.lock:
@@ -330,6 +334,8 @@ def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = 
             return {"agenda": game.agenda()}
         case ["GET", "v1", "story"]:
             return {"story": game.story()}
+        case ["GET", "v1", "steering"]:
+            return game.steering()
         case ["GET", "v1", "quote"]:
             return game.quote(query.get("good", [""])[-1], number("qty", 1))
         case ["GET", "v1", "events"]:

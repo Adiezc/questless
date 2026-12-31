@@ -34,10 +34,13 @@ from questless.contracts.provenance import Evidence, verify
 from questless.persistence import replay
 from questless.player import ActionError, apply_action
 from questless.sim import institutions
+from questless.sim.shocks import ROOT_KINDS
 from questless.sim.world import World, build_world
 
 # Actions that add one shock each, at the end of the world's list.
 STARTS_A_SHOCK = frozenset({"shock", "press"})
+# Actions that touch the economy only through the shocks they lead to.
+STEERS = STARTS_A_SHOCK | {"propose", "vote"}
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
@@ -242,7 +245,7 @@ def _live_at(candidate: Contract, original: Contract) -> bool:
 def cited_shock_indexes(world: World, contract: Contract) -> list[int]:
     indexes = set()
     for ev in contract.provenance.chain:
-        if ev.kind in ("shock", "pressure") and ev.measure and ev.measure[0][0] == "shock_factor":
+        if ev.kind in ROOT_KINDS and ev.measure and ev.measure[0][0] == "shock_factor":
             index = int(ev.measure[0][1])
             if not 0 <= index < len(world.modifiers.shocks):
                 raise ValueError(f"{contract.id} cites shock #{index}, which this world lacks")
@@ -291,6 +294,7 @@ def _replay_lenient(
     counterfactual contract with the same need posted on the same day. Returns the world and the
     ticks of dropped actions (no such contract) and rejected ones (the world refused them)."""
     world = build_world(config)
+    world.steers_itself = False  # its votes and dice are in the log; a removed one must stay out
     by_tick: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in actions:
         by_tick[entry["tick"]].append(entry)

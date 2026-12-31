@@ -1,0 +1,16 @@
+# A world run like a tabletop campaign: a game master chooses the trouble and its story, and a d20
+# check settles how much of it the players hold back. The economy decides everything after that.
+# Expect: nothing, until the game master acts. Play a campaign on it with
+#   questless run scenarios/campaign_town.toml --story scenarios/stories/the_closing_pass.toml
+# See docs/STEERING.md for what each line does.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "storytellers_town.toml"
+name = "The Closing Pass"
+description = "The baseline town as a campaign, led by a game master with a d20."
+
+[steering.campaign]
+game_masters = ["maren"]
+dice = "pass_or_fail"       # or "four_degrees", which adds critical results
+outcomes = { success = 0.5, failure = 1.0 }   # how much of the trouble is left

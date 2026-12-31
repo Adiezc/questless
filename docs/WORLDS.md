@@ -267,7 +267,8 @@ and a picture, never as a weapon. *First version:* an exported page for one item
 **W19. The world charter.** Every world publishes one readable page: its laws of nature, who can
 change the rules, how much notice people get, what is authored, what data is kept, and what happens
 if it closes. Players can compare worlds before they move in, and worlds can check each other's
-charters before they link. *First version:* a page generated from a scenario file.
+charters before they link. *First version:* a page generated from a scenario file. *Built so far:* one
+line of it, who decides what happens to the world ([STEERING.md](STEERING.md)).
 
 **W20. The family tree of worlds.** A world can be handed on, copied, revived from its archive or
 used as the seed of a new one. Each descendant records its parents and the point where it split, so
@@ -294,7 +295,9 @@ another's world using only the archive and the instructions in it.
 **W24. Power that moves to the citizens.** A new world is run by its makers. As it matures, chosen
 powers pass to the people who live there: first local rules, then taxes, then the charter itself.
 Each step has a date or a test, published in advance. The operator keeps only what law and safety
-require. *First version:* players vote on one setting, inside limits the creator chose.
+require. *First version:* players vote on one setting, inside limits the creator chose. *Built so far:*
+power over events, not yet over rules. A world can pass from its studio to a vote on a published day
+([STEERING.md](STEERING.md)).
 
 ### Life in the world
 

@@ -23,6 +23,7 @@ from questless.sim.ledger import GOODS, Asset
 
 if TYPE_CHECKING:
     from questless.charter import Charter, CharteringConfig
+    from questless.steering import SteeringConfig
     from questless.story import StoryConfig
 
 
@@ -291,6 +292,8 @@ class ScenarioConfig:
     credits: tuple[Credit, ...] = ()
     # What a storyteller may do to this world (questless.story). ``None``: no story desk.
     story: StoryConfig | None = None
+    # Who decides which of those happen (questless.steering). ``None``: whoever runs the world.
+    steering: SteeringConfig | None = None
 
     @property
     def law(self) -> CharteringConfig:
@@ -391,7 +394,8 @@ def parse_scenario(data: Mapping[str, Any], source: str = "<scenario>") -> Scena
 
 def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     from questless.charter import parse_chartering, parse_charters  # it uses our validators
-    from questless.story import parse_story  # and so does this
+    from questless.steering import parse_steering  # and so do these
+    from questless.story import parse_story
 
     _keys(
         data,
@@ -422,6 +426,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "chartering",
             "credits",
             "story",
+            "steering",
         },
     )
 
@@ -669,6 +674,11 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     _keys(player, "player", required={"wallet", "caravan_markup"}, optional={"max_buy_share"})
 
     chartering = parse_chartering(data["chartering"]) if "chartering" in data else None
+    story = (
+        parse_story(data["story"], professions, sites, needs, goods, traits)
+        if "story" in data
+        else None
+    )
 
     cfg = ScenarioConfig(
         name=str(sc["name"]),
@@ -713,9 +723,8 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         ),
         chartering=chartering,
         credits=_credits(data.get("credits", [])),
-        story=parse_story(data["story"], professions, sites, needs, goods, traits)
-        if "story" in data
-        else None,
+        story=story,
+        steering=parse_steering(data["steering"], story) if "steering" in data else None,
     )
     if cfg.mobility.enabled and cfg.claims.enabled:
         raise ConfigError(
@@ -1188,6 +1197,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     """The TOML-shaped dict for ``cfg``: ``parse_scenario(to_dict(cfg)) == cfg``. Used by saves,
     so a save file carries the exact scenario it was played on."""
     from questless.charter import charter_dict
+    from questless.steering import steering_dict
     from questless.story import story_dict
 
     def holdings(m: Mapping[Asset, Any]) -> dict[str, Any]:
@@ -1278,6 +1288,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         ),
         **({"chartering": asdict(cfg.chartering)} if cfg.chartering else {}),
         **({"story": story_dict(cfg.story)} if cfg.story else {}),
+        **({"steering": steering_dict(cfg.steering)} if cfg.steering else {}),
         **(
             {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
             if cfg.credits

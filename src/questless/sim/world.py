@@ -10,6 +10,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
+from questless import steering
 from questless.config import ScenarioConfig
 from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
@@ -50,6 +51,7 @@ from questless.sim.shocks import Modifiers, Shock
 from questless.sim.transport import TransportReport, ship
 
 if TYPE_CHECKING:
+    from questless.steering import Proposal
     from questless.story import Pressed
 
 
@@ -106,6 +108,9 @@ class World:
     institution_events: list[Event] = field(default_factory=list)
     appeals: dict[str, Appeal] = field(default_factory=dict)
     pressures: list[Pressed] = field(default_factory=list)  # what a storyteller started, in order
+    proposals: list[Proposal] = field(default_factory=list)  # put to the vote, in order
+    # Whether votes and dice act by themselves as days pass. Off in counterfactual replays.
+    steers_itself: bool = True
     check_every_tick: bool = True  # conservation check per tick; cheap at prototype scale
     # npcs_in_order() is called dozens of times a tick; the NPC set never changes after
     # genesis, so sort once and re-sort only if an NPC is ever added or removed.
@@ -119,6 +124,8 @@ class World:
         from questless.player import receive_caravans  # player imports World for typing
         from questless.sim.behaviour import run_npc_day
 
+        if self.config.steering is not None:
+            steering.take_turn(self)
         stats = TickStats(tick=self.tick)
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
@@ -338,13 +345,19 @@ class World:
             **({"legitimacy": round(self.legitimacy, 9)} if self.config.legitimacy.enabled else {}),
             **({"institutions": institutions.state(self)} if self.institutions else {}),
             **({"appeals": appeals.state(self)} if self.appeals else {}),
-            **({"pressures": [asdict(p) for p in self.pressures]} if self.pressures else {}),
+            **({"pressures": [_stated(p) for p in self.pressures]} if self.pressures else {}),
+            **({"proposals": [asdict(p) for p in self.proposals]} if self.proposals else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
         }
 
     def state_hash(self) -> str:
         blob = json.dumps(self.state_dict(), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def _stated(used: Pressed) -> dict:
+    # Who steered is left out where a world doesn't say, so those worlds keep their hashes.
+    return {k: v for k, v in asdict(used).items() if v is not None}
 
 
 def _capital(text: str) -> str:

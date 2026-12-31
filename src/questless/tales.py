@@ -20,11 +20,20 @@ from typing import TYPE_CHECKING
 
 from questless.contracts.model import Contract, ContractKind, Status
 from questless.contracts.provenance import _label, _num, _pct
+from questless.sim.shocks import ROOT_KINDS
 
 if TYPE_CHECKING:
     from questless.contracts.provenance import Evidence
     from questless.sim.world import World
 
+# Who was behind a cause that somebody, or the dice, chose.
+CHOSEN = {
+    "pressure": " A storyteller chose this.",
+    "pressure_vote": " A vote chose this.",
+    "pressure_anyone": " Someone with the right to chose this.",
+    "pressure_chance": " Chance brought this.",
+}
+SPREAD = {**CHOSEN, "pressure": " A storyteller spread this."}
 QUIET_DAYS = 7  # this long with no quest open for the good ends its tale
 
 
@@ -191,12 +200,12 @@ def _cause(e: Evidence, names: dict[str, str]) -> str:
     name = _words(e.metric.removesuffix("_factor")).capitalize()
     if e.is_hoarding:
         good = _words(e.subject.partition(":")[2])
-        spread = " A storyteller spread this." if e.kind == "pressure" else ""
+        spread = SPREAD.get(e.kind, "")
         wanted = f"People wanted up to {_num(e.value)} times their usual {good}."
         return f"Day {e.tick}: {name}. {wanted}{spread}"
     place = names.get(e.subject) or _label(e.subject)
     what = "capacity" if e.subject.startswith("road") else "output"
-    chosen = " A storyteller chose this." if e.kind == "pressure" else ""
+    chosen = CHOSEN.get(e.kind, "")
     return f"Day {e.tick}: {name}. {place}: {what} at {_pct(e.value)} of normal.{chosen}"
 
 
@@ -206,7 +215,7 @@ def _roots(quests: list[Contract]) -> dict[int, Evidence]:
         int(e.measure[0][1]): e
         for c in quests
         for e in c.provenance.chain
-        if e.kind in ("shock", "pressure") and e.measure
+        if e.kind in ROOT_KINDS and e.measure
     }
     return dict(sorted(found.items(), key=lambda item: (item[1].tick, item[0])))
 

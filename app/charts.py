@@ -19,6 +19,7 @@ import plotly.graph_objects as go
 from questless.contracts.provenance import _label as subject_label
 from questless.sim.entities import Role, Site
 from questless.sim.ledger import Asset
+from questless.sim.shocks import ROOT_KINDS
 
 SURFACE = "#1a1a19"
 INK = "#f0efec"
@@ -337,7 +338,7 @@ def default_step(chain, steps: list[int]) -> int | None:
         for i in steps:
             if chain[i].kind == kind:
                 return i
-    effects = [i for i in steps if chain[i].kind not in ("shock", "pressure")]
+    effects = [i for i in steps if chain[i].kind not in ROOT_KINDS]
     return (effects or steps or [None])[0]
 
 

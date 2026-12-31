@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from questless.sim.entities import Profession, Site
 from questless.sim.ledger import Asset
+from questless.sim.shocks import ROOT_KINDS
 
 if TYPE_CHECKING:
     from questless.contracts.model import Contract
@@ -33,6 +34,7 @@ Measure = tuple[tuple, int]  # (metric key, tick)
 class Evidence:
     tick: int
     # kind: "shock" | "pressure" (a shock a storyteller started)
+    #       | "pressure_vote" | "pressure_anyone" | "pressure_chance"
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
     #       | "price_spike" | "stocking_up" | "unfilled_demand" | "need_persisted"
@@ -54,7 +56,7 @@ class Evidence:
     @property
     def is_hoarding(self) -> bool:
         """Whether this is a shock that made people hoard a good, not one at a place or a road."""
-        return self.kind in ("shock", "pressure") and self.subject.startswith("market:")
+        return self.kind in ROOT_KINDS and self.subject.startswith("market:")
 
     def render(self, names: dict[str, str] | None = None) -> str:
         """One sentence. ``names`` maps subjects to what this world calls them
@@ -94,10 +96,25 @@ class Provenance:
 TEMPLATES = {
     "shock": "{subject}: {metric} set to {value} by an external shock.",
     "pressure": "{subject}: {metric} set to {value} by the storyteller.",
+    "pressure_vote": "{subject}: {metric} set to {value} by a vote.",
+    "pressure_anyone": "{subject}: {metric} set to {value} by someone with the right to.",
+    "pressure_chance": "{subject}: {metric} set to {value} by chance.",
     "shock:hoarding": "{subject}: people wanted up to {value} times their usual stock ({metric}).",
     "pressure:hoarding": (
         "{subject}: people wanted up to {value} times their usual stock ({metric}, spread by the "
         "storyteller)."
+    ),
+    "pressure_vote:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, started by a "
+        "vote)."
+    ),
+    "pressure_anyone:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, spread by "
+        "someone with the right to)."
+    ),
+    "pressure_chance:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, started by "
+        "chance)."
     ),
     "production_drop": "{subject} output fell to {value}/day (normal {baseline}/day).",
     "shock_aftermath": (

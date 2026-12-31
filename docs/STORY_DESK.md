@@ -33,9 +33,10 @@ factor = 0.4         # what is left of the harvest at full strength
 days = [10, 30]      # shortest and longest it may last
 ```
 
-`effect` is `site_output`, for what one place produces, `transport_capacity`, for how much the
-roads (or shuttles, or canals) carry, or `hoarding`, for a [rumour](#spread-a-rumour). For the first two, a `factor` above 1 is a gift, such as a good harvest. The
-defaults are `refill = 0`, `most_saved` equal to the budget, and `at_once = 1`.
+`effect` is `site_output`, for what one place produces, `transport_capacity`, for how much the roads
+(or shuttles, or canals) carry, or `hoarding`, for a [rumour](#spread-a-rumour). For the first two,
+a `factor` above 1 is a gift, such as a good harvest. The defaults are `refill = 0`, `most_saved`
+equal to the budget, and `at_once = 1`.
 
 **One point is one place at a standstill for one day.** The engine works out the price, so nobody can
 call a disaster cheap. A winter that takes 60% of the harvest for 20 days costs 0.6 × 20 = 12
@@ -117,9 +118,10 @@ sim.story_effect()                  # the same run with and without the story
 - **No spoilers.** Players see a pressure when it starts. Its length and price stay hidden until it
   ends, because either would tell a trader when to sell.
 
-The engine doesn't know who is calling. A game server has to decide who may use `press` and who may
-see `story_desk()`. Keep the messages from a refused `press` away from players too, because they say how
-many points are left.
+A world can say who decides: a studio, a game master with dice, its players by vote, anyone or
+chance. See [Who steers the world](STEERING.md). The engine doesn't know who is calling, though. A
+game server has to decide who may use `press` and who may see `story_desk()`. Keep the messages from
+a refused `press` away from players too, because they say how many points are left.
 
 ## What was the story's doing?
 
@@ -202,5 +204,5 @@ Three phrases are careful on purpose:
 - Everyone hears a rumour on the same day and believes it equally. Word that travels from person to person, and
   people who doubt it, are planned as [M49](ROADMAP.md).
 - Tales come only from quests. Bank failures, rivalries and people's fortunes aren't in them yet.
-- There's one budget per world, not one per storyteller, and no vote on who holds it.
+- There's one budget per world, not one per storyteller.
 - The dashboard has no story controls yet.
