@@ -123,7 +123,10 @@ def _with_changes(data: dict[str, Any], running: Path) -> dict[str, Any]:
     header = _header(running)
     if header is None or header.get("id") != data["running"]:
         return data
-    _first, *lines, _unfinished = running.read_bytes().split(b"\n")
+    try:
+        _first, *lines = running.read_bytes().removesuffix(b"\n").split(b"\n")
+    except FileNotFoundError:  # the server has just stopped, and ``load`` will look again
+        return data
     changes: list[dict[str, Any]] = []
     for number, line in enumerate(lines, 2):
         try:
@@ -147,7 +150,8 @@ def _with_changes(data: dict[str, Any], running: Path) -> dict[str, Any]:
 
 class RunningFile:
     """Keeps a world saved while it runs. It starts with a whole save, then ``add`` writes one line
-    however long the world has been going. ``close`` leaves a single, whole save again.
+    however long the world has been going. To leave a single save again, ``write_whole`` and then
+    ``stop``.
 
     The save and its running file share a random id, so neither is ever read with another's."""
 
@@ -164,8 +168,7 @@ class RunningFile:
             _finish(out, header)
         os.replace(part, self._beside)  # a new file, so another server's isn't written into
         self._file = open(self._beside, "ab", buffering=0)  # noqa: SIM115 (open until close)
-        self._actions = len(world.actions)
-        self._lines = 0
+        self._written = (world.tick, len(world.actions))
         self._whole = _seen(self.path)
         self._size = len(header)
 
@@ -179,27 +182,29 @@ class RunningFile:
     def add(self, world: World) -> None:
         """Write what has happened since the last call. After an ``OSError`` the file may end in
         half a line, so start another ``RunningFile``."""
-        new = world.actions[self._actions :]
+        new = world.actions[self._written[1] :]
         entry = {"tick": world.tick, "actions": new, "state_hash": world.state_hash()}
         line = json.dumps(entry, separators=(",", ":")).encode() + b"\n"
         if self._file.write(line) != len(line):
             raise OSError("only part of a line could be written")
-        self._actions = len(world.actions)
-        self._lines += 1
+        self._written = (world.tick, len(world.actions))
         self._size += len(line)
 
-    def close(self, world: World) -> None:
-        """If the whole save can't be written, nothing changes: the running file has it all."""
-        if self._lines or not self.intact():
-            write_whole(world, self.path)
-        self._file.close()
-        if (_header(self._beside) or {}).get("id") == self._id:
-            with contextlib.suppress(OSError):  # left behind, it belongs to no save
-                self._beside.unlink()
+    def holds(self, world: World) -> bool:
+        """Whether everything that has happened was written."""
+        return self._written == (world.tick, len(world.actions))
 
-    def abandon(self) -> None:
-        """Stop writing, and leave the files as they are."""
+    def replaced(self) -> bool:
+        """Whether somebody has put another save in this one's place."""
+        return _seen(self.path) not in (None, self._whole)
+
+    def stop(self, *, remove: bool = False) -> None:
+        """Write no more. ``remove`` is for when the save has it all, or is another world's."""
         self._file.close()
+        if remove:
+            with contextlib.suppress(OSError):  # left behind, it belongs to no save
+                if (_header(self._beside) or {}).get("id") == self._id:
+                    self._beside.unlink()
 
 
 def write_whole(world: World, path: Path, running: str | None = None) -> None:

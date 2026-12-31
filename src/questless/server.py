@@ -468,25 +468,29 @@ class Game:
         with self.lock:  # the clock may be running already
             if self.save is not None:
                 if self.running:
-                    self.running.abandon()
+                    self.running.stop()
                 self.running = None
                 self.running = persistence.RunningFile(self.sim.world, self.save)
-                self.unsaved = False
+                self.unsaved = self.stopped = False
 
     def _leave_whole(self) -> None:
         """Leave one whole save, whatever has happened to the files."""
         assert self.save is not None
+        persistence.write_whole(self.sim.world, self.save)
         if self.running:
-            self.running.close(self.sim.world)
-        else:
-            persistence.RunningFile(self.sim.world, self.save).close(self.sim.world)
+            self.running.stop(remove=True)
         self.running, self.unsaved = None, False
 
     def close(self) -> None:
         """Leave one whole save, for good."""
         with self.lock:
             self.stopped = True
-            if self.running or self.unsaved:
+            running = self.running
+            if running and running.holds(self.sim.world) and running.replaced():
+                print(f"{self.save} was replaced by something else, so it stays as it is now")
+                running.stop(remove=True)
+                self.running = None
+            elif running or self.unsaved:
                 self._leave_whole()
 
     def _changed(self) -> None:
@@ -503,7 +507,7 @@ class Game:
             print(f"could not save to {self.save}: {exc}", file=sys.stderr)
             self.unsaved = True
             if self.running:
-                self.running.abandon()
+                self.running.stop()
             self.running = None  # write everything again next time
 
 

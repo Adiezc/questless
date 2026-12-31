@@ -277,8 +277,9 @@ pass 100,000 actions in 14 months of world time.
    change adds one line to a file beside it, ending in `.running`, which takes about 2 ms after 100 actions and after
    100,000. If the program crashes, at most the line being written is lost. A power cut can lose the last few,
    because the server doesn't wait for the disk after each one. If it leaves a hole in the middle, the save says
-   from which line and which day. If something else changes either file while the server runs, it writes everything
-   again. Every line has the world's state hash, so opening the
+   from which line and which day. If something else changes either file while the server runs, the next
+   change writes everything again. If the save was replaced and nothing has happened since, stopping the server
+   leaves the new one alone. Every line has the world's state hash, so opening the
    save still proves that nothing was changed or left out.
 2. **Snapshots.** Opening a save replays it from day 0. A stored copy of the state from a recent day would
    make opening fast. The full replay stays available as the proof that nobody edited it. This is

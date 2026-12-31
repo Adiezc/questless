@@ -62,7 +62,8 @@ def test_the_work_for_one_action_does_not_grow(save, log, monkeypatch):
     buy(game)
     second = log.stat().st_size - first
     game.sim.world.actions[1:1] = [game.sim.world.actions[1]] * 5000
-    game.running._actions += 5000
+    tick, actions = game.running._written
+    game.running._written = (tick, actions + 5000)
     buy(game)
     assert log.stat().st_size - first - second <= second + 10
     assert not wholes
@@ -74,7 +75,7 @@ def test_a_crash_at_any_byte_loses_one_line_at_most(save, log):
     before, size = game.sim.world.state_hash(), log.stat().st_size
     buy(game)
     after, text = game.sim.world.state_hash(), log.read_bytes()
-    for cut in range(size, len(text), 9):
+    for cut in range(size, len(text) - 1, 9):
         log.write_bytes(text[:cut])
         assert hash_of(save) == before
     log.write_bytes(text[:size] + b"\0" * 40 + b"\n")  # what a power cut can leave
@@ -184,6 +185,60 @@ def test_two_servers_on_one_save_leave_one_that_opens(save):
     for game in (second, first, second, second, first):
         buy(game)
         assert hash_of(save) == game.sim.world.state_hash()
+
+
+def test_stopping_leaves_a_save_that_somebody_put_there(save, log, capsys):
+    """An idle server, or one whose save was replaced by a backup, has nothing newer to say."""
+    idle = town(save)
+    backup = save.read_bytes()
+    buy(idle)
+    other = Game(idle.config, save=save)
+    other.advance(5)
+    other.close()
+    idle.close()
+    assert hash_of(save) == other.sim.world.state_hash() and not log.exists()
+    assert "stays as it is" in capsys.readouterr().out
+    game = Game(idle.config, save=save)
+    game.advance(1)
+    save.write_bytes(backup)
+    game.close()
+    assert Simulation.load(save).day == 0 and not log.exists()
+
+
+def test_a_change_after_a_stop_is_saved(save):
+    """A server that can't have its port closes the game, which another one may then serve."""
+    game = town(save)
+    game.write_save()
+    game.close()
+    buy(game)
+    assert hash_of(save) == game.sim.world.state_hash()
+    game.write_save()
+    buy(game)
+    game.advance(2)
+    assert hash_of(save) == game.sim.world.state_hash()
+    game.close()
+    assert hash_of(save) == game.sim.world.state_hash()
+
+
+def test_a_strange_file_does_not_stop_the_last_save(save, log):
+    game = town(save)
+    log.unlink()
+    log.write_text("my own notes\n")
+    buy(game)
+    game.close()
+    assert hash_of(save) == game.sim.world.state_hash() and log.read_text() == "my own notes\n"
+
+
+def test_cutting_a_damaged_file_by_hand_opens_the_day_it_says(save, log):
+    game = town(save)
+    game.advance(3)
+    was = game.sim.world.state_hash()
+    lines = log.read_bytes().splitlines()
+    for ending in (b"", b"\n", b"\n\n"):
+        log.write_bytes(b"\n".join(lines) + ending)  # editors differ about the last line
+        assert hash_of(save) == was
+    log.write_bytes(lines[0])
+    assert Simulation.load(save).day == 0
 
 
 def test_a_file_of_somebody_elses_is_left_alone(save, log):
