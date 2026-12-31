@@ -36,7 +36,6 @@ if_it_fails = { grace_days = 5, pay_first = ["savers"], remainder = "town" }
 | `loans` | Lends to people who can't afford to work | `limit` per person; `fee` on the loan; `days` until due; `repay_share` of each day's gain; `keep_share` of savings never lent; `write_off_days` before giving up if no court rules |
 | `hearings` | Rules on overdue loans | `per_day` cases per judge; `fee` for costs; `protects`: coin always left to the borrower; `order_days` to pay the rest |
 | `courses` | Teaches, so people produce more | `tuition`; `days`; `skill_gain`; `places` per teacher; `study_share` of the working day |
-
 | `cover` | Insures people against losing their work | `premium` a week; `pays` for each day out of work; `most_days` in one bad spell; `wait_days` after joining before a claim |
 
 So a university that also lends to its students' town is one table with `courses` and `loans`. A
@@ -69,7 +68,6 @@ more than it has. After `grace_days` in a row it fails.
   the lenders, who can only write the debts off.
 - **A university** fails when nobody can afford the course, or it isn't worth the price. Students
   get back the tuition for days not taught. What people learned stays with them.
-
 - **An insurer** fails when too many members claim at once. One person's bad luck is easy to share
   out. A mine collapse is everybody's bad luck on the same day.
 
@@ -125,7 +123,9 @@ Answering is a risk, because an institution that is out of money can't lock a re
   until its rescuers are paid, it makes no loan that would leave less than 80% of savings in the vault. Without that, a rescue mostly paid for
   the next round of bad loans and savers lost about half as much again.
 
-The amount asked for covers the hole in its books plus ten days of wages. It's read again every day,
+The amount asked for covers the hole in its books plus ten days of wages. For an
+insurer the hole includes claims it hasn't paid and ten more days of claims at the recent rate. It's
+read again every day,
 so it can go up or down while the appeal is open.
 
 `sim.support` still gives coin as a gift, at any time.
@@ -179,22 +179,35 @@ decision could explain: a small change early on can tip the whole town.
 
 ## An insurer, and who it leaves out
 
-[`insured_town.toml`](../scenarios/insured_town.toml) has a mutual: members pay 2 coin a week and
-get 6 a day when they've made less than half their usual amount over the last week. Someone who
-held back because their goods weren't selling can't claim. People join if the premium looks worth
-it, judging by how often they've been out of work, so those most at risk are the keenest.
+[`insured_town.toml`](../scenarios/insured_town.toml) has a mutual: members pay 1 coin a week and
+get 6 a day when they've made less than half their usual amount over the last week. The usual amount
+is fixed when a bad spell starts, and starts afresh when someone changes trade. Someone who held
+back because their goods weren't selling can't claim.
+
+- **People join if the premium looks worth it,** judging by how often they've been out of work and
+  what they'd really lose. Short cover and a long wait count against it. If several insurers are
+  worth it they pick the best value, and nobody is insured twice.
+- **Whoever can't pay a premium loses their cover.** If the insurer owes them more than the premium,
+  it's taken off that instead.
+- **When there isn't enough for every claim,** everyone owed gets a share, and the rest is still owed.
+- **If the founder closes it,** members get back the premiums they paid beyond what they claimed,
+  before the founder gets anything. Otherwise founding an insurer and closing it early would be
+  free money.
 
 It grows richer for 60 days. Then the mine collapses. We ran each version on 10 seeds for 240 days:
 
-| Version | Insurer failed | Claims left unpaid (average) |
-|---|---|---|
-| As it is | 10 of 10 | 391 coin |
-| Four times the starting money | 10 of 10 | 221 coin |
-| Half the payout | 8 of 10 | 20 coin |
-| A player works there and refuses every miner | 0 of 10 | 0 coin |
+| Version | Insurer failed | Claims never paid (average) | Members on day 60 (average) |
+|---|---|---|---|
+| As it is | 10 of 10 | 576 coin | 51 |
+| Four times the starting money | 10 of 10 | 692 coin | 51 |
+| A third off the payout | 10 of 10 | 418 coin | 51 |
+| A player works there and refuses every miner | 7 of 10 | 44 coin | 35 |
+| The player refuses miners and blacksmiths | 0 of 10 | 0 coin | 34 |
 
-Refusing the miners saves the insurer, and leaves out the people who most needed it. The engine
-doesn't say which is right. That's the decision the job is about.
+More starting money only bought a week. Refusing the miners wasn't enough either: blacksmiths work
+with the miners' ore, so the trouble reached them too. Turning both trades away saves the insurer,
+and leaves out the people who most needed it. The engine doesn't say which is right. That's the
+decision the job is about.
 
 ## The world's law
 
@@ -213,8 +226,8 @@ with their money. Everything has a default, so you can leave it out.
 | `rescued_keep` | 0.8 | Least share of savings a bank keeps until its rescuers are paid |
 | `untaxed` | 1000 | An institution's own money above this pays the town's levy |
 | `save_above`, `save_share`, `withdraw_below` | 150, 0.1, 60 | When people save and when they take savings out |
-| `feared_risk` | 0.05 | Least share of days people expect to be out of work, when they weigh up insurance |
-| `payback_days` | 120 | How soon a course must earn back its cost before anyone signs up |
+| `feared_risk` | 0.05 | Least share of days people expect to be out of work, when they weigh up insurance. Rescuers of an insurer are repaid only from what is left after a month of claims at this rate |
+| `payback_days` | 120 | How soon a course must earn back its cost before anyone signs up. Insurance is worth less the more of this time its wait takes up |
 
 ## What we measured
 

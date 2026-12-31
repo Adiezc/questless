@@ -438,6 +438,11 @@ def without_decisions(world: World, inst_id: str) -> PostRecord:
             "own_money": institutions.own_money(w, inst) if inst and inst.is_open else 0,
             "loans_made": inst.lent if inst else 0,
             "coin_never_repaid": inst.lost if inst else 0,
+            "members": len(inst.members) if inst else 0,
+            "claims_paid": sum(
+                s.institutions[inst_id].claims_paid for s in w.stats if inst_id in s.institutions
+            ),
+            "owed_to_customers": inst.owed if inst else 0,
             "graduates": news.count("graduated"),
             "rulings": news.count("ruling") + news.count("ruling_by"),
         }

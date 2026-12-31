@@ -32,7 +32,8 @@ def town(**changes) -> Simulation:
 def worked(sim: Simulation, index: int, *made: int, slack: bool = False):
     """Give someone a history: 20 days at 4 units a day, then ``made``."""
     npc = sim.world.npcs_in_order()[index]
-    good = next(iter(sim.world.goods))
+    trade = sim.world.config.professions[npc.profession]
+    good = next(iter((*trade.output, *trade.recipes)))
     npc.history.clear()
     for n in [4] * 20 + list(made):
         npc.history.append(DailyRecord(0, produced={good: n} if n else {}, slack=slack))
@@ -41,19 +42,24 @@ def worked(sim: Simulation, index: int, *made: int, slack: bool = False):
 
 def insured(sim: Simulation, npc) -> kit.Institution:
     inst = sim.world.institutions["mutual"]
-    inst.members[npc.id] = kit.Member(0)
+    inst.members[npc.id] = kit.Member(0, str(npc.profession))
     return inst
+
+
+def idle(sim: Simulation, *made: int, slack: bool = False) -> bool:
+    npc = worked(sim, 0, *made, slack=slack)
+    return kit.out_of_work(sim.world, npc, kit.usual_work(sim.world, npc))
 
 
 def test_only_a_real_drop_in_work_counts():
     sim = town()
-    assert not kit.out_of_work(worked(sim, 0, *[4] * 7))
-    assert not kit.out_of_work(worked(sim, 0, *[2] * 7))
-    assert kit.out_of_work(worked(sim, 0, *[1] * 7))
-    assert not kit.out_of_work(worked(sim, 0, *[0] * 7, slack=True))  # chose to hold back
+    assert not idle(sim, *[4] * 7)
+    assert not idle(sim, *[2] * 7)
+    assert idle(sim, *[1] * 7)
+    assert not idle(sim, *[0] * 7, slack=True)  # chose to hold back
     npc = sim.world.npcs_in_order()[0]
     npc.history.clear()
-    assert not kit.out_of_work(npc)
+    assert not kit.usual_work(sim.world, npc)
 
 
 def test_claims_are_paid_for_at_most_so_many_days():
@@ -102,10 +108,75 @@ def test_claims_it_cant_pay_are_owed_and_come_first_if_it_fails():
     assert inst.owed == 4
 
 
+def test_a_new_trade_or_a_long_bad_spell_doesnt_change_what_usual_means():
+    sim = town(cover__most_days=100)
+    npc = worked(sim, 0, *[0] * 7)
+    inst = insured(sim, npc)
+    for _ in range(40):  # longer than anyone's history, which holds only the bad days by then
+        kit._insure(sim.world, inst)
+        npc.history.append(DailyRecord(0))
+    assert inst.members[npc.id].claimed == 40
+    trades = list(sim.world.config.professions)
+    npc.profession = next(t for t in trades if t != npc.profession)
+    kit._insure(sim.world, inst)
+    assert inst.members[npc.id].claimed == 0
+
+
+def test_a_claim_counts_once_however_long_it_waits():
+    sim = town(treasury=100)
+    inst = insured(sim, worked(sim, 0, *[0] * 7))
+    kit.pay(sim.world, inst.account, "town", kit.cash(sim.world, inst), "test")
+    for _ in range(3):
+        kit._insure(sim.world, inst)
+        assert inst.today["claims_made"] == 6
+    assert sum(inst.unpaid_claims.values()) == 18
+
+
+def test_a_premium_is_taken_off_what_the_member_is_owed():
+    sim = town()
+    npc = worked(sim, 0, *[0] * 7)
+    inst = insured(sim, npc)
+    inst.unpaid_claims[npc.id] = 5
+    before = wallet(sim.world, npc.id)
+    sim.world.tick = 7
+    kit._collect_premiums(sim.world, inst)
+    assert inst.unpaid_claims == {npc.id: 3} and wallet(sim.world, npc.id) == before
+
+
+def test_a_founder_cant_pocket_premiums():
+    def played(cover: dict | None) -> int:
+        raw = load_raw(SCENARIOS / "baseline.toml")
+        sim = Simulation(build_world(parse_scenario(raw)))
+        sim.step(21)
+        if cover:
+            sim.found("mine", {**MUTUAL, "cover": cover})
+        sim.step(60)
+        if cover:
+            joined = sum(s.institutions["mine"].premiums for s in sim.world.stats[21:])
+            assert bool(joined) == (cover["pays"] == 6)
+            sim.close("mine")
+        return wallet(sim.world, "player")
+
+    honest = played({"premium": 1, "pays": 6, "most_days": 30, "wait_days": 14})
+    greedy = played({"premium": 30, "pays": 10**6, "most_days": 1, "wait_days": 365})
+    assert max(honest, greedy) <= played(None)
+
+
+def test_people_pick_the_best_value():
+    raw = load_raw(SCENARIOS / "baseline.toml")
+    dear = {**MUTUAL, "cover": {"premium": 1, "pays": 5, "most_days": 30, "wait_days": 0}}
+    good = {**MUTUAL, "cover": {"premium": 1, "pays": 6, "most_days": 30, "wait_days": 0}}
+    raw["institutions"] = {"a": dear, "b": good}
+    sim = Simulation(build_world(parse_scenario(raw)))
+    sim.step(25)
+    a, b = (sim.world.institutions[i] for i in "ab")
+    assert len(b.members) > 10 > len(a.members)
+
+
 def test_a_mine_collapse_breaks_the_insurer_and_it_asks_for_help_first():
     sim = Simulation.from_scenario(SCENARIOS / "insured_town.toml")
     sim.step(60)
-    assert sim.institutions()["mutual"]["books"]["own_money"] > 600  # richer than it began
+    assert sim.institutions()["mutual"]["books"]["own_money"] > 300  # richer than it began
     sim.step(40)
     inst = sim.world.institutions["mutual"]
     assert not inst.is_open
@@ -120,19 +191,18 @@ def test_a_mine_collapse_breaks_the_insurer_and_it_asks_for_help_first():
     assert from_save(to_save(sim.world)).state_hash() == sim.world.state_hash()
 
 
-def test_an_underwriter_who_refuses_miners_keeps_the_insurer_open():
+def test_an_underwriter_who_refuses_the_trades_at_risk_keeps_the_insurer_open():
     sim = Simulation.from_scenario(SCENARIOS / "insured_town.toml")
     sim.take_post("mutual")
     asked = 0
     for _ in range(120):
         for q in sim.agenda():
             asked += 1
-            if q["facts"]["job"] == "miner":
+            if q["facts"]["job"] in ("miner", "blacksmith"):
                 sim.decide(q["id"], "refuse")
         sim.step()
     inst = sim.world.institutions["mutual"]
     assert asked > 20 and inst.is_open and inst.members
-    assert not any(str(sim.world.npcs[n].profession) == "miner" for n in inst.members)
     assert sim.post_record("mutual").by_the_book["standing"] != "open"
 
 

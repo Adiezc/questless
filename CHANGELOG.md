@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - Insurers. A new duty, `cover`, for any institution: members pay a weekly premium and are paid when
-  their work dries up. People most at risk are keenest to join, and a disaster makes everyone claim
+  their work dries up. People weigh the premium against what they'd lose, and a disaster makes everyone claim
   at once. A player can work there and choose whom to cover. New scenario: `insured_town.toml`.
 - Jobs for players. `take_post` gives the player a seat as judge, lender or teacher,
   `Simulation.agenda()` lists what is waiting with the facts and the usual rule, and `decide` acts

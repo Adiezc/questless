@@ -1,6 +1,6 @@
 # The baseline town with an insurer. People pay it a little each week, and it pays them when their
-# work dries up. Then the mine collapses and half the town claims at once: the risk that sinks
-# insurers is not bad luck for one person but the same bad luck for everybody.
+# work dries up. Then the mine collapses and every miner claims at once: the risk that sinks insurers
+# is not bad luck for one person but the same bad luck for a whole trade.
 # See docs/INSTITUTIONS.md.
 # SPDX-License-Identifier: MIT
 
@@ -14,7 +14,7 @@ days = 240
 name = "Hearth and Hammer Mutual"
 treasury = 300
 staff = { title = "underwriter", seats = 1, wage = 1 }
-cover = { premium = 2, pays = 6, most_days = 30, wait_days = 14 }
+cover = { premium = 1, pays = 6, most_days = 30, wait_days = 14 }
 if_it_fails = { grace_days = 7, pay_first = ["members"], remainder = "town" }
 
 [[shocks]]

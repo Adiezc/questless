@@ -105,3 +105,18 @@ def test_a_player_can_judge_from_the_dashboard():
     app.button(key=f"rule-{case}").click().run()
     assert not app.exception
     assert sim.world.institutions["court"].desk.decisions[case].days == 3
+
+
+def test_a_player_can_choose_whom_to_insure_from_the_dashboard():
+    sim = Simulation.from_scenario(SCENARIOS / "insured_town.toml")
+    sim.take_post("mutual")
+    while not (waiting := sim.agenda()):
+        sim.step()
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.run()
+    assert not app.exception
+    assert any("wants cover" in t.value for t in app.text)
+    assert any(m.label == "People covered" for m in app.metric)
+    app.button(key=f"refuse-{waiting[0]['id']}").click().run()
+    assert not app.exception

@@ -170,6 +170,8 @@ def _repay(world: World, inst: Institution) -> None:
         if world.tick < r.ready:
             break
         reserve = inst.doubtful + max(kit.month_of_wages(world, inst), SOON * inst.wage_bill)
+        soon = math.ceil(kit.CLAIM_DAYS * kit.claims_a_day(world, inst))
+        reserve += max(soon, kit.feared_claims(world, inst))
         spare = min(kit.own_money(world, inst) - reserve, kit.free_cash(world, inst))
         coin = min(spare, r.principal + r.bonus)
         if coin <= 0:

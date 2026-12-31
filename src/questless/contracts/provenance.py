@@ -112,9 +112,10 @@ TEMPLATES = {
     ),
     "savers_refused": "{subject} had to turn savers away, {value} coin short.",
     "claims_high": (
-        "{subject} paid {value} coin in claims in {threshold} days and took {baseline} in premiums."
+        "Members of {subject} claimed {value} coin in {threshold} days and paid {baseline} in "
+        "premiums."
     ),
-    "claims_unpaid": "{subject} couldn't pay {value} coin of the claims made that day.",
+    "claims_unpaid": "{subject} still owed members {value} coin in claims.",
     "staff_unpaid": "{subject} couldn't pay {value} coin of wages in the last {threshold} days.",
     "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
     "appeal": "{subject} needs {value} coin to get back on its feet.",
