@@ -157,6 +157,9 @@ or a private network, not the open internet. A game asks for the town the player
 to another with `POST /v1/travel`, and draws the map from `GET /v1/realm`:
 [GAME_API.md](GAME_API.md#several-towns).
 
+While a server has a save open, don't also take it on with `questless run --save`: the server writes its own history
+over it at the next change.
+
 In Python, `realm.events()` lists what happened in every town, each event with its `town`, and
 `realm.seat("ada").events()` leaves out what she may not know: other players' business, and what happened in a town
 before she first got there. The past of the `start` town is open to everybody.

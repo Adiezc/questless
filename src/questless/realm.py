@@ -621,6 +621,7 @@ class Realm:
         posted: dict[str, list[str]] = {t: [] for t in self.towns}
         for _ in range(days):
             self.moving = True
+            heard = len(self.news or [])
             try:
                 for town_id, town in self.towns.items():
                     posted[town_id] += Simulation.step(town)
@@ -630,6 +631,9 @@ class Realm:
                 self._arrive()
                 self._trade()
                 self._share_taxes()
+                if self.news is not None:
+                    # One town can already tell of the new morning when the next ends the old day.
+                    self.news[heard:] = sorted(self.news[heard:], key=lambda n: n.event["day"])
             finally:
                 self.moving = False
             self.check()

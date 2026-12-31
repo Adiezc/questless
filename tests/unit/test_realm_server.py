@@ -193,6 +193,24 @@ def test_a_journey_is_the_travellers_own_business():
     assert "stonepit" not in json.dumps(busy["/v1/players"])
 
 
+@pytest.mark.parametrize("name", ["shared_valleys", "hard_winter", "long_road"])
+def test_a_later_event_is_never_dated_earlier(name):
+    game = host(config(name))
+    who = None
+    if game.shared:
+        game.join(who := "ada")
+    start = game.realm.config.start
+    game.place(who).act("caravan", {"good": "food", "qty": 1}, who)  # there when a day begins
+    to = next(r.other(start) for r in game.realm.config.routes if start in r.between)
+    game.travel(who, {"to": to})
+    game.advance(40)
+    events = game.events(0, who)["events"]
+    assert "caravan.arrived" in {e["type"] for e in events}
+    assert [e["day"] for e in events] == sorted(e["day"] for e in events)
+    again = Realm.from_save(game.realm.to_save(), follow=True)
+    assert again.events(player=who) == events
+
+
 # --- days and saving ----------------------------------------------------------------------------
 
 

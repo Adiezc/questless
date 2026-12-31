@@ -119,7 +119,7 @@ curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", 
 |---|---|---|
 | `POST /v1/players` with `{"id": "ada"}` | host | Adds a player. Their key is in the answer and can't be read again. Add `"with_role": true` if `[steering]` gives that id a part |
 | `POST /v1/players/ada/key` with `{}` | host | A new key for them. The old one stops working |
-| `GET /v1/players` | any | Everyone: jobs, reputation, post, what they founded, and whether they're `ready`. Never their coin or goods. The host also sees the day each was `last_seen` |
+| `GET /v1/players` | any | Everyone, or in a [realm](#several-towns) those who have been to that town: jobs, reputation, post, what they founded, and whether they're `ready`. Never their coin or goods. The host also sees the day each was `last_seen` |
 | `POST /v1/ready` with `{"day": 5}` | player | "I'm done for today". `day` is optional, and the answer is 409 if that day has ended, so asking twice can't skip a day. Answers with the `day` and, with `--when-ready`, who it's `waiting_for` |
 
 - **With a player's key**, every other address answers for that player, and actions are theirs. `by` is
@@ -157,6 +157,8 @@ curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' 
 - **With the host's key**, say which town (`?town=`) or which player (`?as=`).
 - **Each event has a `town`**, or `null` for news of the whole realm. A player's list has the past of the town where
   everybody starts, and of the others what happened since they first got there.
+- **In a realm for one player** whoever calls the server runs it, so every town answers and every event is listed from
+  the start.
 - **`/v1/step`** answers with `posted` as a list of ids for each town, because two towns can use the same id.
 
 ## When something is refused
