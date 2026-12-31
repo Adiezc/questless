@@ -129,6 +129,8 @@ whoever runs one could use it in another.
 - **Pay for servers, or moderate them.**
 - **Run on a Python of 2060.** The engine inside is ordinary source code that uses nothing but Python's standard
   library, which is the best chance we know of.
+- **Open a world with more than about 400,000 things done in it.** An ark that big is refused, because a hostile one
+  could fill your computer's memory.
 - **Realms.** A [realm](REALMS.md) of several towns can't make a promise or an ark yet.
 - **Take personal details out.** `questless ark check` points out what looks like an email address. It can't be removed
   without changing the history.

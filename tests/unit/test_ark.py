@@ -295,7 +295,7 @@ def test_an_address_in_the_history_is_pointed_out_but_does_not_stop_it(tmp_path)
     sim.press("hard_winter", 10, "Write to me@example.org.", by="harbour_games")
     sim.save(tmp_path / "s.json")
     ark.make(tmp_path / "s.json", tmp_path / "w.ark")
-    assert "email address" in ark.check(tmp_path / "w.ark").notes[0]
+    assert any("email address" in note for note in ark.check(tmp_path / "w.ark").notes)
 
 
 def test_a_hostile_ark_cannot_write_its_own_verdict(one, capsys):

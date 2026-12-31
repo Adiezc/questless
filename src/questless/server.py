@@ -151,8 +151,8 @@ class Game:
             file = persistence.keys_beside(self.save)
             if lost := len(self.sim.world.players) - len(self.keys):
                 self.warnings.append(
-                    f"{lost} of the {len(self.sim.world.players)} players have no key in {file}. If "
-                    "you moved the save, bring that file too. Otherwise give them new keys."
+                    f"{lost} of the {len(self.sim.world.players)} players have no key in {file}. "
+                    "If you moved the save, bring that file too. Otherwise give them new keys."
                 )
             if self._new_seal_key and self.config.promise is not None:
                 self.warnings.append(
