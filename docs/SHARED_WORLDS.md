@@ -61,6 +61,12 @@ delivery, up to three. A job that runs out in your hands takes one away. At none
 for another chance. That costs honest players almost nothing. It keeps work flowing in all three
 towns, though in the drought four blockers still halve it.
 
+**Patient blockers are not solved.** In a separate check, four players who were always quickest,
+delivered until they'd earned three jobs, and only then stopped, left the honest eight with a median
+of 0, 12 and 44.5 deliveries. They have to do real work first, but they can still crowd others out.
+Step 1 has to test this. Losing every earned place at the first job that runs out, or drawing lots for
+jobs, are the first two things to try.
+
 **A buying limit for each person stops being a limit.** These towns let a player buy a quarter of a
 day's sellable stock. In the drought, eight friends each using that pushed the top food price from
 7.4 to 9; with one limit they shared it stopped at 8.5. Hungry days rose from 466 to 630, or to 540
@@ -168,7 +174,8 @@ has, goods included at today's prices, minus what they started with, is the most
 **Today's actions already offer a way round.** One account founds an institution whose charter pays
 what's left to its founder. A second account gives it 600 coin with `support`. The first closes it and
 walks away with both wallets. It was tried on today's engine, and it works. So from step 1, in a shared world, gifts
-to an institution go to the town when it closes and never to its founder.
+to an institution go to the town when it closes and never to its founder. Whatever it spent counts as
+the founder's own money first, so gifts can't quietly pay the bills instead.
 
 Smaller routes stay open, such as a rescuer's bonus or a wage for sitting in a friend's court.
 An attacker script for each belongs in `experiments/stress/`. What limits them all is that joining
@@ -193,11 +200,11 @@ This serves both ways of using it. A studio's own server keeps the host key and 
 of friends on one network uses player keys directly.
 
 Keys are random. Only their hashes are kept, in a file beside the save and never in it, because
-saves get shared in bug reports. A restarted world keeps its keys, and everyone has to be joined again.
+saves get shared in bug reports. After a restart everyone joins again and gets a new key.
 
 **When a day passes.** Either on the host's clock (`--day-every`), on the host's `step`, or with a new
-`--when-ready 10`: the day ends once everyone who has been in touch in the last 10 minutes of real
-time says they're done. Somebody who wanders off stops holding the others up after that. If
+`--when-ready 10`: the day ends once everyone who has acted or said they're done in the last 10 minutes of real
+time says they're done. Only reading doesn't count, or a forgotten browser tab would hold everybody up. Somebody who wanders off stops holding the others up after that. If
 nobody is there, the world waits. That suits friends taking turns; a world that should
 live on while everybody sleeps uses the clock.
 
@@ -239,7 +246,7 @@ Player-made guilds and votes on laws come first, because they touch the same cod
 
 | Step | What | Done when |
 |---|---|---|
-| 1 | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A bot league of 12 replays to the same hash. Joining never changes a total. The blockers and hoarders from section 2 meet the real limits, and four blockers can't stop all work. Closing an institution never pays its founder somebody else's gift |
+| 1 | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A bot league of 12 replays to the same hash. Joining never changes a total. The blockers and hoarders from section 2 meet the real limits, and four blockers can't stop all work. Patient blockers are tested too, and the results published. Closing an institution never pays its founder somebody else's gift |
 | 2 | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
 | 3 | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
 | 4 | `give`, with its attacker scripts | Results published, good or bad |
