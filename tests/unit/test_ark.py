@@ -333,18 +333,26 @@ def test_a_huge_world_is_refused_before_it_is_read(one, monkeypatch):
         ark.read(one)
 
 
-def test_a_small_file_cannot_ask_for_a_great_deal(tmp_path):
+@pytest.mark.parametrize("kind", ["inventory", "output", "recipes", "guilds"])
+def test_a_small_file_cannot_ask_for_a_great_deal(kind):
     """Everybody in a trade gets their own copy of what the save lists once."""
     save = persistence.to_save(Simulation.from_scenario("baseline").world)
     ark._plausible(save, large=False)
-    farmer = save["scenario"]["professions"]["farmer"]
-    farmer |= {"count": 1000, "inventory": {f"g{i}": 1 for i in range(1001)}}
-    with pytest.raises(ark.ArkError, match="things that people start with.*--large"):
+    many = {f"g{i}": 1 for i in range(1001)}
+    if kind == "guilds":
+        save["scenario"]["guilds"], save["tick"] = many, 10_000
+    else:
+        save["scenario"]["professions"]["farmer"] |= {"count": 1000, kind: many}
+    with pytest.raises(ark.ArkError, match="--large"):
         ark._plausible(save, large=False)
     ark._plausible(save, large=True)
-    for odd in (None, [], {"farmer": 3}, {"farmer": {"count": "x", "inventory": 2}}):
-        save["scenario"]["professions"] = odd  # left for the world to refuse
-        ark._plausible(save, large=False)
+
+
+@pytest.mark.parametrize("odd", [None, [], {"farmer": 3}, {"farmer": {"count": "x"}}])
+def test_what_has_the_wrong_form_is_left_for_the_world_to_refuse(odd):
+    save = persistence.to_save(Simulation.from_scenario("baseline").world)
+    save["scenario"]["professions"] = save["scenario"]["goods"] = odd
+    ark._plausible(save, large=False)
 
 
 def test_a_file_and_a_folder_of_one_name_are_refused(one):

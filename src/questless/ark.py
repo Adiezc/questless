@@ -48,8 +48,8 @@ MOST_FILES = 20_000
 MOST_WORLD = 64 * 1024**2  # bytes of a world or its keys: about 400,000 actions
 MOST_DAYS = 100_000  # of history
 MOST_TOWNS, MOST_ROADS, MOST_PEOPLE = 1_000, 10_000, 100_000
-MOST_THINGS = 1_000_000  # kinds of goods that people start with, counted once for each person
-MOST_RECORDS = 5_000_000  # days times kinds of goods, in every town: each day's figures are kept
+MOST_THINGS = 1_000_000  # kinds of goods that people start with or make, once for each person
+MOST_RECORDS = 10_000_000  # days times goods, guilds and institutions, whose figures are kept
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -261,20 +261,20 @@ def _crowded(save: dict[str, Any]) -> str | None:
     for world in worlds:
         if not isinstance(world, dict):
             continue
-        goods, trades = world.get("goods"), world.get("professions")
-        records += len(goods) * save["tick"] if isinstance(goods, dict) else 0
+        trades = world.get("professions")
+        for table in (world.get(key) for key in ("goods", "guilds", "institutions")):
+            records += len(table) * save["tick"] if isinstance(table, dict) else 0
         for trade in trades.values() if isinstance(trades, dict) else ():
             count = trade.get("count") if isinstance(trade, dict) else None
             if type(count) is int and count > 0:
                 people += count
-                has = trade.get("inventory")
-                things += count * len(has) if isinstance(has, dict) else 0
+                things += count * sum(len(v) for v in trade.values() if isinstance(v, dict | list))
     for much, most, what in (
         (len(worlds), MOST_TOWNS, "towns"),
         (roads, MOST_ROADS, "roads"),
         (people, MOST_PEOPLE, "people"),
-        (things, MOST_THINGS, "things that people start with"),
-        (records, MOST_RECORDS, "daily records of goods"),
+        (things, MOST_THINGS, "things that people have or make"),
+        (records, MOST_RECORDS, "daily records"),
     ):
         if much > most:
             return f"over {most:,} {what}"

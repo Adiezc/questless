@@ -251,7 +251,7 @@ def test_an_address_in_any_town_is_pointed_out(data, tmp_path):
     "most", ["MOST_TOWNS", "MOST_ROADS", "MOST_PEOPLE", "MOST_THINGS", "MOST_RECORDS"]
 )
 def test_a_crowded_realm_is_refused_before_it_is_built(one, tmp_path, monkeypatch, capsys, most):
-    monkeypatch.setattr(ark, f"MOST_{most}", 1)
+    monkeypatch.setattr(ark, most, 1)
     save, two = str(tmp_path / "s" / "realm.json"), str(tmp_path / "two.ark")
     assert main(["ark", "make", save, "--out", two]) == 0
     assert "takes --large" in capsys.readouterr().out
