@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from questless.config import hoarded
+from questless.sim import press
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN
 from questless.sim.ledger import Asset
@@ -54,7 +55,7 @@ def stock_target(world: World, npc: NPC, good: Asset) -> int:
     plus one spare of its equipment. More while word of a shortage has people hoarding it."""
     target = usual_target(world, npc, good)
     if target and world.modifiers.shocks:
-        target = hoarded(target, world.modifiers.hoarding(good, world.tick))
+        target = hoarded(target, press.hoarding(world, npc, good))
     return target
 
 

@@ -446,6 +446,7 @@ def without_decisions(world: World, inst_id: str) -> PostRecord:
             "claims_paid": sum(
                 s.institutions[inst_id].claims_paid for s in w.stats if inst_id in s.institutions
             ),
+            "stories_printed": news.count("printed_calm") + news.count("printed_short"),
             "owed_to_customers": inst.owed if inst else 0,
             "graduates": news.count("graduated"),
             "rulings": news.count("ruling") + news.count("ruling_by"),

@@ -120,3 +120,17 @@ def test_a_player_can_choose_whom_to_insure_from_the_dashboard():
     assert any(m.label == "People covered" for m in app.metric)
     app.button(key=f"refuse-{waiting[0]['id']}").click().run()
     assert not app.exception
+
+
+def test_a_player_can_edit_the_newspaper_from_the_dashboard():
+    sim = Simulation.from_scenario(SCENARIOS / "gazette_town.toml")
+    sim.take_post("gazette")
+    while not (waiting := sim.agenda()):
+        sim.step()
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"] = sim
+    app.run()
+    assert not app.exception
+    assert any("Your reporters found" in t.value for t in app.text)
+    app.button(key=f"hold-{waiting[0]['id']}").click().run()
+    assert not app.exception

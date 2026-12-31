@@ -40,6 +40,7 @@ from questless.sim.ledger import Asset
 from questless.sim.mobility import expected_income, realised_income
 
 if TYPE_CHECKING:
+    from questless.sim.press import Story
     from questless.sim.world import World
 
 INCOME_WINDOW = 30  # days of income a would-be student looks back on
@@ -178,6 +179,11 @@ EVENTS = {
     "graduated": "{student} finished a course at {name}: skill {before} to {after}.",
     "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
     "closing": "{founder} closed {name}. It owed its customers {owed} coin and had {cash} in cash.",
+    "printed_calm": "{name} printed that there's no shortage of {good}: {made} a day made over the "
+    "last week, against {usual} before the talk began.",
+    "printed_short": "{name} printed that {good} really is running short: {made} a day made over "
+    "the last week, against {usual} before the talk began.",
+    "held": "{holder} kept a story about {good} out of {name}.",
     "refunded": "{name} gave {count} members {coin} of the {due} coin in premiums it never needed.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
 }
@@ -205,6 +211,7 @@ class InstitutionReport:
     students: int
     cases: int  # waiting for a ruling here
     members: int  # people insured
+    copies: int  # newspapers sold today
     premiums: int
     claims_made: int  # coin claimed today
     claims_paid: int  # today, for claims made on any day
@@ -226,6 +233,7 @@ class Institution:
     students: dict[str, Student] = field(default_factory=dict)
     members: dict[str, Member] = field(default_factory=dict)
     unpaid_claims: dict[str, int] = field(default_factory=dict)  # NPC id -> coin
+    stories: dict[int, Story] = field(default_factory=dict)  # by rumour (press.rumours)
     refunds: dict[str, int] = field(default_factory=dict)  # winding up: premiums never needed
     applied: list[str] = field(default_factory=list)  # asked for cover, answered tonight
     turned_down: set[str] = field(default_factory=set)  # refused cover, so they don't ask again
@@ -507,7 +515,7 @@ def can_lend(
     return cash(world, inst) - kept - promised >= coin
 
 
-def _decision(inst: Institution, question: str) -> Decision | None:
+def decision_on(inst: Institution, question: str) -> Decision | None:
     return inst.desk.decisions.get(question) if inst.desk else None
 
 
@@ -530,7 +538,7 @@ def lend(world: World) -> Counter[str]:
         for _, _, inst, terms in lenders:
             if not can_lend(world, inst, terms, npc.id, short):
                 continue
-            decision = _decision(inst, f"loan:{npc.id}") or _decision(inst, "loan:others")
+            decision = decision_on(inst, f"loan:{npc.id}") or decision_on(inst, "loan:others")
             if inst.desk and decision:
                 inst.desk.done += 1
             if inst.desk and decision and decision.choice == "refuse":
@@ -561,6 +569,8 @@ def evening(
 ) -> dict[str, InstitutionReport]:
     """The rest of the institutions' day. ``received`` is relief, loans and savings paid out
     today, which don't count as earnings. Returns today's books."""
+    from questless.sim import press  # it uses this module
+
     if not world.institutions:
         return {}
     got: Counter[str] = Counter()
@@ -581,6 +591,7 @@ def evening(
         _teach(world, inst)
         _enrol(world, inst)
         _insure(world, inst)
+        press.publish(world, inst)
         _pay_player(world, inst)
     _save(world)
     reports = {}
@@ -857,7 +868,7 @@ def _enrol(world: World, inst: Institution) -> None:
         return
     wanting = applicants(world, inst)
     if inst.desk:
-        chosen = {n: d.choice for _, n in wanting if (d := _decision(inst, f"place:{n}"))}
+        chosen = {n: d.choice for _, n in wanting if (d := decision_on(inst, f"place:{n}"))}
         ahead = 0
         for _, n in wanting:
             # Turning away someone who wouldn't have got a place changes nothing.
@@ -997,7 +1008,7 @@ def _take_on(world: World, inst: Institution, terms: Cover) -> None:
     joined = 0
     still = set(would_join(world, inst))
     for npc_id in [n for n in inst.applied if n in still]:
-        decision = _decision(inst, f"cover:{npc_id}")
+        decision = decision_on(inst, f"cover:{npc_id}")
         if inst.desk and decision:
             inst.desk.done += 1
             if decision.choice == "refuse":
@@ -1106,6 +1117,7 @@ def _report(world: World, inst: Institution) -> InstitutionReport:
         students=len(inst.students),
         cases=_cases(world)[inst.id],
         members=len(inst.members),
+        copies=t["copies"],
         premiums=t["premiums"],
         claims_made=t["claims_made"],
         claims_paid=t["claims_paid"],
@@ -1206,6 +1218,8 @@ def check(world: World) -> None:
 
 def state(world: World) -> dict[str, Any]:
     """JSON-friendly, for the state hash. Skill is here because teaching can change it."""
+    from questless.sim import press
+
     return {
         "books": {
             i.id: [
@@ -1224,6 +1238,7 @@ def state(world: World) -> dict[str, Any]:
                 [i.repaid, i.trouble_days, i.distrusted, i.careful, i.lent, i.lost, i.fee_carry],
                 [[r.giver, r.given, r.principal, r.bonus, r.ready] for r in i.rescues],
                 *([_cover_state(i)] if i.charter.cover else []),
+                *([press.state(i)] if i.charter.news else []),
                 # Only once a player has worked here, so other worlds keep their hashes.
                 *([_post_state(i)] if i.desk or i.player_days else []),
             ]

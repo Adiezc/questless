@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Posts: a player holds a job at an institution and makes its decisions.
 
-A judge rules on cases, a lender turns loans down, a teacher picks students and an insurer chooses
-whom to cover. ``agenda`` lists
+A judge rules on cases, a lender turns loans down, a teacher picks students an insurer chooses
+whom to cover and an editor decides what to print. ``agenda`` lists
 what is waiting today, with the facts and what the usual rule would do. The player's decisions stay
 inside the charter, so holding a post gives no power the institution didn't already have.
 
@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from questless.sim import institutions as kit
+from questless.sim import press
 from questless.sim.institutions import Decision, Desk, Institution, LoanStatus
 
 if TYPE_CHECKING:
@@ -38,8 +39,8 @@ class Question:
     """Something waiting for whoever holds the post."""
 
     id: str  # "case:bank-0004", "loan:npc-0012", "loan:others" or "place:npc-0007"
-    kind: str  # "case", "loan", "place" or "cover"
-    person: str | None  # NPC id; None for "loan:others"
+    kind: str  # "case", "loan", "place", "cover" or "story"
+    person: str | None  # NPC id; None for "loan:others" and stories
     choices: tuple[str, ...]
     usual: dict[str, Any]  # what happens if the player leaves it to the deputy
     facts: dict[str, Any]
@@ -67,7 +68,8 @@ def leave(world: World, inst: Institution) -> None:
 def agenda(world: World, inst: Institution) -> list[Question]:
     """What is waiting at ``inst`` today: cases first, then loans, then places. It's read from the
     state of the world now, so someone may still change their mind before the day is over."""
-    return [*_cases(world, inst), *_loans(world, inst), *_places(world, inst), *_cover(world, inst)]
+    kinds = (_cases, _loans, _places, _cover, _stories)
+    return [q for waiting in kinds for q in waiting(world, inst)]
 
 
 def _cases(world: World, court: Institution) -> list[Question]:
@@ -191,6 +193,30 @@ def _cover(world: World, inst: Institution) -> list[Question]:
             },
         )
         for npc_id in inst.applied
+    ]
+
+
+def _stories(world: World, inst: Institution) -> list[Question]:
+    """Checked rumours that would be printed tonight. An editor can hold one back for a day at a
+    time, but can't print anything the paper didn't find."""
+    return [
+        Question(
+            id=f"story:{i}",
+            kind="story",
+            person=None,
+            choices=(press.PRINT, press.HOLD),
+            usual={"choice": press.PRINT},
+            facts={
+                "good": str(story.good),
+                "rumour": rumour.name,
+                "running_short": story.short,
+                "made_a_day": story.made,
+                "usual_a_day": story.usual,
+                "ends_in_days": rumour.end - world.tick,
+            },
+        )
+        for i, rumour in press.rumours(world).items()
+        if (story := inst.stories.get(i)) and story.checked and story.printed is None
     ]
 
 

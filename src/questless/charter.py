@@ -95,6 +95,14 @@ class Cover:
 
 
 @dataclass(frozen=True)
+class News:
+    """Duty: check rumours and sell what was found."""
+
+    price: int  # coin for one report
+    check_days: int  # days of one reporter's work to check a rumour
+
+
+@dataclass(frozen=True)
 class IfItFails:
     """What happens to people's money when the institution collapses. Every charter must say."""
 
@@ -103,7 +111,7 @@ class IfItFails:
     remainder: str  # who gets anything left after that: "town" or "founder"
 
 
-DUTIES = ("deposits", "loans", "hearings", "courses", "cover")
+DUTIES = ("deposits", "loans", "hearings", "courses", "cover", "news")
 
 
 @dataclass(frozen=True)
@@ -118,6 +126,7 @@ class Charter:
     hearings: Hearings | None = None
     courses: Courses | None = None
     cover: Cover | None = None
+    news: News | None = None
 
     @property
     def duties(self) -> tuple[str, ...]:
@@ -148,6 +157,7 @@ class CharteringConfig:
     save_share: float = 0.1  # ...this share of it a day...
     withdraw_below: int = 60  # ...and take it out again when they hold less than this
     feared_risk: float = 0.05  # least share of days people expect to be out of work
+    news_share: float = 0.05  # share of the coin a rumour ties up that people pay to check it
     payback_days: int = 120  # a course must earn back its tuition within this many days
 
 
@@ -175,7 +185,7 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
     if staff.wage < law.min_wage:
         raise ConfigError(f"{at}.wage: this world requires at least {law.min_wage}")
 
-    deposits = loans = hearings = courses = cover = None
+    deposits = loans = hearings = courses = cover = news = None
     if "deposits" in table:
         at, d = f"{where}.deposits", table["deposits"]
         _keys(d, at, required=set(), optional={"fee_share"})
@@ -239,6 +249,13 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
             most_days=_pos_int(d["most_days"], f"{at}.most_days"),
             wait_days=_nonneg_int(d.get("wait_days", 14), f"{at}.wait_days"),
         )
+    if "news" in table:
+        at, d = f"{where}.news", table["news"]
+        _keys(d, at, required={"price", "check_days"})
+        news = News(
+            price=_pos_int(d["price"], f"{at}.price"),
+            check_days=_pos_int(d["check_days"], f"{at}.check_days"),
+        )
 
     return Charter(
         name=name,
@@ -251,6 +268,7 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
         hearings=hearings,
         courses=courses,
         cover=cover,
+        news=news,
     )
 
 
@@ -303,6 +321,7 @@ def parse_chartering(table: Any) -> CharteringConfig:
         rescued_keep=_fraction(v["rescued_keep"], "chartering.rescued_keep"),
         max_skill=_at_least(v["max_skill"], 0.0, "chartering.max_skill"),
         feared_risk=_fraction(v["feared_risk"], "chartering.feared_risk"),
+        news_share=_fraction(v["news_share"], "chartering.news_share"),
         save_share=_fraction(v["save_share"], "chartering.save_share"),
         **{
             k: _nonneg_int(v[k], f"chartering.{k}")

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Newspapers. A new duty, `news`, for any institution: reporters check a rumour against what the town
+  really made and sell what they found, and readers stop hoarding if there's no shortage. A player can
+  be the editor. New scenario: `gazette_town.toml`.
 - Insurers. A new duty, `cover`, for any institution: members pay a weekly premium and are paid when
   their work dries up. People weigh the premium against what they'd lose, and a disaster makes
   everyone claim at once. A player can work there and choose whom to cover. New scenario: `insured_town.toml`.

@@ -37,6 +37,7 @@ if_it_fails = { grace_days = 5, pay_first = ["savers"], remainder = "town" }
 | `hearings` | Rules on overdue loans | `per_day` cases per judge; `fee` for costs; `protects`: coin always left to the borrower; `order_days` to pay the rest |
 | `courses` | Teaches, so people produce more | `tuition`; `days`; `skill_gain`; `places` per teacher; `study_share` of the working day |
 | `cover` | Insures people against losing their work | `premium` a week; `pays` for each day out of work; `most_days` in one bad spell; `wait_days` after joining before a claim |
+| `news` | Checks rumours and sells what it found | `price` of a report; `check_days` of one reporter's work to check a rumour |
 
 So a university that also lends to its students' town is one table with `courses` and `loans`. A
 name like "bank" means nothing to the engine; only the duties do.
@@ -158,6 +159,7 @@ sim.post_record("court")           # beside a replay where the usual rule decide
 | `loans` | Who is turned down, by name, or anyone you haven't decided on (`loan:others`) | You can refuse a loan, but not make one the charter wouldn't |
 | `courses` | Who gets the free places | Only people who want one and can pay |
 | `cover` | Who is refused insurance | You can't refuse a claim. Someone refused doesn't ask that insurer again |
+| `news` | Whether a checked story is printed tonight | You can hold it back, a day at a time. You can't print anything the reporters didn't find |
 
 - **You're paid for days when something you decided was carried out.** The person whose seat you
   took stays on as your deputy. On any other day the deputy does the work by the usual rule and
@@ -214,6 +216,43 @@ with the miners' ore, so the trouble reached them too. Turning both trades away 
 and leaves out the people who most needed it. The engine doesn't say which is right. That's the
 decision the job is about.
 
+## A newspaper, and what it's worth in a quiet year
+
+[Rumours](STORY_DESK.md#spread-a-rumour) make people hoard whether or not they're true. A newspaper
+finds out. Its reporters compare what the town made of the good over the last week with what it made
+before the talk began. If that's at least 80%, there's no shortage, and whoever reads so goes back to
+keeping their usual stock. If it's less, the paper says that instead, and its readers hoard on.
+Whoever didn't buy it knows nothing either way.
+
+People buy a report if it costs less than `news_share` of the coin the rumour would tie up for them.
+So nobody buys a paper when nothing is being said, and people with little coin are the last to know.
+
+[`gazette_town.toml`](../scenarios/gazette_town.toml) has two rumours of a bad harvest, one false and
+one true. These are averages over 30 seeds for the false one, which lasts 20 days. Food cost 3.50
+before it began.
+
+| Version | Highest food price | Hungry days (all people) | People who read the story |
+|---|---|---|---|
+| No newspaper | 4.80 | 38 | 0 |
+| As it is: 1 coin, checked in 3 days | 3.94 | 11 | 100 of 100 |
+| Checking takes 10 days | 4.32 | 38 | 100 |
+| A report costs 3 coin | 4.53 | 11 | 69 |
+| The editor holds the story back | 4.80 | 38 | 0 |
+
+- **A false rumour does much less harm when somebody checks it,** as long as the check is quick and
+  most people can afford the paper.
+- **A calm town is less ready for a real shortage.** In the true one there were 56 more hungry days
+  (7%, standard error 17) than when the editor had held the first story back. Our guess is that
+  nobody had laid in extra. When checking took 10 days there was no difference.
+- **A paper dies in a quiet year.** It earns only when there is talk to check. Without rumours it
+  failed in all 30 runs, and wouldn't be there for the next one. A `town_grant` of 2 coin a day kept
+  it open in all 30. Then the town pays for it.
+
+It has limits. A story is checked once, so if the harvest fails after the paper said all was well, its
+readers are the last to stock up. It checks only rumours, not what other institutions do. And in
+a world where [anyone can spread a rumour](STEERING.md), a paper's founder can start the talk and then
+sell the answer.
+
 ## The world's law
 
 `[chartering]` limits what any charter may say, whoever writes it, and sets how careful people are
@@ -232,6 +271,7 @@ with their money. Everything has a default, so you can leave it out.
 | `untaxed` | 1000 | An institution's own money above this pays the town's levy |
 | `save_above`, `save_share`, `withdraw_below` | 150, 0.1, 60 | When people save and when they take savings out |
 | `feared_risk` | 0.05 | Least share of days people expect to be out of work, when they weigh up insurance. Rescuers of an insurer are repaid only from what is left after a month of claims at this rate |
+| `news_share` | 0.05 | Share of the coin a rumour would tie up that people pay to know if it's true |
 | `payback_days` | 120 | How soon a course must earn back its cost before anyone signs up. Insurance is worth less the more of this time its wait takes up |
 
 ## What we measured
@@ -260,5 +300,5 @@ more hunger.
 - There are no arguments, appeals against a ruling, or juries (M29).
 - A player can't be hired, judged or dismissed for how well they do the job.
 - Courts hear only overdue loans, not abandoned quests or disputes between players.
-- Guilds aren't charters yet, and there are no newspapers or pirate crews.
+- Guilds aren't charters yet, and there are no pirate crews.
 - Appeals ask only for coin. A bank can't ask you to get its borrowers working again.

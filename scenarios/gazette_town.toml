@@ -1,0 +1,41 @@
+# The baseline town with a newspaper and two rumours of a bad harvest. The first isn't true. The
+# second is. People who read the paper stop hoarding when there is no shortage; the rest don't know.
+# See docs/INSTITUTIONS.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "baseline.toml"
+name = "Gazette Town"
+description = "A newspaper checks two rumours of a bad harvest: one false, one true."
+days = 200
+
+[institutions.gazette]
+name = "The Lantern"
+treasury = 200
+staff = { title = "editor", seats = 1, wage = 2 }
+news = { price = 1, check_days = 3 }
+if_it_fails = { grace_days = 7, remainder = "town" }
+
+[[shocks]]
+name = "Talk of a bad harvest"
+effect = "hoarding"
+good = "food"
+start = 40
+duration = 20
+factor = 5
+
+[[shocks]]
+name = "More talk of a bad harvest"
+effect = "hoarding"
+good = "food"
+start = 120
+duration = 20
+factor = 5
+
+[[shocks]]
+name = "Bad harvest"
+effect = "site_output"
+site = "farms"
+start = 118
+duration = 25
+factor = 0.5

@@ -387,6 +387,7 @@ class Simulation:
                 "owed_to_customers": inst.owed,
                 "lent_out": inst.lent_out,
                 "members": len(inst.members),
+                "readers": len({n for s in inst.stories.values() for n in s.readers}),
                 "books": dataclasses.asdict(books) if books else None,
             }
         return out

@@ -32,6 +32,7 @@ SCENARIOS = {
     "Bandits on the Road": "bandits.toml",
     "Bank Run": "bank_run.toml",
     "Insured Town": "insured_town.toml",
+    "Gazette Town": "gazette_town.toml",
     "Chartered Town (calm)": "chartered_town.toml",
     "Baseline (no shocks)": "baseline.toml",
     "Sci-fi: Reactor Failure": "reactor_failure.toml",
@@ -321,6 +322,13 @@ def post_panel(inst_id: str, inst: dict) -> None:
                     f"{q['name']} ({f['job']}) wants cover: {f['premium']} coin a week, for "
                     f"{f['pays']} a day when out of work. They made nothing on "
                     f"{f['idle_share']:.0%} of recent days."
+                )
+            elif q["kind"] == "story":
+                found = "really is running short" if f["running_short"] else "isn't running short"
+                st.text(
+                    f"Your reporters found that {f['good']} {found}: {f['made_a_day']:g} a day "
+                    f"made lately, against {f['usual_a_day']:g} before the talk began. The talk "
+                    f"dies down in {f['ends_in_days']} days."
                 )
             elif not q["person"]:
                 st.text("Anyone who asks for a loan today and you haven't decided on")
@@ -779,8 +787,8 @@ with inst_tab:
     institutions = s.institutions()
     if not institutions:
         st.caption(
-            "This world has no banks, courts, universities or insurers. Load Bank Run, Insured "
-            "Town or Chartered Town to see some."
+            "This world has no banks, courts, universities, insurers or newspapers. "
+            "Load Bank Run, Insured Town, Gazette Town or Chartered Town to see some."
         )
     for inst_id, inst in institutions.items():
         st.subheader(inst["name"])
@@ -790,6 +798,8 @@ with inst_tab:
             st.metric("Owed to customers", inst["owed_to_customers"])
             if "cover" in inst["duties"]:
                 st.metric("People covered", inst["members"])
+            elif "news" in inst["duties"]:
+                st.metric("Readers", inst["readers"])
             else:
                 st.metric("Lent out", inst["lent_out"])
         history = [

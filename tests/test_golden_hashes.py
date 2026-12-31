@@ -23,6 +23,7 @@ GOLDEN = {
     "bandits": "ec6cd83147aa9c9325077be2db75488e15c10f6acc7eecc8dde5f3a83db0cacd",
     "bank_run": "18287aed14f5823a789f3dfd1c127d26aa62da2db2def23a5e4c80b637ad5653",
     "baseline": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
+    "gazette_town": "098ec5044adc3c24d40c4812d1833aafae5cbdc05bf766077cbb7c8112d3e4b3",
     "insured_town": "2a785e7acd5e8473e03214cd438e3009770ea7db420f3585eb536a072cc3d4bc",
     # The same as baseline: nobody has steered yet.
     "campaign_town": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
