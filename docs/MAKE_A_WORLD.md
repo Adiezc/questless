@@ -25,7 +25,7 @@ uv run questless run scenarios/reactor_failure.toml --days 40     # the same sta
 | `[guilds.<name>]` | A group of professions that pools money and posts quests for its members. |
 | `[institutions.<name>]` | A bank, court, university or mixture, built from a charter: see [INSTITUTIONS.md](INSTITUTIONS.md). |
 | `[story]` | What a storyteller may do to this world, and how much of it: see [STORY_DESK.md](STORY_DESK.md). |
-| `[steering]` | Who decides which of those happen: a studio, a game master, a vote, anyone or chance. See [STEERING.md](STEERING.md). |
+| `[steering]` | Who decides which of those happen: a studio, a game master, a vote, anyone or chance. It can also let players vote on taxes and laws. See [STEERING.md](STEERING.md). |
 | `[[shocks]]` | Something going wrong (or right) at a site, or on the roads between them, or a rumour that makes people hoard a good. |
 
 Names use lowercase letters, digits and underscores, and start with a letter. A name used but never

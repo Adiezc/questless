@@ -1,0 +1,24 @@
+# A town whose players vote on its taxes and laws. Nobody steers its luck, so only rules are voted on.
+# Expect: the same as chartered_town, until somebody proposes something and it carries.
+# See "Votes on taxes and laws" in docs/STEERING.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "chartered_town.toml"
+name = "Voting Town"
+description = "Chartered Town, where players vote on taxes, wages and the law on institutions."
+
+[steering.vote]
+voting_days = 3
+majority = 0.55
+quorum = 3
+
+# Each rule players may change, with the lowest and highest it can go. Nothing else can be voted on.
+# The rights no vote can remove (docs/STEERING.md) are all on, because this file doesn't list any.
+[steering.vote.rules]
+"town.market_tax" = [0.0, 0.2]            # share of every sale; starts at 0.05
+"town.upkeep_rate" = [0.0, 0.05]          # daily levy on coin above upkeep_exempt; starts at 0.03
+"town.upkeep_exempt" = [60, 200]          # coin nobody is taxed on; starts at 60
+"town.guard_wage" = [4, 12]               # starts at 7
+"chartering.max_loan_fee" = [0.05, 0.25]  # for new banks; starts at 0.25
+"chartering.min_wage" = [1, 5]            # at new institutions; starts at 1

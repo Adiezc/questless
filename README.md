@@ -50,7 +50,8 @@ fantasy mining town or [a space station that makes its own air](scenarios/statio
 that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md). And a
 storyteller can add a hard winter without deciding how it ends: see
 [Tell a story without writing the ending](docs/STORY_DESK.md). Each world says who steers it: a game
-master with dice, its players by qualified majority, one studio, anyone at all, or chance. See
+master with dice, its players by qualified majority, one studio, anyone at all, or chance. It can let
+players vote on taxes and laws too, with rights that no vote can remove. See
 [Who steers the world](docs/STEERING.md).
 
 Worlds, institutions and crises can be [shared as single files](community/README.md) that other

@@ -20,6 +20,7 @@ from questless.contracts.model import Status
 from questless.sim.entities import PLAYER
 from questless.sim.institutions import Event as InstitutionEvent
 from questless.sim.ledger import Asset
+from questless.steering import rule_record
 
 if TYPE_CHECKING:
     from questless.contracts.model import Contract
@@ -48,6 +49,7 @@ class EventLog:
         self._shocks: set[tuple[int, str]] = set()  # (index, "started" | "ended") announced
         self._caravans = list(world.pending_caravans)
         self._institution_events = 0
+        self._rules = 0
         self._purse = _purse(world)
         self._institutions(world)
         self._announce_shocks(world)
@@ -62,6 +64,7 @@ class EventLog:
             self._player_trade(world, purse)
         self._contracts(world, purse["coin"] - self._purse["coin"])
         self._institutions(world)
+        self._rule_changes(world)
         if world.tick > self.tick:
             self._day(world)
         self._announce_shocks(world)
@@ -112,6 +115,13 @@ class EventLog:
         for e in news:
             text = e.render(names).removeprefix(f"Day {e.tick}: ")
             self._add(e.tick, f"institution.{e.kind}", e.institution, text, **e.facts)
+
+    def _rule_changes(self, world: World) -> None:
+        for c in rule_record(world)[self._rules :]:
+            data = {k: c[k] for k in ("before", "after", "proposal")}
+            text = f"The rules changed by vote. {c['text']}"
+            self._add(c["day"], "rule.changed", c["rule"], text, **data)
+        self._rules = len(world.rule_changes)
 
     def _day(self, world: World) -> None:
         stats = world.stats[-1]

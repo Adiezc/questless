@@ -40,7 +40,7 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/contracts/C-0001` | One job, with `why` (the reasons it exists, root cause first), a one-paragraph `summary`, and the jobs it came from (`ancestors`) or led to (`children`) |
 | `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs |
 | `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
-| `GET /v1/steering` | [Who decides what happens](STEERING.md) to this world, in words (`who`) and as `rules`, and every proposal with its votes |
+| `GET /v1/steering` | [Who decides what happens](STEERING.md) to this world, in words (`who`) and as `rules`, and every proposal with its votes. Where players [vote on taxes and laws](STEERING.md#votes-on-taxes-and-laws): each rule they can change (`rules_by_vote`), the changes so far (`rule_changes`) and the `rights` no vote can remove |
 | `GET /v1/appeals` | Every institution that has asked for help: how much is `left` to give, when it expects to fail, and `why` ([INSTITUTIONS.md](INSTITUTIONS.md)) |
 | `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do, and what they have `decided` so far. Empty without a post |
 | `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |
@@ -134,6 +134,7 @@ and ask for what came after it:
 | `contract.posted`, `contract.accepted`, `contract.abandoned`, `contract.expired`, `contract.withdrawn` | the job | `kind`, `good`, `qty`, `reward`, `deadline` |
 | `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job |
 | `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
+| `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal` |
 | `player.bought`, `player.sold` | the good | `qty`, `coin` (after tax when selling) |
 | `caravan.ordered` | the good | `qty`, `coin`, `arrives` |
 | `caravan.arrived` | the good | `qty` |

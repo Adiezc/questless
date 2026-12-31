@@ -116,6 +116,26 @@ def test_a_vote_over_http():
         assert c.get("/v1/story")[1]["story"][0]["how"] == "vote"
 
 
+def test_a_vote_on_a_tax_over_http():
+    with serving("voting_town") as c:
+        ask = {"by": "ana", "rule": "town.market_tax", "why": "The guards need paying."}
+        assert c.act("propose_rule", value=0.9, **ask)[0] == 409
+        assert c.act("propose_rule", value=[0.1], **ask)[0] == 409
+        status, data = c.act("propose_rule", value=0.1, **ask)
+        assert status == 200
+        assert c.act("change_rule", proposal=data["result"])[0] == 409  # not before the count
+        for voter in ("ana", "ben", "cy"):
+            c.act("vote", by=voter, proposal=data["result"], yes=True)
+        c.post("/v1/step", {"days": 4})
+        steering = c.get("/v1/steering")[1]
+        assert steering["rules_by_vote"][0]["now"] == 0.1 and len(steering["rights"]) == 4
+        news = [e for e in c.get("/v1/events")[1]["events"] if e["type"] == "rule.changed"]
+        assert news[0]["data"] == {"before": 0.05, "after": 0.1, "proposal": "P-0001"}
+        c.post("/v1/restart", {})  # a new game starts under the rules the world was made with
+        again = c.get("/v1/steering")[1]
+        assert again["rules_by_vote"][0]["now"] == 0.05 and not again["rule_changes"]
+
+
 def test_a_job_and_an_appeal_over_http():
     with serving("bank_run") as c:
         assert c.get("/v1/agenda")[1] == {"agenda": []}

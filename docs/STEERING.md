@@ -8,15 +8,19 @@ What gets steered is trouble and luck: the [story desk](STORY_DESK.md)'s pressur
 winter or a good harvest. Whoever is steering picks from the same published list and spends the same
 public budget. Nobody, not even the studio, gets to decide how it ends. The economy and the players do that.
 
+A world can also let its players vote on its [taxes and laws](#votes-on-taxes-and-laws).
+
 ```bash
 uv run questless run campaign_town --story scenarios/stories/the_closing_pass.toml
 uv run questless run council_station
 uv run questless run wild_town
+uv run questless run voting_town
 ```
 
 ## Choose who decides
 
-Add `[steering]` to a world that has a `[story]` table. Use one of these, or several together.
+Add `[steering]` to a world that has a `[story]` table (a world that only votes on rules doesn't need one).
+Use one of these, or several together.
 
 | Table | Who decides | Settings |
 |---|---|---|
@@ -69,7 +73,7 @@ A rumour counts as trouble.
 | `"four_degrees"` | Ten or more above or below is critical, and a natural 20 or 1 moves the result one step, as in second-edition science-fantasy games | critical success 0.25, success 0.5, failure 0.75, critical failure 1 |
 
 The roll, the difficulty and the result go on the public record. The same roll comes up again if a
-save is reloaded. The full price must be in the budget before the roll, and a softened pressure costs less.
+save is reloaded. The full price must be in the budget before the roll, and a softened pressure usually costs less.
 
 This is only the core d20 check. Classes, spells, monsters and character sheets belong to your game,
 which works out the modifier. See [Using published game rules](#using-published-game-rules).
@@ -111,6 +115,63 @@ How a member makes up its mind is up to your game.
 If the budget has run out by the time a vote is counted, nothing starts, and the proposal shows as
 `passed_not_started`.
 
+## Votes on taxes and laws
+
+Players can change a world's rules by vote, if the world allows it. Whoever makes the world lists the
+rules, with the lowest and highest each can go. Any rule not on the list can't be voted on, and a world
+without the list has no votes on rules at all.
+
+```toml
+[steering.vote]
+voting_days = 3
+pressures = false           # vote on rules only; leave it out to vote on events as well
+
+[steering.vote.rules]
+"town.market_tax" = [0.0, 0.2]
+"town.guard_wage" = [4, 12]
+```
+
+| Rule | What it is |
+|---|---|
+| `town.market_tax` | Share of every sale that goes to the town |
+| `town.upkeep_rate` | Daily levy on the coin someone holds above the free amount |
+| `town.upkeep_exempt` | That free amount |
+| `town.guard_wage` | What the town pays each guard a day |
+| `chartering.players_may_found`, `chartering.players_may_work` | Whether players can start institutions, or take a post such as judge |
+| `chartering.max_per_player`, `chartering.min_treasury` | How many institutions one player can run, and the least coin to start one |
+| `chartering.min_wage` | Least daily wage at a new institution |
+| `chartering.max_loan_fee`, `chartering.max_court_fee`, `chartering.min_protected` | Highest loan fee at a new bank, highest fee at a new court, and the least coin a new court leaves a borrower |
+| `chartering.untaxed` | How much of its own coin an institution holds before it pays the levy |
+
+The majority is counted the same way as for any other vote. A change that carries holds from the start
+of the day voting closes, and stays until another vote changes it. If two votes on one rule close on
+the same day, the later proposal stands. Institutions that are already open keep the terms they were
+founded with, and only new ones follow a new law on wages, fees or what courts protect.
+
+Mixing works here too. With a `[steering.studio]` table and `pressures = false`, the studio tells the
+story and the players make the laws.
+
+### Rights no vote can remove
+
+A majority could otherwise take everything from a minority. So every world with votes on rules starts
+with these four rights:
+
+| Right | What no vote can do |
+|---|---|
+| `keep_property` | Raise the daily levy above 5%, or the tax on sales above 25% |
+| `enough_to_live` | Lower the coin that is free of the levy, or that a new court must leave a borrower, below where it started |
+| `fair_pay` | Cut the guards' wage, or the least wage at new institutions, below half of where it started |
+| `take_part` | Stop players starting institutions or taking posts, or set the number they can run to zero |
+
+If the world itself starts with a higher tax or levy than that, its starting figure is the limit instead.
+
+To protect fewer, list the ones to keep: `rights = ["keep_property", "fair_pay"]` under
+`[steering.vote]`, or `rights = []` for none. If your limits would break a right, the world won't load,
+and the message says which one. Players can read the list in `sim.steering()["rights"]`.
+
+These rights only limit votes. A levy of 5% a day still halves the coin someone holds above
+the free amount in two weeks, if they earn nothing. A high `min_treasury` still keeps poorer players from starting an institution, so choose its limits with care.
+
 ## Chance
 
 Each day has an `a_day` chance of a pressure, picked evenly from the list, with a random length and
@@ -136,12 +197,16 @@ sim.press("hard_winter", 20, "Chapter one.", by="maren",
 p = sim.propose("dockers", "solar_storm", 5, "A drill.")
 sim.vote("ice_miners", p, True)
 
+# In voting_town
+p = sim.propose_rule("ana", "town.market_tax", 0.1, "The guards need paying.")
+sim.vote("ben", p, True)
+
 # In any of them
-sim.steering()      # who decides, the rules, and every proposal: safe to show players
+sim.steering()      # who decides, every proposal, each rule players can change, and the rights
 sim.story()         # what has happened, who decided it, and any roll
 ```
 
-Over HTTP, use the actions `press`, `propose` and `vote`, and `GET /v1/steering`
+Over HTTP, use the actions `press`, `propose`, `propose_rule` and `vote`, and `GET /v1/steering`
 ([GAME_API.md](GAME_API.md)).
 
 ## What your game has to do
@@ -158,8 +223,12 @@ Over HTTP, use the actions `press`, `propose` and `vote`, and `GET /v1/steering`
 
 ## What this version doesn't do
 
-- Votes decide events. They can't change the world's rules, such as taxes, or change `[steering]` itself.
+- Votes can't change `[steering]` itself: who votes, how votes are counted, or which rights are protected.
   Whoever runs the server can still change the world file, so the handover is a public promise, not a lock.
+- The higher tax bands of a world with several (`levy_brackets`), guild dues and the terms of
+  institutions already open can't be voted on.
+- A quest's causes name what went wrong, never a law. If a tax the players chose helped bring a quest
+  about, its reasons won't say so.
 - Nobody inside the world votes. The characters have no say yet (elections are milestone M32).
 - Checks are single rolls by the game master. There's no advantage, no initiative and no combat.
 - The dashboard shows who was behind a quest's cause, but has no buttons for voting.

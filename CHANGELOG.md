@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Votes on taxes and laws, where a world allows them. `[steering.vote.rules]` lists the rules players may
+  change and how far, such as the tax on sales, the guards' wage or the highest loan fee. Four rights
+  are protected from any vote unless the world's creator leaves them out. New action `propose_rule`,
+  `Simulation.propose_rule()`, the event `rule.changed` and the scenario `voting_town.toml`. Existing
+  state hashes are unchanged.
 - Newspapers. A new duty, `news`, for any institution: reporters check a rumour against what the town
   really made and sell what they found, and readers stop hoarding if there's no shortage. A player can
   be the editor. New scenario: `gazette_town.toml`.

@@ -248,6 +248,22 @@ def propose(
         raise ActionError(str(exc)) from exc
 
 
+def propose_rule(world: World, by: str, rule: str, value: Any, why: str) -> str:
+    """In a world whose rules can be voted on, ask for one to change. Returns the proposal's id."""
+    try:
+        return steering.propose_rule(world, by, rule, value, why).id
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+
+
+def change_rule(world: World, proposal: str) -> str:
+    """Carry out a vote to change a rule. The world does it by itself on the closing day."""
+    try:
+        return steering.change_rule(world, proposal).rule
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+
+
 def vote(world: World, by: str, proposal: str, yes: bool) -> str:
     """Vote on an open proposal, or change a vote already cast."""
     try:
@@ -405,6 +421,8 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "shock": shock,
     "press": press,
     "propose": propose,
+    "propose_rule": propose_rule,
+    "change_rule": change_rule,
     "vote": vote,
     "found": found,
     "support": support,

@@ -11,13 +11,17 @@ The story desk (``questless.story``) says what may be done to a world and how mu
     [steering.anyone]      anybody may, then waits their turn
     [steering.chance]      nobody decides: the world rolls its own dice every day
 
+``[steering.vote.rules]`` goes further: it lists the taxes and laws players may change by vote, and
+how far. A rule that isn't on the list can't be voted on.
+
 Each can have a ``first_day`` and a ``last_day``, so a studio can hand its world over to the players
 on a date everyone knew from the start.
 
 However it was decided, the result is one ``press`` in the action log, paid from the same public
 budget. Whether a press was allowed, and what the dice said, depends only on the published rules,
-the seed, the day and the votes, never on the state of the economy. That is what lets a run be
-replayed with one pressure taken out and the rest left as they were.
+the seed, the day and the votes, not on how the economy is doing. That is what lets a run be
+replayed with one pressure taken out and the rest left as they were. (One exception: a rumour is
+refused when nobody would want more of the good because of it.)
 
 The engine doesn't know who anybody is. The game says who is calling, and has to make sure that one
 person can't vote under two names.
@@ -25,8 +29,9 @@ person can't vote under two names.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
@@ -39,11 +44,14 @@ from questless.config import (
     _nonneg_int,
     _one_of,
     _pos_int,
+    parse_town,
+    town_dict,
 )
 from questless.sim import shocks
 from questless.sim.rng import once
 
 if TYPE_CHECKING:
+    from questless.config import ScenarioConfig
     from questless.sim.world import World
     from questless.story import Pressure, StoryConfig
 
@@ -63,6 +71,37 @@ OUTCOMES: dict[str, dict[str, float]] = {
         "critical_failure": 1.0,
     },
 }
+
+# The rules a world may put in its players' hands, with their names and what they count. Settings
+# that keep the world sound (how skill grows, what makes a bank safe) are left out on purpose.
+RULES: dict[str, tuple[str, str]] = {
+    "town.market_tax": ("Tax on sales", "share"),
+    "town.upkeep_rate": ("Daily levy", "share"),
+    "town.upkeep_exempt": ("Coin free of the daily levy", "coin"),
+    "town.guard_wage": ("Daily wage for {guards}", "coin"),
+    "chartering.players_may_found": ("Players may start institutions", "yes or no"),
+    "chartering.players_may_work": ("Players may take posts", "yes or no"),
+    "chartering.max_per_player": ("Institutions one player may run", "number"),
+    "chartering.min_treasury": ("Least coin to start an institution", "coin"),
+    "chartering.min_wage": ("Least daily wage at a new institution", "coin"),
+    "chartering.max_loan_fee": ("Highest loan fee at a new bank", "share"),
+    "chartering.max_court_fee": ("Highest fee at a new court", "coin"),
+    "chartering.min_protected": ("Least coin a new court leaves a borrower", "coin"),
+    "chartering.untaxed": ("An institution's coin free of the daily levy", "coin"),
+}
+
+# Rights no vote can remove. Every world whose rules can be voted on starts with all of them, and
+# its creator can leave some out (``rights``). ``_right_limits`` says what each one holds back.
+RIGHTS = {
+    "keep_property": "Keep your property: no vote can push the daily levy or the tax on sales past "
+    "{levy} and {tax}.",
+    "enough_to_live": "Keep enough to live on: no vote can lower the coin that is free of the "
+    "daily levy, or that a new court must leave a borrower.",
+    "fair_pay": "Fair pay: no vote can cut the daily wage for {guards}, or the least wage at new "
+    "institutions, below half of what it was at the start.",
+    "take_part": "Take part: no vote can stop players starting institutions or taking posts.",
+}
+MOST_LEVY, MOST_TAX = 0.05, 0.25  # unless the world starts higher
 
 
 @dataclass(frozen=True)
@@ -96,6 +135,9 @@ class Vote:
     members: Mapping[str, int] = field(default_factory=dict)  # name -> people it speaks for
     majority_of_people: float = 0.65  # with members: the share of people the yes side speaks for
     block_at_least: int = 1  # with members: fewer than this can't block on numbers of people alone
+    pressures: bool = True  # whether pressures can be put to the vote, or only rules
+    rules: Mapping[str, tuple[Any, Any]] = field(default_factory=dict)  # rule -> lowest, highest
+    rights: tuple[str, ...] = ()  # which of RIGHTS hold; only means something with rules
     window: Window = Window()
 
 
@@ -120,17 +162,38 @@ class SteeringConfig:
     chance: Chance | None = None
 
 
-@dataclass
+@dataclass(kw_only=True)
 class Proposal:
     id: str
     tick: int
     closes: int  # the day it is counted; votes are taken until the day before
     by: str
+    why: str
+    ballots: dict[str, bool] = field(default_factory=dict)  # voter -> yes
+
+
+@dataclass(kw_only=True)
+class PressureProposal(Proposal):
     pressure: str
     days: int
     strength: float
-    why: str
-    ballots: dict[str, bool] = field(default_factory=dict)  # voter -> yes
+
+
+@dataclass(kw_only=True)
+class RuleProposal(Proposal):
+    rule: str
+    value: Any  # what it would become
+
+
+@dataclass(frozen=True)
+class RuleChange:
+    """A rule the players changed. It holds from the start of day ``tick``."""
+
+    tick: int
+    rule: str
+    before: Any
+    after: Any
+    proposal: str
 
 
 @dataclass(frozen=True)
@@ -168,13 +231,21 @@ def parse_steering(table: Any, story: StoryConfig | None) -> SteeringConfig:
         "chance": _chance,
     }
     _keys(table, "steering", required=set(), optional=set(ways))
-    if story is None:
-        raise ConfigError("steering: this world has no [story] table, so there is nothing to steer")
     if not table:
         raise ConfigError(f"steering: say who steers, with at least one of: {', '.join(ways)}")
-    return SteeringConfig(
+    steering = SteeringConfig(
         **{way: read(table[way], f"steering.{way}") for way, read in ways.items() if way in table}
     )
+    if story is None:  # then the only thing left to decide is the rules
+        if set(table) != {"vote"} or not (steering.vote and steering.vote.rules):
+            raise ConfigError(
+                "steering: this world has no [story] table, so there is nothing to steer except "
+                "rules, by vote ([steering.vote.rules])"
+            )
+        if table["vote"].get("pressures"):
+            raise ConfigError("steering.vote.pressures: this world has no [story] table")
+        return SteeringConfig(vote=replace(steering.vote, pressures=False))
+    return steering
 
 
 _WINDOW = {"first_day", "last_day"}
@@ -221,6 +292,9 @@ def _vote(table: Any, where: str) -> Vote:
             "members",
             "majority_of_people",
             "block_at_least",
+            "pressures",
+            "rules",
+            "rights",
             *_WINDOW,
         },
     )
@@ -242,6 +316,16 @@ def _vote(table: Any, where: str) -> Vote:
     block = _pos_int(table.get("block_at_least", 1), f"{where}.block_at_least")
     if members and block > len(members):
         raise ConfigError(f"{where}.block_at_least: there are only {len(members)} members")
+    pressures = table.get("pressures", True)
+    if not isinstance(pressures, bool):
+        raise ConfigError(f"{where}.pressures: expected true or false")
+    rules = _rules(table.get("rules", {}), f"{where}.rules")
+    if not pressures and not rules:
+        raise ConfigError(
+            f"{where}: with pressures = false and no rules, there is nothing to vote on"
+        )
+    if "rights" in table and not rules:
+        raise ConfigError(f"{where}.rights: only mean something with {where}.rules")
     return Vote(
         voting_days=_pos_int(table["voting_days"], f"{where}.voting_days"),
         majority=_majority(table.get("majority", 0.55), f"{where}.majority"),
@@ -251,8 +335,103 @@ def _vote(table: Any, where: str) -> Vote:
             table.get("majority_of_people", 0.65), f"{where}.majority_of_people"
         ),
         block_at_least=block,
+        pressures=pressures,
+        rules=rules,
+        rights=_rights(table.get("rights", list(RIGHTS)), f"{where}.rights") if rules else (),
         window=_window(table, where),
     )
+
+
+def _rules(table: Any, where: str) -> dict[str, tuple[Any, Any]]:
+    if not isinstance(table, Mapping):
+        raise ConfigError(f"{where}: expected a table")
+    out = {}
+    for rule, limits in table.items():
+        if rule not in RULES:
+            raise ConfigError(f"{where}: {rule!r} is not one of: {', '.join(RULES)}")
+        if not isinstance(limits, list | tuple) or len(limits) != 2:
+            raise ConfigError(f"{where}.{rule!r}: expected [lowest, highest]")
+        out[rule] = (limits[0], limits[1])
+    return out
+
+
+def _rights(value: Any, where: str) -> tuple[str, ...]:
+    if not isinstance(value, list | tuple):
+        raise ConfigError(f"{where}: expected a list of rights")
+    for right in value:
+        if right not in RIGHTS:
+            raise ConfigError(f"{where}: {right!r} is not one of: {', '.join(RIGHTS)}")
+    return tuple(right for right in RIGHTS if right in value)
+
+
+def _right_limits(cfg: ScenarioConfig) -> dict[str, dict[str, tuple[Any, Any]]]:
+    """For each right, how low and how high a vote may take the rules it covers. ``cfg`` is the
+    world as it began. A right never forbids what the world started with."""
+    town, law = cfg.town, cfg.law
+    return {
+        "keep_property": {
+            "town.upkeep_rate": (0.0, max(MOST_LEVY, town.upkeep_rate)),
+            "town.market_tax": (0.0, max(MOST_TAX, town.market_tax)),
+        },
+        "enough_to_live": {
+            "town.upkeep_exempt": (town.upkeep_exempt, math.inf),
+            "chartering.min_protected": (law.min_protected, math.inf),
+        },
+        "fair_pay": {
+            "town.guard_wage": (math.ceil(town.guard_wage / 2), math.inf),
+            "chartering.min_wage": (math.ceil(law.min_wage / 2), math.inf),
+        },
+        "take_part": {
+            "chartering.players_may_found": (law.players_may_found, True),
+            "chartering.players_may_work": (law.players_may_work, True),
+            "chartering.max_per_player": (min(1, law.max_per_player), math.inf),
+        },
+    }
+
+
+def check_rules(cfg: ScenarioConfig) -> None:
+    """Every rule players may change must work at both of its limits, start between them, and stay
+    within the rights the world protects. Votes keep to the limits, so they keep to the rights."""
+    if cfg.steering is None or cfg.steering.vote is None:
+        return
+    for rule, limits in cfg.steering.vote.rules.items():
+        where = f"steering.vote.rules.{rule!r}"
+        low, high = (_with_rule(cfg, rule, v, where)[1] for v in limits)
+        if not low < high:
+            raise ConfigError(f"{where}: the lowest must be below the highest")
+        if not low <= (now := rule_now(cfg, rule)) <= high:
+            raise ConfigError(f"{where}: it starts at {now}, outside its own limits")
+        for right in cfg.steering.vote.rights:
+            least, most = _right_limits(cfg)[right].get(rule, (low, high))
+            if low < least or high > most:
+                bound = f"below {least}" if low < least else f"above {most}"
+                raise ConfigError(
+                    f"{where}: the right {right!r} lets no vote take it {bound}. Change the "
+                    "limits, or leave that right out of the list in steering.vote.rights"
+                )
+
+
+def rule_now(cfg: ScenarioConfig, rule: str) -> Any:
+    section, key = rule.split(".")
+    return getattr(cfg.town if section == "town" else cfg.law, key)
+
+
+def _with_rule(
+    cfg: ScenarioConfig, rule: str, value: Any, where: str
+) -> tuple[ScenarioConfig, Any]:
+    """``cfg`` with one rule changed, and the value as the engine keeps it. The loader's own checks
+    apply, so a vote can't make a world that a file couldn't."""
+    from questless.charter import parse_chartering
+
+    section, key = rule.split(".")
+    try:
+        if section == "town":
+            cfg = replace(cfg, town=parse_town(town_dict(cfg.town) | {key: value}))
+        else:
+            cfg = replace(cfg, chartering=parse_chartering(asdict(cfg.law) | {key: value}))
+    except ConfigError as exc:
+        raise ConfigError(f"{where}: {exc}") from None
+    return cfg, rule_now(cfg, rule)
 
 
 def _anyone(table: Any, where: str) -> Anyone:
@@ -306,6 +485,11 @@ def steering_dict(steering: SteeringConfig) -> dict[str, Any]:
             unused = ("quorum",) if table["members"] else ("majority_of_people", "block_at_least")
             for key in (*unused, *(() if table["members"] else ("members",))):
                 del table[key]
+            if rules.pressures:
+                del table["pressures"]
+            table["rules"] = {rule: list(limits) for rule, limits in rules.rules.items()}
+            if not table["rules"]:
+                del table["rules"], table["rights"]
         table = {k: list(v) if isinstance(v, tuple) else v for k, v in table.items()}
         table["first_day"] = window["first_day"]
         if window["last_day"] is not None:
@@ -342,7 +526,7 @@ def authorise(
         p = _proposal(world, proposal)
         if world.tick != p.closes or not passed(world, p):
             raise ConfigError(f"{p.id} has no result to carry out today")
-        if wanted != (p.pressure, p.days, p.strength, p.why):
+        if not isinstance(p, PressureProposal) or wanted != (p.pressure, p.days, p.strength, p.why):
             raise ConfigError(f"that isn't what {p.id} asked for")
         return Grant("vote", shocks.VOTE, p.by, strength, proposal=p.id)
     if by == CHANCE:
@@ -378,7 +562,11 @@ def authorise(
 
 
 def _who_now(world: World) -> str:
-    now = [way for way, rules in _ways(world) if rules.window.open(world.tick)]
+    now = [
+        way
+        for way, rules in _ways(world)
+        if rules.window.open(world.tick) and (way != "vote" or rules.pressures)
+    ]
     return f"Deciding today: {', '.join(now) or 'nobody'}"
 
 
@@ -453,20 +641,21 @@ def propose(
     from questless.story import check_request, cost
 
     rules = _voting(world)
+    if not rules.pressures:
+        raise ConfigError("in this world only rules can be put to a vote (propose_rule)")
     if not rules.window.open(world.tick):
         raise ConfigError(f"nothing can be put to a vote today. {_who_now(world)}")
     by = _voter(rules, by, "by")
     p, days, strength, why = check_request(world, pressure, days, strength, why)
-    if any(q.by == by and world.tick < q.closes for q in world.proposals):
-        raise ConfigError(f"{by} already has a proposal open")
+    _one_at_a_time(world, by)
     story = world.config.story
     assert story is not None
     if (points := cost(world, p, days, strength)) > story.most_saved:
         raise ConfigError(
             f"that costs {points:g} points and this world never has more than {story.most_saved:g}"
         )
-    made = Proposal(
-        id=f"P-{len(world.proposals) + 1:04d}",
+    made = PressureProposal(
+        id=_next_id(world),
         tick=world.tick,
         closes=world.tick + rules.voting_days,
         by=by,
@@ -477,6 +666,50 @@ def propose(
     )
     world.proposals.append(made)
     return made
+
+
+def propose_rule(world: World, by: str, rule: str, value: Any, why: str) -> RuleProposal:
+    """Put a change to one of the world's rules to the vote, within the limits it publishes."""
+    from questless.story import LONGEST_REASON, _text
+
+    rules = _voting(world)
+    if not rules.rules:
+        raise ConfigError("this world doesn't let its rules be changed by vote")
+    if not rules.window.open(world.tick):
+        raise ConfigError("nothing can be put to a vote today")
+    by = _voter(rules, by, "by")
+    if not isinstance(rule, str) or rule not in rules.rules:
+        raise ConfigError(f"{rule!r} is not one of: {', '.join(rules.rules)}")
+    _, value = _with_rule(world.config, rule, value, "value")
+    low, high = rules.rules[rule]
+    if not low <= value <= high:
+        raise ConfigError(
+            f"{rule_name(world, rule)}: this world allows {_said(rule, low)} to {_said(rule, high)}"
+        )
+    if value == rule_now(world.config, rule):
+        raise ConfigError(f"{rule_name(world, rule)}: it is {_said(rule, value)} already")
+    why = _text(why, "why", LONGEST_REASON)
+    _one_at_a_time(world, by)
+    made = RuleProposal(
+        id=_next_id(world),
+        tick=world.tick,
+        closes=world.tick + rules.voting_days,
+        by=by,
+        rule=rule,
+        value=value,
+        why=why,
+    )
+    world.proposals.append(made)
+    return made
+
+
+def _one_at_a_time(world: World, by: str) -> None:
+    if any(q.by == by and world.tick < q.closes for q in world.proposals):
+        raise ConfigError(f"{by} already has a proposal open")
+
+
+def _next_id(world: World) -> str:
+    return f"P-{len(world.proposals) + 1:04d}"
 
 
 def vote(world: World, by: str, proposal: str, yes: bool) -> Proposal:
@@ -505,6 +738,24 @@ def passed(world: World, p: Proposal) -> bool:
         _reaches(people, rules.majority_of_people, sum(rules.members.values()))
         or against < rules.block_at_least
     )
+
+
+def change_rule(world: World, proposal: str) -> RuleChange:
+    """Put a carried proposal into force. Only on the day it is counted, and only once."""
+    p = _proposal(world, proposal)
+    done = any(c.proposal == p.id for c in world.rule_changes)
+    if world.tick != p.closes or done or not isinstance(p, RuleProposal) or not passed(world, p):
+        raise ConfigError(f"{p.id} has no rule change to carry out today")
+    change = RuleChange(world.tick, p.rule, rule_now(world.config, p.rule), p.value, p.id)
+    enact(world, change)
+    return change
+
+
+def enact(world: World, change: RuleChange) -> None:
+    """Make a decided change. ``world.config`` holds the rules in force; ``world.original`` keeps
+    the ones the world began with, which is what a save or a replay starts from."""
+    world.config, _ = _with_rule(world.config, change.rule, change.after, change.rule)
+    world.rule_changes.append(change)
 
 
 def _reaches(part: int, share: float, whole: int) -> bool:
@@ -536,18 +787,23 @@ def _proposal(world: World, proposal: Any) -> Proposal:
 # --- the world's own turn -----------------------------------------------------------------------
 
 
-def due(world: World) -> list[dict[str, Any]]:
-    """The presses today's counted votes and dice call for, as arguments for ``press``. Trying one
-    again is harmless: it is refused once it has happened."""
+def due(world: World) -> list[tuple[str, dict[str, Any]]]:
+    """The actions today's counted votes and dice call for, with their arguments. Trying one again
+    is harmless: it is refused once it has happened. If two votes on the same rule end on one day,
+    the later proposal is carried out last and stands."""
     if world.config.steering is None or not world.steers_itself:
         return []
-    out: list[dict[str, Any]] = []
-    done = {p.proposal for p in world.pressures}
+    out: list[tuple[str, dict[str, Any]]] = []
+    done = {p.proposal for p in world.pressures} | {c.proposal for c in world.rule_changes}
     for p in world.proposals:
-        if p.closes == world.tick and p.id not in done and passed(world, p):
-            out.append(_args(p.pressure, p.days, p.strength, p.why) | {"proposal": p.id})
+        if p.closes != world.tick or p.id in done or not passed(world, p):
+            continue
+        if isinstance(p, PressureProposal):
+            out.append(("press", _args(p.pressure, p.days, p.strength, p.why) | {"proposal": p.id}))
+        else:
+            out.append(("change_rule", {"proposal": p.id}))
     if rolled := dice(world):
-        out.append(_args(*rolled) | {"by": CHANCE})
+        out.append(("press", _args(*rolled) | {"by": CHANCE}))
     return out
 
 
@@ -556,13 +812,13 @@ def _args(pressure: str, days: int, strength: float, why: str) -> dict[str, Any]
 
 
 def take_turn(world: World) -> None:
-    """Start what votes and dice call for today, as far as the budget and limits allow. Each goes
-    into the action log like any other press, so a replay finds it done already."""
+    """Do what votes and dice call for today, as far as the budget and limits allow. Each goes into
+    the action log like anything a player does, so a replay finds it done already."""
     from questless.player import ActionError, apply_action
 
-    for args in due(world):
+    for action, args in due(world):
         try:
-            apply_action(world, "press", **args)
+            apply_action(world, action, **args)
         except ActionError:
             continue  # carried or rolled, but the world can't afford it or has enough going on
 
@@ -578,7 +834,7 @@ def describe(world: World) -> list[str]:
     says: dict[str, Any] = {
         "studio": _say_studio,
         "campaign": _say_campaign,
-        "vote": _say_vote,
+        "vote": lambda r: _say_vote(r) + _say_rules(world, r),
         "anyone": lambda r: (
             f"Anyone may start a pressure, then waits {_days(r.wait_days)} for their next."
         ),
@@ -612,6 +868,13 @@ def _say_vote(r: Vote) -> str:
     return text + "."
 
 
+def _say_rules(world: World, r: Vote) -> str:
+    if not r.rules:
+        return ""
+    names = ", ".join(rule_name(world, rule).lower() for rule in r.rules)
+    return f" They {'can also change' if r.pressures else 'vote only on'} these rules: {names}."
+
+
 def _when(window: Window) -> str:
     if window.last_day is not None:
         return f" Day {window.first_day} to {window.last_day}."
@@ -622,22 +885,89 @@ def _percent(share: float) -> str:
     return f"{share * 100:.12g}%"  # unrounded: 50.1% must not read as 50%
 
 
+def rule_name(world: World, rule: str) -> str:
+    return RULES[rule][0].format(guards=world.config.labels.guards)
+
+
+def _said(rule: str, value: Any) -> str:
+    kind = RULES[rule][1]
+    if kind == "yes or no":
+        return "yes" if value else "no"
+    return _percent(value) if kind == "share" else f"{value} coin" if kind == "coin" else str(value)
+
+
+def rights(world: World) -> list[dict[str, str]]:
+    """The rights no vote can remove here, in words."""
+    vote = world.config.steering.vote if world.config.steering else None
+    most = _right_limits(world.original)["keep_property"]
+    words = {
+        "levy": _percent(most["town.upkeep_rate"][1]),
+        "tax": _percent(most["town.market_tax"][1]),
+        "guards": world.config.labels.guards,
+    }
+    return [{"right": r, "text": RIGHTS[r].format(**words)} for r in (vote.rights if vote else ())]
+
+
+def rules_by_vote(world: World) -> list[dict[str, Any]]:
+    """Each rule players may change, what it is today and how far it can go."""
+    steering = world.config.steering
+    votable = steering.vote.rules if steering and steering.vote else {}
+    return [
+        {
+            "rule": rule,
+            "name": rule_name(world, rule),
+            "counts": RULES[rule][1],
+            "now": rule_now(world.config, rule),
+            "at_the_start": rule_now(world.original, rule),
+            "lowest": low,
+            "highest": high,
+        }
+        for rule, (low, high) in votable.items()
+    ]
+
+
+def rule_record(world: World) -> list[dict[str, Any]]:
+    """Every rule change so far, in order, with who asked for it and why."""
+    out = []
+    for c in world.rule_changes:
+        p = _proposal(world, c.proposal)
+        text = f"{rule_name(world, c.rule)}: {_said(c.rule, c.before)} to {_said(c.rule, c.after)}."
+        out.append(
+            {
+                "day": c.tick,
+                "rule": c.rule,
+                "before": c.before,
+                "after": c.after,
+                "text": text,
+                "proposal": c.proposal,
+                "by": p.by,
+                "why": p.why,
+            }
+        )
+    return out
+
+
 def _days(n: int) -> str:
     return "1 day" if n == 1 else f"{n} days"
 
 
 def proposals(world: World) -> list[dict[str, Any]]:
-    """Every proposal with its count. When people vote for themselves only the totals are given;
-    members vote in the open, because they speak for others."""
+    """Every proposal with its count: a ``pressure`` and its ``days``, or a ``rule`` and its new
+    ``value``. When people vote for themselves only the totals are given; members vote in the open,
+    because they speak for others."""
     out = []
     for p in world.proposals:
         yes = sum(p.ballots.values())
+        if isinstance(p, PressureProposal):
+            asks = {"pressure": p.pressure, "days": p.days, "strength": p.strength}
+        else:
+            assert isinstance(p, RuleProposal)
+            text = f"{rule_name(world, p.rule)}: {_said(p.rule, p.value)}."
+            asks = {"rule": p.rule, "value": p.value, "text": text}
         shown = {
             "id": p.id,
             "by": p.by,
-            "pressure": p.pressure,
-            "days": p.days,
-            "strength": p.strength,
+            **asks,
             "why": p.why,
             "proposed": p.tick,
             "closes": p.closes,
@@ -656,6 +986,8 @@ def _status(world: World, p: Proposal) -> str:
         return "open"
     if any(used.proposal == p.id for used in world.pressures):
         return "started"
+    if any(c.proposal == p.id for c in world.rule_changes):
+        return "changed"
     if not passed(world, p):
         return "rejected"
     # It starts as its closing day runs. After that the budget or the limits must have stopped it.

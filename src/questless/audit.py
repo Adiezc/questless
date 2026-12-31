@@ -40,7 +40,7 @@ from questless.sim.world import World, build_world
 # Actions that add one shock each, at the end of the world's list.
 STARTS_A_SHOCK = frozenset({"shock", "press"})
 # Actions that touch the economy only through the shocks they lead to.
-STEERS = STARTS_A_SHOCK | {"propose", "vote"}
+STEERS = STARTS_A_SHOCK | {"propose", "propose_rule", "vote", "change_rule"}
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
@@ -57,7 +57,7 @@ def rebuild(world: World, watch: Callable[[World], None] | None = None) -> World
     """Replay ``world`` from its scenario and action log to its current tick, and check that the
     replay reaches the same state. ``watch`` is passed on to ``replay``. Raises ``NotReplayable``
     when it doesn't."""
-    twin = replay(world.config, world.actions, world.tick, watch)
+    twin = replay(world.original, world.actions, world.tick, watch)
     if twin.state_hash() != world.state_hash():
         raise NotReplayable(
             "this world does not replay from its scenario and action log, so its contracts "
@@ -273,7 +273,7 @@ def _without_shocks(
 ) -> tuple[ScenarioConfig, list[dict[str, Any]]]:
     """The scenario and action log without the shocks at ``removed``. The world's shocks are the
     scenario's, in order, followed by one for each action that starts one."""
-    config = world.config
+    config = world.original
     n = len(config.shocks)
     kept = tuple(sh for i, sh in enumerate(config.shocks) if i not in removed)
     actions, seen = [], 0
@@ -377,7 +377,7 @@ def without_help(world: World, inst_id: str) -> WithoutHelp:
 
     kept = [e for e in world.actions if not _helps(world, e, inst_id)]
     coin = help_given(world, inst_id)
-    twin, dropped, rejected = _replay_lenient(world, world.config, kept, world.tick)
+    twin, dropped, rejected = _replay_lenient(world, world.original, kept, world.tick)
 
     def fate(w: World) -> tuple[str, int | None, int]:
         inst = w.institutions.get(inst_id)
@@ -432,7 +432,7 @@ def without_decisions(world: World, inst_id: str) -> PostRecord:
         # Closing an institution ends the post too, and then nothing can be decided there.
         if e["action"] != "decide" or at != inst_id:
             kept.append(e)
-    twin, dropped, rejected = _replay_lenient(world, world.config, kept, world.tick)
+    twin, dropped, rejected = _replay_lenient(world, world.original, kept, world.tick)
 
     def outcome(w: World) -> dict[str, Any]:
         inst = w.institutions.get(inst_id)

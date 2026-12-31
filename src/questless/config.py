@@ -394,7 +394,7 @@ def parse_scenario(data: Mapping[str, Any], source: str = "<scenario>") -> Scena
 
 def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     from questless.charter import parse_chartering, parse_charters  # it uses our validators
-    from questless.steering import parse_steering  # and so do these
+    from questless.steering import check_rules, parse_steering  # and so do these
     from questless.story import parse_story
 
     _keys(
@@ -694,17 +694,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         transport=transport,
         contracts=contracts,
         guilds=guilds,
-        town=TownConfig(
-            treasury=_nonneg_int(town["treasury"], "town.treasury"),
-            guard_wage=_nonneg_int(town["guard_wage"], "town.guard_wage"),
-            market_tax=_fraction(town["market_tax"], "town.market_tax"),
-            upkeep_rate=_fraction(town["upkeep_rate"], "town.upkeep_rate"),
-            upkeep_exempt=_nonneg_int(town["upkeep_exempt"], "town.upkeep_exempt"),
-            levy_brackets=_levy_brackets(town),
-            levy_percentiles=_levy_percentiles(town),
-            reserve_days=_nonneg_int(town.get("reserve_days", 0), "town.reserve_days"),
-            reserve_rate=_reserve_rate(town),
-        ),
+        town=parse_town(town),
         player_wallet=_nonneg_int(player["wallet"], "player.wallet"),
         caravan_markup=_at_least(player["caravan_markup"], 1.0, "player.caravan_markup"),
         max_buy_share=_buy_share(player.get("max_buy_share", 1.0)),
@@ -730,6 +720,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         raise ConfigError(
             "mobility and claims can't both be enabled yet (claims are tied to genesis gatherers)"
         )
+    check_rules(cfg)
     if cfg.population <= 0:
         raise ConfigError("population is zero")
     if cfg.population > 1000:
@@ -978,6 +969,20 @@ def _legitimacy(table: Any) -> LegitimacyConfig:
         min_compliance=_fraction(
             table.get("min_compliance", default.min_compliance), "legitimacy.min_compliance"
         ),
+    )
+
+
+def parse_town(town: Mapping[str, Any]) -> TownConfig:
+    return TownConfig(
+        treasury=_nonneg_int(town["treasury"], "town.treasury"),
+        guard_wage=_nonneg_int(town["guard_wage"], "town.guard_wage"),
+        market_tax=_fraction(town["market_tax"], "town.market_tax"),
+        upkeep_rate=_fraction(town["upkeep_rate"], "town.upkeep_rate"),
+        upkeep_exempt=_nonneg_int(town["upkeep_exempt"], "town.upkeep_exempt"),
+        levy_brackets=_levy_brackets(town),
+        levy_percentiles=_levy_percentiles(town),
+        reserve_days=_nonneg_int(town.get("reserve_days", 0), "town.reserve_days"),
+        reserve_rate=_reserve_rate(town),
     )
 
 
@@ -1272,7 +1277,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
             }
             for gid, gc in cfg.guilds.items()
         },
-        "town": _town_dict(cfg.town),
+        "town": town_dict(cfg.town),
         "player": {
             "wallet": cfg.player_wallet,
             "caravan_markup": cfg.caravan_markup,
@@ -1302,7 +1307,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     }
 
 
-def _town_dict(town: TownConfig) -> dict[str, Any]:
+def town_dict(town: TownConfig) -> dict[str, Any]:
     d = asdict(town)
     brackets, percentiles = d.pop("levy_brackets"), d.pop("levy_percentiles")
     if brackets:
