@@ -1,0 +1,46 @@
+# A shared town with a founding promise: it can outlive whoever runs it.
+# Expect: the same as shared_town, until somebody starts a pressure, announces an end or takes over.
+# Read the promise in plain words with `questless promise lasting_town`. See docs/OUTLIVING.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "shared_town.toml"
+name = "Lasting Town"
+description = "Shared Town, run by a studio that has promised how it will let go."
+
+[promise]
+by = "Harbour Games"
+notice_days = 90             # real days between announcing the end and the end
+silence_days = 45            # real days without a sign of life before the studio counts as gone
+licence = "CC-BY-4.0"        # the terms on which others may carry the world and its game on
+copies = "successors"        # who may take a copy while all is well: "successors" or "players"
+successors = ["mira"]        # asked first. If they play here, this is the id they play under
+anyone_may_continue = true   # false: only the successors
+power_passes_to = "players"  # who steers after a handover: "players" by vote, or the "keeper"
+includes_game = true         # a copy has the game's own files too
+keeps_name = true            # it may carry on under its own name
+
+# Trouble comes from this budget. The studio can start some itself, or players can by vote. Once the
+# studio lets go, only the players can.
+[story]
+budget = 20
+refill = 0.1
+most_saved = 30
+at_once = 2
+
+[story.pressures.hard_winter]
+name = "Hard winter"
+effect = "site_output"
+site = "farms"
+factor = 0.4
+days = [10, 30]
+
+[story.pressures.good_harvest]
+name = "Good harvest"
+effect = "site_output"
+site = "farms"
+factor = 1.3
+days = [10, 30]
+
+[steering.studio]
+who = ["harbour_games"]

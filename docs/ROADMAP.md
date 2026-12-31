@@ -2045,6 +2045,8 @@ AR view has a 2D equivalent; the shared map passes M71's colour and contrast che
 
 ## M77: worlds never die (6 h)
 
+**Status:** a first version is built for single worlds: [OUTLIVING.md](OUTLIVING.md).
+
 **Goal:** a world players spent years in never just disappears. When an online game shuts down,
 everything its players built usually vanishes with it. The shutdown of Ubisoft's *The Crew* in
 2024 started the *Stop Killing Games* campaign, a European Citizens' Initiative that passed a

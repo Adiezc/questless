@@ -275,6 +275,8 @@ def _town(town_id: str, table: Any) -> ScenarioConfig:
         raise ConfigError(
             f"{where}: [players] belongs in the realm file, not in a town's world (docs/REALMS.md)"
         )
+    if cfg.promise is not None:
+        raise ConfigError(f"{where}: a town in a realm can't make its own [promise] yet")
     if "name" not in table:
         return cfg
     if not isinstance(table["name"], str) or not table["name"].strip():

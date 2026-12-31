@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from questless import steering, story
+from questless import promise, steering, story
 from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guild, parse_terms
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts.engine import adjust_reputation
@@ -50,7 +50,7 @@ class ActionError(ValueError):
 
 
 # In a shared world: what the host does, and what a player does under their own id (``by``).
-HOST_ONLY = frozenset({"join", "shock", "change_rule", *roads.ROAD_ACTIONS})
+HOST_ONLY = frozenset({"join", "shock", "change_rule", *promise.ACTIONS, *roads.ROAD_ACTIONS})
 IN_A_NAME = frozenset({"press", "propose", "propose_rule", "vote"})
 
 
@@ -119,6 +119,11 @@ def join(world: World, player_id: str, with_role: bool = False) -> str:
         raise ActionError(
             f"{player_id!r} has a part in steering this world. To give it to this player, "
             "set with_role"
+        )
+    if world.config.promise and player_id in world.config.promise.successors and not with_role:
+        raise ActionError(
+            f"{player_id!r} may carry this world on and take a copy of it. To give that to this "
+            "player, set with_role"
         )
     if len(world.players) >= rules.places:
         raise ActionError(f"this world is full: all {rules.places} places are taken")
@@ -736,6 +741,45 @@ def _institution(world: World, institution_id: str) -> institutions.Institution:
     return inst
 
 
+def check_in(world: World, today: str) -> str:
+    """A sign of life from whoever runs a world with a ``[promise]``, on the real day ``today``."""
+    return _kept(promise.check_in, world, today)
+
+
+def announce_end(world: World, last: str, why: str, today: str) -> str:
+    """Tell players that ``last`` is the last real day this world is promised to run. The first
+    time it must be as far off as the promise says. After that it can only be put off."""
+    return _kept(promise.announce_end, world, last, why, today)
+
+
+def call_off_end(world: World, today: str) -> str:
+    """The world isn't ending after all."""
+    return _kept(promise.call_off_end, world, today)
+
+
+def hand_over(
+    world: World,
+    keeper: str,
+    why: str,
+    today: str,
+    agreed: bool = False,
+    origin: str | None = None,
+    trust_clock: bool = False,
+) -> str:
+    """``keeper`` runs the world from now on. Unless its last keeper has ``agreed``, that takes an
+    end that has come, or a long enough silence. ``origin`` is the state hash of the copy they
+    start from. ``trust_clock`` says that a last sign of life with a date still to come was the
+    wrong one, so it doesn't count."""
+    return _kept(promise.hand_over, world, keeper, why, today, agreed, origin, trust_clock)
+
+
+def _kept(action: Callable[..., str], world: World, *args: Any) -> str:
+    try:
+        return action(world, *args)
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+
+
 ACTIONS: dict[str, Callable[..., Any]] = {
     "join": join,
     "ready": ready,
@@ -762,6 +806,10 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "take_post": take_post,
     "leave_post": leave_post,
     "decide": decide,
+    "check_in": check_in,
+    "announce_end": announce_end,
+    "call_off_end": call_off_end,
+    "hand_over": hand_over,
     "wagon_in": wagon_in,
     "wagon_out": wagon_out,
     "fund": fund,

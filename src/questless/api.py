@@ -25,11 +25,12 @@ import contextlib
 import copy
 import dataclasses
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, laws, persistence, pieces, snapshot, steering
+from questless import bugreport, laws, persistence, pieces, promise, snapshot, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
@@ -421,6 +422,11 @@ class Simulation:
             "rule_changes": steering.rule_record(self.world),
             "laws": laws.laws(self.world),
         }
+
+    def promise(self, today: date | None = None) -> dict[str, Any]:
+        """What this world's players are owed if whoever runs it stops, in words and as settings,
+        and how that stands on the real day ``today`` (docs/OUTLIVING.md). Safe to show players."""
+        return dict(promise.public(self.world, today or promise.today()))
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:
         """Run ``days`` days, starting each of ``plan``'s pressures on its day (counted from the

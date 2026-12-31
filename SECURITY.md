@@ -13,7 +13,8 @@ project, so please allow reasonable time for a fix before disclosing publicly.
 ## Scope
 
 Questless is a research prototype that runs locally. Relevant reports include:
-- code execution or file access from a crafted scenario (TOML) or save file (JSON);
+- code execution or file access from a crafted scenario (TOML), save file (JSON) or ark, when it's opened
+  with your own engine (`questless ark check`; `python some.ark` runs the code inside it, as it says);
 - ways to break the engine's guarantees (creating coin or goods, bypassing escrow, forging
   evidence that `verify()` accepts, replays that diverge);
 - vulnerable dependencies;

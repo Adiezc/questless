@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import secrets
 from collections import defaultdict
 from collections.abc import Callable
@@ -29,10 +30,20 @@ from questless import __version__, snapshot
 from questless.config import ScenarioConfig, parse_scenario, to_dict
 from questless.events import EventLog
 from questless.player import apply_action
+from questless.promise import SealKey
 from questless.sim.world import World, build_world
 
 FORMAT = "questless-save/1"
 RUNNING_FORMAT = "questless-running/1"
+KEYS_FORMAT = "questless-keys/1"
+KEPT = (
+    "",
+    ".old",
+    ".running",
+    ".snapshot",
+    ".keys",
+    ".keys.old",
+)  # what a save and the files beside it end in
 
 
 class ReplayMismatch(RuntimeError):
@@ -128,6 +139,65 @@ def _read(path: Path) -> dict[str, Any]:
 def running_beside(path: Path) -> Path:
     real = Path(os.path.realpath(path))  # a link to a save finds the same one
     return real.with_name(real.name + ".running")
+
+
+def belongs(save: Path, file: Path) -> bool:
+    """Whether ``file`` is this save or something kept beside it."""
+    real = Path(os.path.realpath(save))
+    given = save.parent.resolve() / save.name  # the keys go by the name it was given
+    names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}
+    return str(file.resolve()).removesuffix(".part").casefold() in names
+
+
+# --- players' keys ------------------------------------------------------------------------------
+#
+# ``questless serve`` keeps the hash of each player's key beside the save, never in it, because
+# saves are shared in bug reports. The seal key is with them (``questless.promise.SealKey``).
+
+
+def keys_beside(save: Path) -> Path:
+    return save.with_name(save.name + ".keys")
+
+
+def read_keys(save: Path) -> tuple[dict[str, str], SealKey | None]:
+    """The hash of each player's key, and the seal key, from beside a save. Raises ``ValueError``
+    if the file is there and can't be read."""
+    file = keys_beside(save)
+    if not file.exists():
+        return {}, None
+    return parse_keys(file.read_text(encoding="utf-8"), str(file))
+
+
+def parse_keys(text: str, where: str) -> tuple[dict[str, str], SealKey | None]:
+    try:
+        data = json.loads(text)
+        players, seal = data["players"], data.get("seal")
+        hashes = [*players.values(), *([] if seal is None else [seal["key"]])]
+        if data["format"] != KEYS_FORMAT or not all(
+            re.fullmatch("[0-9a-f]{64}", h) for h in hashes
+        ):
+            raise ValueError
+        if seal is not None and not isinstance(seal["founding"], dict):
+            raise ValueError
+        seal_key = None if seal is None else SealKey(seal["key"], seal["founding"])
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise ValueError(f"{where} can't be read as a list of players' keys") from None
+    return players, seal_key
+
+
+def keys_text(players: dict[str, str], seal_key: SealKey | None) -> str:
+    seal = {"seal": {"key": seal_key.key, "founding": seal_key.founding}} if seal_key else {}
+    return json.dumps({"format": KEYS_FORMAT, "players": players, **seal}, indent=2)
+
+
+def write_keys(save: Path, players: dict[str, str], seal_key: SealKey | None) -> None:
+    """Only this computer's user may read them. A crash part-way leaves the last good ones."""
+    file = keys_beside(save)
+    part = file.with_name(file.name + ".part")
+    part.unlink(missing_ok=True)
+    with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+        out.write(keys_text(players, seal_key))
+    os.replace(part, file)
 
 
 def _seen(path: Path) -> tuple[int, int, int] | None:

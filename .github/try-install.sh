@@ -29,6 +29,10 @@ for template in town station; do
   questless web
   test -s web/questless-engine.json
   test -s web/questless-LICENSE.txt
+  # The world must start again with nothing but Python and the ark: no Questless, no network.
+  questless ark make save.json --out world.ark --game game
+  env -i PATH=/usr/bin:/bin python3 -I world.ark check | grep "adds up"
+  env -i PATH=/usr/bin:/bin python3 -I world.ark drill | grep "started again"
   cd ..
 done
 echo "A fresh install works."

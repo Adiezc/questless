@@ -88,6 +88,8 @@ src/questless/
   story.py             the story desk: pressures, their budget, and story plans
   steering.py          who decides on pressures: studio, campaign dice, votes, anyone, chance;
                        votes on taxes and laws, and the rights no vote can remove
+  promise.py           what players are owed if a world's keeper stops: notice, successors, handover, seals
+  ark.py               a whole world in one file, with the engine it runs on
   aims.py              what a law can aim at, and how it's measured
   laws.py              laws with an aim: how they did, and whether it was the law
   tales.py             the most dramatic true stories in a run, told from quest records
@@ -1660,11 +1662,11 @@ restarted world.
 
 | Task | Size | How |
 |---|---|---|
-| M77.1 Ark format **(good first issue after M30)** | S | A manifest listing every file, its hash and the engine version. |
-| M77.2 Export with privacy scan | M | Bundle and refuse on personal data. |
-| M77.3 Boot and verify | M | Boot on a clean machine; replay to the final hash. |
-| M77.4 Character keys | M | Signed keys; claim on restart; unclaimed characters become NPCs. |
-| M77.5 Weekly drill and pledge | S | CI job; `SUNSET.md` template. |
+| M77.1 Ark format | S | **Built** ([OUTLIVING.md](OUTLIVING.md)), in `src/questless/ark.py`, with the engine's own source inside. |
+| M77.2 Export with privacy scan | M | Export **built**. It warns about anything that looks like an email address and doesn't refuse, or a player could make a world impossible to keep by typing one in. The full scan waits for M42. |
+| M77.3 Boot and verify | M | **Built**: `questless ark check`, `open` and `drill`. |
+| M77.4 Character keys | M | A player's key opens their place in any copy (**built**). Left: signed keys, so that whoever runs one copy can't use a key on another, and unclaimed characters that become NPCs. |
+| M77.5 Drill and pledge | S | **Built**: the install job in CI drills an ark on every change, and `[promise]` is the pledge. |
 
 **Tests:** round trip export, boot and replay; planted personal data blocks the export; keys claim
 only their own characters.

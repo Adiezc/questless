@@ -26,6 +26,7 @@ ASK = [
     "/v1/agenda",
     "/v1/story",
     "/v1/steering",
+    "/v1/promise",
     "/v1/quote?good=tools&qty=2",
     "/v1/events",
 ]
@@ -105,6 +106,14 @@ def test_a_world_with_no_password_makes_a_host_key():
     with serving("shared_town") as client:
         assert client.get("/v1/world")[0] == 401
         assert client.post("/v1/players", {"id": "ada"})[0] == 401
+
+
+def test_a_key_never_looks_like_an_option(monkeypatch):
+    """`questless ark check --key -abc` can't be read."""
+    game = Game(load_scenario(bundled.find_scenario("shared_town")))
+    made = iter(["-" + "a" * 31, "b" * 32])
+    monkeypatch.setattr("questless.server.secrets.token_urlsafe", lambda n: next(made))
+    assert game.join("ada")["key"] == "b" * 32
 
 
 def test_a_new_key_ends_the_old_one(table):
@@ -217,6 +226,9 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
     tries["set_off"] = {"to": "a", "load": {"coin": 9}}
     tries["arrive"] = {"origin": "a", "load": {"coin": 9}}
     tries |= {"fall_quiet": {}, "wake": {}}
+    tries |= {"check_in": {"today": "2032-01-01"}, "call_off_end": {"today": "2032-01-01"}}
+    tries["announce_end"] = {"last": "2033-01-01", "why": "x", "today": "2032-01-01"}
+    tries["hand_over"] = {"keeper": "ada", "why": "x", "today": "2032-01-01"}
     assert {*tries, "job_news"} == HOST_ONLY  # which the next line tries
     news = {"action": "job_news", "args": {"who": "ada", "ran_out": 0, "elsewhere": 0}}
     assert table.post("ada", "/v1/actions", news)[0] in (400, 409)
