@@ -1,0 +1,102 @@
+# Eight towns along one road, a small region. Only the towns near a player run in full; the others
+# run by habit until somebody comes. See "Quiet towns" in docs/REALMS.md.
+# SPDX-License-Identifier: MIT
+
+[realm]
+name = "The Long Road"
+description = "Eight towns along one road, from the farms by the sea to the last mine."
+seed = 42
+days = 240
+start = "saltmere"        # where the player lives
+
+[quiet]
+after = 120               # days without a player near before a town runs by habit
+near = 1                  # a player keeps towns this many roads away in full
+
+[towns.saltmere]              # fields by the sea
+name = "Saltmere"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 50 }, miner = { count = 8 }, blacksmith = { count = 4 } }
+change.mobility = { enabled = true }
+
+[towns.ferry]
+name = "Ferry"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 40 }, miner = { count = 14 }, blacksmith = { count = 8 } }
+change.mobility = { enabled = true }
+
+[towns.anvil]              # forges, and mouths to feed
+name = "Anvil"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 30 }, miner = { count = 8 }, blacksmith = { count = 14 } }
+change.mobility = { enabled = true }
+
+[towns.stonepit]              # a deep mine and thin soil
+name = "Stonepit"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 22 }, miner = { count = 32 }, blacksmith = { count = 6 } }
+change.mobility = { enabled = true }
+
+[towns.barrow]              # more fields
+name = "Barrow"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 48 }, miner = { count = 8 }, blacksmith = { count = 5 } }
+change.mobility = { enabled = true }
+
+[towns.hollin]
+name = "Hollin"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 38 }, miner = { count = 14 }, blacksmith = { count = 8 } }
+change.mobility = { enabled = true }
+
+[towns.cinder]              # a second town of smiths
+name = "Cinder"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 32 }, miner = { count = 8 }, blacksmith = { count = 13 } }
+change.mobility = { enabled = true }
+
+[towns.lastmine]              # the end of the road
+name = "Lastmine"
+world = "../baseline.toml"
+change.professions = { farmer = { count = 24 }, miner = { count = 30 }, blacksmith = { count = 6 } }
+change.mobility = { enabled = true }
+
+[[routes]]
+between = ["saltmere", "ferry"]
+days = 1
+carries = 60
+
+[[routes]]
+between = ["ferry", "anvil"]
+days = 2
+carries = 60
+
+[[routes]]
+between = ["anvil", "stonepit"]
+days = 1
+carries = 60
+
+[[routes]]
+between = ["stonepit", "barrow"]
+days = 2
+carries = 60
+
+[[routes]]
+between = ["barrow", "hollin"]
+days = 1
+carries = 60
+
+[[routes]]
+between = ["hollin", "cinder"]
+days = 2
+carries = 60
+
+[[routes]]
+between = ["cinder", "lastmine"]
+days = 1
+carries = 60
+
+# Towns pool part of their taxes, so coin spent on a neighbour's goods finds its way back.
+[common_fund]
+every = 7                 # days
+share = 0.25              # how far each town moves towards an equal treasury for each person

@@ -1007,3 +1007,185 @@ def test_what_a_shared_realm_remembers_is_in_its_hash(data):
     for bad in (["ada"], 3):
         with pytest.raises(ActionError, match="no player"):
             realm.travel("harrow", player=bad)
+
+
+# --- quiet towns ----------------------------------------------------------------------------------
+
+
+def asleep(realm):
+    return {t for t, town in realm.towns.items() if town.world.quiet is not None}
+
+
+def quiet_realm(data, after=30, near=0, **tables):
+    return Realm(changed(data, quiet={"after": after, "near": near}, **tables))
+
+
+def test_towns_nobody_is_near_run_by_habit_and_lose_nothing(data):
+    realm = quiet_realm(data)
+    before = everything(realm)
+    realm.step(29)
+    assert asleep(realm) == set()
+    realm.step(1)
+    assert asleep(realm) == {"stonepit", "anvil"}
+    held = {n.account for n in realm.town("anvil").world.npcs.values()}
+    assert not any(realm.town("anvil").world.ledger.holdings(a) for a in held)
+    realm.step(60)
+    traded = 0
+    for town in realm.towns.values():
+        assert len(town.world.stats) == 90 and not any(town.audit().values())
+        traded += sum(sum(s.came_in.values()) for s in town.world.stats if s.quiet)
+    assert traded > 0  # houses go on trading with them
+    after = everything(realm)
+    assert after["coin"] == before["coin"]
+    assert (
+        "quiet" in realm.town("anvil").summary() and "quiet" not in realm.town("harrow").summary()
+    )
+
+
+def test_a_town_wakes_before_the_player_gets_there_and_everybody_has_things_again(data):
+    realm = quiet_realm(data)
+    realm.step(50)
+    world = realm.town("stonepit").world
+    realm.travel("stonepit")
+    realm.step(1)
+    assert asleep(realm) == {"anvil"}
+    assert not world.ledger.holdings("townsfolk")
+    owners = sum(bool(world.ledger.holdings(n.account)) for n in world.npcs.values())
+    assert owners > len(world.npcs) * 0.9
+    realm.step(40)
+    assert asleep(realm) == {"harrow", "anvil"}  # Harrow has had nobody since
+    assert world.stats[-1].by_profession and not world.stats[-1].quiet
+
+
+def test_falling_quiet_and_waking_move_things_but_change_no_total(data):
+    realm = Realm(changed(data))
+    realm.step(40)
+    town = realm.town("stonepit")
+    before = town.world.ledger.totals()
+    own = {n.id: town.npc(n.id) for n in town.world.npcs.values()}
+    town._apply(None, "fall_quiet", {})
+    assert town.world.ledger.totals() == before
+    town._apply(None, "wake", {})
+    assert town.world.ledger.totals() == before
+    for npc_id, had in own.items():  # nothing happened meanwhile, so it is all as it was
+        now = town.npc(npc_id)
+        assert [now[k] for k in ("goods", "at_site", "hunger")] == [
+            had[k] for k in ("goods", "at_site", "hunger")
+        ]
+
+
+def test_a_player_keeps_towns_near_them_and_on_their_way_in_full(data):
+    realm = quiet_realm(data, near=1, routes=[road(), road("stonepit", "anvil", days=5)])
+    realm.step(35)
+    assert asleep(realm) == {"anvil"}
+    realm.travel("stonepit")
+    realm.step(1)  # Anvil is one road from where they are going
+    assert asleep(realm) == set()
+
+
+def test_a_realm_with_quiet_towns_replays_from_its_save(data):
+    realm = quiet_realm(data, common_fund={"every": 7, "share": 0.5})
+    realm.step(40)
+    realm.travel("anvil", {}, 10)
+    realm.step(45)
+    again = Realm.from_save(json.loads(json.dumps(realm.to_save())))
+    assert again.state_hash() == realm.state_hash() and asleep(again) == asleep(realm)
+    for town in realm.towns.values():
+        kinds = {a["action"] for a in town.world.actions}
+        assert "fall_quiet" in kinds
+        assert not any(town.audit().values())
+    assert realm.state_hash() != Realm.from_file(THREE).state_hash()
+
+
+def test_a_town_with_a_job_taken_stays_in_full(data):
+    realm = quiet_realm(data)
+    while not (jobs := realm.town("harrow").contracts("open")):
+        realm.step(1)
+    realm.town("harrow").accept(jobs[0].id)
+    realm.travel("stonepit")
+    realm.step(1)
+    town = realm.town("harrow")
+    town._apply(None, "shock", {"effect": "site_output", "site": "farms", "factor": 0.5,
+                                "duration": 3, "name": "Blight"})  # fmt: skip
+    with pytest.raises(ActionError, match="doing a job|days in full"):
+        town._apply(None, "fall_quiet", {})
+    with pytest.raises(ActionError, match="isn't quiet"):
+        town._apply(None, "wake", {})
+
+
+def test_open_quests_are_withdrawn_and_none_are_posted_while_quiet(data):
+    realm = quiet_realm(data, after=500)
+    realm.step(30)
+    town = realm.town("stonepit")
+    while not (jobs := town.contracts("open")):
+        realm.step(1)
+    coin, day = town.world.ledger.totals()[Asset.COIN], realm.day
+    town._apply(None, "fall_quiet", {})
+    assert town.contract(jobs[0].id).status is Status.CANCELLED
+    assert town.world.ledger.totals()[Asset.COIN] == coin
+    realm.step(60)
+    assert not town.contracts("open")
+    assert all(c.created_tick < day for c in town.contracts())
+    assert not any(town.audit().values())
+
+
+def test_trouble_still_reaches_a_quiet_town(data):
+    calm, hurt = quiet_realm(data), quiet_realm(data)
+    for realm in (calm, hurt):
+        realm.step(35)
+    hurt.town("stonepit")._apply(
+        None,
+        "shock",
+        {"effect": "site_output", "site": "mine", "factor": 0.0, "duration": 20, "name": "Cave-in"},
+    )
+    made = {}
+    for name, realm in (("calm", calm), ("hurt", hurt)):
+        realm.step(20)
+        assert "stonepit" in asleep(realm)
+        days = realm.town("stonepit").world.stats[-15:]
+        made[name] = sum(s.produced["iron_ore"] for s in days)
+    assert made["calm"] > 50 and made["hurt"] == 0
+
+
+def test_nobody_can_do_anything_else_in_a_quiet_town(data):
+    realm = quiet_realm(data)
+    realm.step(30)
+    with pytest.raises(ActionError, match="runs by habit"):
+        realm.town("anvil")._apply(None, "buy", {"good": "food", "qty": 1})
+    with pytest.raises(ActionError, match="only the realm"):
+        realm.town("harrow").act("fall_quiet")
+
+
+def test_somebody_who_joins_wakes_the_town_they_start_in(data):
+    realm = quiet_realm(data, players={"places": 4, "buy_share_each": 0.1})
+    realm.step(40)
+    assert asleep(realm) == set(realm.towns)
+    ada = realm.join("ada")
+    assert asleep(realm) == {"stonepit", "anvil"}
+    assert ada.town().buy("food", 1)
+    realm.step(5)
+    assert Realm.from_save(realm.to_save()).state_hash() == realm.state_hash()
+
+
+def test_quiet_is_checked_and_survives_a_round_trip(data):
+    cfg = changed(data, quiet={})
+    assert (cfg.quiet.after, cfg.quiet.near) == (120, 1)
+    assert parse_realm(realm_dict(cfg)) == cfg and "quiet" not in data
+    for bad, message in (({"after": 0}, "> 0"), ({"near": -1}, ">= 0"), ({"x": 1}, "unknown")):
+        with pytest.raises(ConfigError, match=message):
+            changed(data, quiet=bad)
+
+
+def test_a_quiet_town_stays_close_to_what_it_was(data):
+    """Not a promise about any one day: food, over a season, within a tenth."""
+    full, quiet = Realm(changed(data)), quiet_realm(data, after=120)
+    for realm in (full, quiet):
+        realm.step(210)
+    for town_id in ("stonepit", "anvil"):
+        eaten, made = [], []
+        for realm in (full, quiet):
+            days = realm.town(town_id).world.stats[-90:]
+            eaten.append(sum(s.consumed["food"] for s in days))
+            made.append(sum(s.produced["food"] for s in days))
+        assert eaten[1] == pytest.approx(eaten[0], rel=0.1)
+        assert made[1] == pytest.approx(made[0], rel=0.15)

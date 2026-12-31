@@ -827,6 +827,7 @@ class Simulation:
             "suppressed": dict(suppressed),
             "hungry_npcs": self.world.stats[-1].hungry_npcs if self.world.stats else 0,
             "prices": self.prices(),
+            **({"quiet": True} if self.world.quiet else {}),  # runs by habit, nobody near
             "state_hash": self.world.state_hash(),
         }
 

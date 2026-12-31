@@ -1,6 +1,6 @@
 # Realms: worlds of several towns
 
-Status: towns, roads, trade, causes that cross towns, travel and several players
+Status: towns, roads, trade, causes that cross towns, travel, several players and quiet towns
 work. Not over HTTP yet (section 6).
 
 ```python
@@ -19,6 +19,7 @@ realm.save("our-realm.json")
 uv run questless run three_valleys --brief     # each town, and what they sent each other
 uv run questless run two_stations              # the same idea in space
 uv run questless run hard_winter               # a mine caves in, and a road closes
+uv run questless run long_road                 # eight towns, most of them quiet by the end
 ```
 
 This is for the inside of one world, where every town has the same owner. Joining worlds that belong
@@ -58,6 +59,10 @@ carries = 20                 # units of goods the player can take from town to t
 [players]                    # optional: several people share the realm. The same table as in a
 places = 8                   # shared world (SHARED_WORLDS.md)
 buy_share_each = 0.1
+
+[quiet]                      # optional: towns with nobody near run in less detail (section 2)
+after = 120                  # days without a player near before that starts
+near = 1                     # a player keeps towns this many roads away in full
 
 [common_fund]                # optional, and worth having (section 4)
 every = 7                    # days
@@ -134,6 +139,29 @@ Each town follows the rules of a [shared world](SHARED_WORLDS.md). What is diffe
 - A seat only opens towns the player has been to.
 - Whoever runs the realm isn't in any town, and can act in all of them.
 
+### Quiet towns
+
+Working out what each person does takes about 7 ms a day for a town of 100. That is nothing for three
+towns and too much for hundreds. With a `[quiet]` table, a town that no player has been near for `after`
+days **falls quiet**. Near means in it, on the way to it, or within `near` roads of either.
+
+A quiet town keeps everything people own in one account and repeats an average day of its last 120 days in
+full. Its output still follows shocks and prices, crafters still need their inputs, people eat only what
+there is, and trading houses go on buying and selling there. Nobody's own story goes on: open quests are withdrawn,
+no new ones are posted, and no one changes trade.
+
+It **wakes** before the player gets there. Everyone gets back the share of each thing they had, so no unit is
+gained or lost, and quests start again once people have waited long enough for something.
+
+- A town needs 30 days in full first, also after waking.
+- It stays in full while a player holds a job from it or runs a guild there, or if it has institutions,
+  claims, legitimacy or a `[steering]` table, which need every person.
+- Falling quiet and waking are in the town's log, so a town still replays and its quests still verify alone.
+- `summary()` says `"quiet": true`. `npc()` shows empty pockets until the town wakes.
+- Without `[quiet]`, every town always runs in full, as before.
+
+How close a quiet town stays is in section 4.
+
 ### Causes that cross towns
 
 When less of a good comes by road than usual, a quest says so, and the realm asks the towns that used to send
@@ -203,6 +231,22 @@ towns cut off, with roads, and with roads and a common fund. These are medians, 
 
 These are two example realms, tuned so that no town is comfortable alone, and not a general law.
 
+### Quiet towns against towns in full
+
+[`experiments/quiet_towns.py`](../experiments/quiet_towns.py) runs three realms from the same 8 seeds, in full and with the
+other towns quiet from day 120, for 480 days. All figures: [quiet_towns.md](../experiments/results/quiet_towns.md).
+
+- **Time:** a ring of 300 towns takes 2.07 s a day in full and 0.23 s with 297 of them quiet.
+- **Close:** what people eat is within 7%, the price of the staple within 8%, and what the town makes of it
+  within 12%. Hungry people a day differ by one or two in a hundred.
+- **Not close:** what crosses the roads, which can be a few times more or less for a single good, and the prices of
+  tools and weapons, which drift by up to 60%. A town's coin ends up to 28% away.
+- **Why:** a quiet town stays as it was, while one in full goes on changing trades and settling
+  down. The earlier it falls quiet, the bigger the gap: after 60 days instead of 120, tools in the
+  two valley realms cost about half what they should. So `after` is 120 unless you say otherwise.
+
+Use quiet towns for the background of a big world, and don't draw conclusions about tools or trade from one.
+
 ## 5. Making towns that need each other
 
 1. Give each town plenty of one thing and too little of another. Keep the realm's **totals** close to
@@ -214,6 +258,7 @@ These are two example realms, tuned so that no town is comfortable alone, and no
 
 ## 6. What's next
 
-1. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
-   to run in less detail (M34.3 to M34.7).
+1. Quiet towns take about a tenth of the time, not none, and every town starts in full. Thousands of towns
+   would need ones that skip days altogether, and ones that are only made when somebody gets there
+   (M34.5 and M34.6).
 2. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.

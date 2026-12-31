@@ -26,6 +26,7 @@ from questless.sim import (
     players,
     press,
 )
+from questless.sim import quiet as by_habit
 from questless.sim.appeals import Appeal
 from questless.sim.entities import (
     ESCROW,
@@ -57,6 +58,7 @@ from questless.sim.ledger import Asset, Ledger
 from questless.sim.market import MarketReport
 from questless.sim.market import clear as clear_market
 from questless.sim.names import make_name
+from questless.sim.quiet import Quiet
 from questless.sim.rng import RngStreams
 from questless.sim.shocks import Modifiers, Shock
 from questless.sim.transport import TransportReport, ship
@@ -100,6 +102,7 @@ class TickStats:
     )  # unloaded in other towns' traders' yards
     came_in: Counter[Asset] = field(default_factory=Counter)  # bought from those traders
     went_out: Counter[Asset] = field(default_factory=Counter)  # and sold to them
+    quiet: bool = False  # the town ran by habit (questless.sim.quiet)
     moves: list = field(default_factory=list)  # job switches today (mobility.Move); empty if off
 
 
@@ -125,6 +128,7 @@ class World:
     landed: Counter[Asset] = field(default_factory=Counter)
     came_in: Counter[Asset] = field(default_factory=Counter)
     went_out: Counter[Asset] = field(default_factory=Counter)
+    quiet: Quiet | None = None  # while a town nobody is near runs by habit
     actor: str = PLAYER  # whose turn it is while an action runs (questless.player)
     tick: int = 0
     legitimacy: float = 1.0  # the town's authority, 0-1; only moves when enabled (M48)
@@ -152,7 +156,6 @@ class World:
             self._tick()
 
     def _tick(self) -> None:
-        from questless.player import receive_caravans  # player imports World for typing
         from questless.sim.behaviour import run_npc_day
 
         if self.config.steering is not None:
@@ -163,6 +166,10 @@ class World:
             came_in=Counter(self.came_in),
             went_out=Counter(self.went_out),
         )
+        if self.quiet is not None:
+            by_habit.day(self, stats)
+            self._end_day(stats)
+            return
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
         founded.step(self)
@@ -229,6 +236,20 @@ class World:
         self.needs.update(self)
         stats.contracts = self.contracts.step(self)
         stats.guilds = close_guild_reports(self, stats.guilds)  # escrow moved after dues
+        self._next_day()
+
+    def _end_day(self, stats: TickStats) -> None:
+        """What is left of a quiet day."""
+        self.landed.clear()
+        self.came_in.clear()
+        self.went_out.clear()
+        stats.prices = dict(self.prices)
+        self.stats.append(stats)
+        self._next_day()
+
+    def _next_day(self) -> None:
+        from questless.player import receive_caravans  # player imports World for typing
+
         self.tick += 1
         # Caravans due on the new day unload now, so the player can use them that day.
         receive_caravans(self)
@@ -400,6 +421,7 @@ class World:
             **({"rules": [_stated(c) for c in self.rule_changes]} if self.rule_changes else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
             **({"players": players.state(self)} if self.shared else {}),
+            **({"quiet": by_habit.state(self)} if self.quiet is not None else {}),
             **({"road": self._road_state()} if self.config.traders is not None else {}),
         }
 

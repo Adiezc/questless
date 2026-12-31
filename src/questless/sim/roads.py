@@ -20,11 +20,14 @@ from questless.sim.alloc import allocate, ration, split
 from questless.sim.entities import TOWN, Role, trader_account
 from questless.sim.ledger import Asset
 from questless.sim.market import asks, bids
+from questless.sim.quiet import FOLK
 
 if TYPE_CHECKING:
     from questless.sim.world import World
 
-ROAD_ACTIONS = frozenset({"wagon_in", "wagon_out", "fund", "set_off", "arrive", "job_news"})
+ROAD_ACTIONS = frozenset(
+    {"wagon_in", "wagon_out", "fund", "set_off", "arrive", "job_news", "fall_quiet", "wake"}
+)
 
 
 def unload(world: World, house: str, load: Mapping[str, int]) -> dict[Asset, int]:
@@ -95,7 +98,7 @@ def _buy(world: World, me: str, good: Asset, qty: int) -> int:
     )
     for seller, n in sorted(allocate(units, offers, world.rng.stream(me)).items()):
         _trade(world, seller, me, good, n, price)
-        if n and (days := world.npcs[seller].history):
+        if n and seller in world.npcs and (days := world.npcs[seller].history):
             # Producers pace themselves by recent sales, and this is one.
             days[-1].sold[good] = days[-1].sold.get(good, 0) + n
     world.went_out[good] += units
@@ -113,6 +116,9 @@ def _trade(world: World, seller: str, buyer: str, good: Asset, qty: int, price: 
 def _pay_haulers(world: World, me: str, pay: int) -> None:
     """The house's profit goes to the people who haul, or the town where nobody does."""
     pay = min(pay, world.ledger.balance(me, Asset.COIN))
-    haulers = [(n.account, 1) for n in world.npcs_by_role(Role.HAULER)] or [(TOWN, 1)]
+    if world.quiet is not None:
+        haulers = [(FOLK, 1)]
+    else:
+        haulers = [(n.account, 1) for n in world.npcs_by_role(Role.HAULER)] or [(TOWN, 1)]
     for account, coin in sorted(split(pay, haulers, world.rng.stream(me)).items()):
         world.ledger.transfer(me, account, Asset.COIN, coin, tick=world.tick, reason="road wages")
