@@ -497,3 +497,23 @@ def test_a_seat_cannot_reach_anybody_else(tmp_path):
         with pytest.raises(ActionError):
             refused()
     assert not list(tmp_path.iterdir())
+
+
+def test_a_founder_is_repaid_after_the_others_who_rescued_their_bank():
+    sim = shared("chartered_town")
+    ada, ben = sim.join("ada"), sim.join("ben")
+    charter = {
+        "name": "Ada's Bank",
+        "treasury": 100,
+        "staff": {"title": "teller", "seats": 1, "wage": 30},
+        "deposits": {"fee_share": 0.25},
+        "if_it_fails": {"grace_days": 10, "pay_first": ["savers"], "remainder": "founder"},
+    }
+    ada.found("ada_bank", charter)
+    sim.step(4)
+    ada.rescue("ada_bank-1", 500)
+    sim.step(12)
+    appeal = next(a for a in sim.appeals("open") if a.institution == "ada_bank")
+    ben.rescue(appeal.id, 600)
+    ada.close("ada_bank")
+    assert ben.player()["coin"] == 600

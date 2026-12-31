@@ -155,7 +155,8 @@ actions out of a replay doesn't reshuffle everybody else's luck.
 
 **In Python**, `sim.join("ada")` gives Ada's seat, and `sim.seat("ada")` gives it again later. A seat has
 the methods a simulation has. `player()`, `agenda()`, `quote()` and `events()` show what belongs to
-that player. `step()`, `save()` and other people's seats are refused. `sim.players()` lists what everyone may know about everyone.
+that player. `step()`, `save()` and other people's seats are refused. `sim.players()` lists what
+everyone may know about everyone.
 
 **Where one human was assumed:**
 
@@ -197,7 +198,7 @@ walks away with both wallets. That worked when it was tried. So now what's left 
 institution goes to the town when it closes and never to its founder. Whatever it spent counts as
 the founder's own money first, so gifts can't quietly pay the bills instead.
 
-Gifts don't repay a founder's own rescue either. A post was a second way round: a charter can promise
+Gifts don't repay a founder's own rescue either, and at closing other rescuers are repaid before a founder is. A post was a second way round: a charter can promise
 any wage, so one friend could pay another a whole purse for one day's work. In a shared world a post pays
 a player a guard's wage at most, and nothing from an institution they founded. The deputy keeps the rest.
 

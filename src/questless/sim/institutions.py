@@ -434,7 +434,8 @@ def _pay_claims(world: World, inst: Institution) -> None:
         inst.claims[who] = {n: c for n, c in claims.items() if c}
     if inst.loans:
         return
-    for r in inst.rescues:  # after customers, before the founder
+    # After customers, before the founder, whose own rescues come after other people's.
+    for r in sorted(inst.rescues, key=lambda r: r.giver == inst.founder):
         coin = min(max(cash(world, inst) - not_for(inst, r.giver), 0), r.principal)
         pay(world, inst.account, r.giver, coin, "rescue repaid")
         if coin < r.principal:
