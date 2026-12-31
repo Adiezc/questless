@@ -16,7 +16,7 @@ from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
 from questless.metrics import gini, top_share
-from questless.sim import appeals, claims, institutions, legitimacy, mobility, press
+from questless.sim import appeals, claims, founded, institutions, legitimacy, mobility, press
 from questless.sim.appeals import Appeal
 from questless.sim.entities import (
     ESCROW,
@@ -129,6 +129,7 @@ class World:
         stats = TickStats(tick=self.tick)
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
+        founded.step(self)
         start_coin = {
             n.id: self.ledger.balance(n.account, Asset.COIN) for n in self.npcs_in_order()
         }
@@ -345,6 +346,7 @@ class World:
             # Only when on, so worlds without the feature keep their hashes.
             **({"legitimacy": round(self.legitimacy, 9)} if self.config.legitimacy.enabled else {}),
             **({"institutions": institutions.state(self)} if self.institutions else {}),
+            **({"founded_guilds": guilds} if (guilds := founded.state(self)) else {}),
             **({"appeals": appeals.state(self)} if self.appeals else {}),
             **({"pressures": [_stated(p) for p in self.pressures]} if self.pressures else {}),
             **({"proposals": [asdict(p) for p in self.proposals]} if self.proposals else {}),

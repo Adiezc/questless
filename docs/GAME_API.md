@@ -71,6 +71,9 @@ day 0, so give a surprise crisis a neutral credit name.
 | `propose` | `by`, `pressure`, `days`, `why` and optionally `strength` | The proposal's id. For a world [steered by votes](STEERING.md) |
 | `vote` | `by`, `proposal`, `yes` (`true` or `false`) | The proposal's id. Voting again replaces your vote |
 | `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
+| `found_guild` | `guild_id`, `charter` ([GUILDS.md](GUILDS.md)) | Its id |
+| `run_guild` | `guild_id`, and any of `dues_rate` and the settings in [GUILDS.md](GUILDS.md) | Its id |
+| `close_guild` | `guild_id` | Its id |
 | `support` | `institution_id`, `coin` | Its id |
 | `rescue` | `appeal_id`, `coin` | The coin it still needs |
 | `close` | `institution_id` | Its id |

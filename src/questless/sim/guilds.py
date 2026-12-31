@@ -22,6 +22,7 @@ With guilds disabled no guild accounts exist and none of this runs.
 
 from __future__ import annotations
 
+import bisect
 import math
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -29,6 +30,7 @@ from typing import TYPE_CHECKING
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
+    from questless.sim.entities import NPC, Guild, Profession
     from questless.sim.world import World
 
 DUES_CARRY = "guild_dues"
@@ -46,6 +48,49 @@ class GuildReport:
     upkeep: int = 0  # town levy paid today on coin above ``policy.max_treasury``
     loans: int = 0  # coin lent to members today
     repaid: int = 0  # coin members repaid today
+
+
+def home_guild(world: World, profession: Profession) -> Guild | None:
+    """The world's own guild for a trade."""
+    trades = sorted(world.config.guilds.items())
+    gid = next((gid for gid, gc in trades if profession in gc.professions), None)
+    return world.guilds.get(gid) if gid else None
+
+
+def take_over_debt(world: World, npc: NPC, new: Guild | None) -> bool:
+    """Before ``npc`` moves to ``new``, it buys any loan from the old guild. With no guild to take
+    it on, or one that can't afford it while keeping half its reserve, they stay where they are."""
+    old = world.guilds.get(npc.guild_id) if npc.guild_id else None
+    debt = int(npc.carry.get(LOAN, 0))
+    if not debt or old is new:
+        return True
+    if new is None or old is None:
+        return False
+    spare = world.ledger.balance(new.account, Asset.COIN) - new.policy.reserve // 2
+    if spare < debt:
+        return False
+    world.ledger.transfer(
+        new.account,
+        old.account,
+        Asset.COIN,
+        debt,
+        tick=world.tick,
+        reason=f"loan taken over {npc.id}",
+    )
+    return True
+
+
+def enrol(world: World, npc: NPC, new: Guild | None) -> None:
+    old = world.guilds.get(npc.guild_id) if npc.guild_id else None
+    if old is new:
+        return
+    if old is not None:
+        old.members.remove(npc.id)
+        old.left += 1
+    if new is not None:
+        bisect.insort(new.members, npc.id)
+        new.joined += 1
+    npc.guild_id = new.id if new is not None else None
 
 
 def provide_relief(world: World) -> dict[str, dict[str, int]]:
@@ -160,6 +205,7 @@ def collect_dues(
                 member, guild.account, Asset.COIN, dues, tick=world.tick, reason="guild dues"
             )
             total += dues
+        guild.dues_paid += total
         collected[gid] = total
     return collected
 

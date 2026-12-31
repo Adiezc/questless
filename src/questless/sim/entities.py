@@ -155,6 +155,16 @@ class Guild:
     members: list[str] = field(default_factory=list)  # NPC ids, sorted
     reputation: dict[str, int] = field(default_factory=dict)  # player id -> -100..100
     rival: str | None = None
+    # Only for a guild a player founded (sim/founded.py). The world's own guilds take their
+    # trades from the scenario and never close.
+    founder: str | None = None
+    professions: tuple[Profession, ...] = ()
+    is_open: bool = True
+    put_in: int = 0  # coin the founder paid to start it
+    dues_paid: int = 0  # by all members, ever
+    joined: int = 0
+    left: int = 0
+    heirs: list[str] = field(default_factory=list)  # members when it closed
 
     @property
     def account(self) -> str:

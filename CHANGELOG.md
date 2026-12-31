@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Guilds players found. `found_guild` starts one with the player's own coin, `run_guild` changes its
+  dues and what it offers, and `close_guild` ends it. People choose between guilds by who can help
+  them and who charges less. Guide: [docs/GUILDS.md](docs/GUILDS.md).
 - Newspapers. A new duty, `news`, for any institution: reporters check a rumour against what the town
   really made and sell what they found, and readers stop hoarding if there's no shortage. A player can
   be the editor. New scenario: `gazette_town.toml`.

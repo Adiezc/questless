@@ -157,6 +157,7 @@ class CharteringConfig:
     save_share: float = 0.1  # ...this share of it a day...
     withdraw_below: int = 60  # ...and take it out again when they hold less than this
     feared_risk: float = 0.05  # least share of days people expect to be out of work
+    max_dues: float = 0.2  # largest share of a day's gain a player's guild may take
     news_share: float = 0.05  # share of the coin a rumour ties up that people pay to check it
     payback_days: int = 120  # a course must earn back its tuition within this many days
 
@@ -272,6 +273,48 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
     )
 
 
+# What a player's guild offers members, as a scenario's ``[guilds.x.policy]`` spells it.
+GUILD_TERMS = {
+    "relief_days": 2,
+    "max_daily_relief_share": 0.05,
+    "reserve": 0,
+    "loan_limit": 0,
+    "loan_repay_share": 0.5,
+}
+
+
+def parse_guild(table: Any, where: str, law: CharteringConfig) -> dict[str, Any]:
+    """Check the table for a player's guild and fill in the defaults. How guilds pay for quests
+    isn't the founder's to choose, because the founder may be the one taking them."""
+    required = {"name", "professions", "treasury", "dues_rate"}
+    _keys(table, where, required=required, optional=set(GUILD_TERMS))
+    _limit(table, where, law)
+    trades = table["professions"]
+    if not isinstance(trades, list | tuple) or not trades:
+        raise ConfigError(f"{where}.professions: name at least one trade")
+    return {
+        "name": _text(table["name"], f"{where}.name"),
+        "professions": [str(t) for t in trades],
+        "treasury": _nonneg_int(table["treasury"], f"{where}.treasury"),
+        **parse_terms({**GUILD_TERMS, **{k: table[k] for k in table if k in GUILD_TERMS}}, where),
+        "dues_rate": parse_dues(table["dues_rate"], where, law),
+    }
+
+
+def parse_dues(value: Any, where: str, law: CharteringConfig) -> float:
+    dues = _fraction(value, f"{where}.dues_rate")
+    if dues > law.max_dues:
+        raise ConfigError(f"{where}.dues_rate: this world allows at most {law.max_dues}")
+    return dues
+
+
+def parse_terms(terms: Mapping[str, Any], where: str) -> dict[str, Any]:
+    shares = ("max_daily_relief_share", "loan_repay_share")
+    return {
+        k: (_fraction if k in shares else _nonneg_int)(v, f"{where}.{k}") for k, v in terms.items()
+    }
+
+
 def _if_it_fails(table: Any, where: str, duties: Iterable[str]) -> IfItFails:
     _keys(table, where, required={"grace_days", "remainder"}, optional={"pay_first"})
     holds = (("deposits", SAVERS), ("courses", STUDENTS), ("cover", MEMBERS))
@@ -321,6 +364,7 @@ def parse_chartering(table: Any) -> CharteringConfig:
         rescued_keep=_fraction(v["rescued_keep"], "chartering.rescued_keep"),
         max_skill=_at_least(v["max_skill"], 0.0, "chartering.max_skill"),
         feared_risk=_fraction(v["feared_risk"], "chartering.feared_risk"),
+        max_dues=_fraction(v["max_dues"], "chartering.max_dues"),
         news_share=_fraction(v["news_share"], "chartering.news_share"),
         save_share=_fraction(v["save_share"], "chartering.save_share"),
         **{
