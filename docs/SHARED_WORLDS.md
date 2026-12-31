@@ -224,7 +224,7 @@ accounts (10 seeds, 120 days, medians; [all results](../experiments/results/givi
 - **Joining under more names and stopping is worth nothing.** The free coin can't be passed on.
 - **Working or trading under more names can still pay.** The first account ended with up to 38% more when three
   others did jobs, and up to 76% more when they traded. These are simple scripts, and a better trader would
-  gain more. One extra account gained little.
+  gain more. One extra worker gained nothing, and one extra trader up to 23%.
 - **The others pay for it.** With three extra workers, the honest four delivered 10 jobs in the drought instead
   of 20.5. With three extra traders, hungry days in the iron shortage went from 140 to 380. Both happen without
   giving too, because they come from having more accounts, but giving puts the gains in one purse.
