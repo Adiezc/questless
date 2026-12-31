@@ -941,6 +941,15 @@ def take_turn(world: World) -> None:
 # --- what everyone may read ---------------------------------------------------------------------
 
 
+def named(steering: SteeringConfig | None) -> set[str]:
+    """Everybody ``[steering]`` gives a part to by name."""
+    if steering is None:
+        return set()
+    out = set(steering.studio.who if steering.studio else ())
+    out |= set(steering.campaign.game_masters if steering.campaign else ())
+    return out | set(steering.vote.members if steering.vote else ())
+
+
 def describe(world: World) -> list[str]:
     """Who steers this world, one sentence each."""
     steering = world.config.steering

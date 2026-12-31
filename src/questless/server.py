@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from questless import __version__, persistence
 from questless.api import Simulation, UnknownIdError
-from questless.config import ScenarioConfig
+from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
 from questless.events import FORMAT as EVENTS_FORMAT
 from questless.player import ACTIONS, ActionError, quote_buy, quote_caravan
@@ -83,6 +83,11 @@ class Game:
         else:
             self.sim = Simulation.from_scenario(config)
             self.config = config
+        if self.sim.world.shared:
+            raise ConfigError(
+                "this world is for several players, and questless serve is for one so far. Use "
+                "Simulation.join in Python (docs/SHARED_WORLDS.md)"
+            )
         self.sim.events()  # start following now, so later calls never need a replay
         self.run = secrets.token_hex(4)  # changes when event numbers start again
 

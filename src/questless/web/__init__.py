@@ -28,7 +28,10 @@ def build(
 ) -> Path:
     """Write the page to ``out``, which must be new, empty or made by an earlier build."""
     game, out = Path(game), Path(out)
-    config = to_dict(load_scenario(scenario))  # with everything it extends or uses already in it
+    loaded = load_scenario(scenario)
+    if loaded.players is not None:
+        raise ConfigError("this world is for several players, and a page is for one")
+    config = to_dict(loaded)  # with everything it extends or uses already in it
     index = game / "index.html"
     if not index.is_file():
         raise ConfigError(f"no index.html in {game}")

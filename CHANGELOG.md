@@ -11,6 +11,13 @@ All notable changes to this project are documented here. The format follows
   during, and `Simulation.law_effect()` replays the run without it to ask whether it was the law. A world can
   require this with `laws_end_within`. New event `law.ended`, new scenario `proving_town.toml`. Existing
   state hashes are unchanged.
+- Several players in one world, from Python. A `[players]` table opens a world to a number of people,
+  `Simulation.join("ada")` gives each a seat with their own coin, goods, jobs, post and private trades,
+  and the action log says who did what. Joining never makes coin. The right to hold several jobs is
+  earned, people who haven't had one lately go first, and players share one buying limit. New
+  scenario: `shared_town.toml`. Design and test results: [docs/SHARED_WORLDS.md](docs/SHARED_WORLDS.md).
+  `questless serve` and the dashboard are still for one player. Existing state hashes are unchanged.
+- An institution that closes gives what's left of other people's gifts to the town, not its founder.
 - Pirate crews. A new duty, `raids`, for any institution: a crew robs goods on their way to market,
   owners can pay to get them back, and the guards save more when they're fed and armed. Quests name
   raids as a cause. Players can join or found one only where the world's law sets `players_may_raid`.

@@ -13,7 +13,7 @@ import re
 import tomllib
 import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -256,6 +256,18 @@ class Credit:
 
 
 @dataclass(frozen=True)
+class PlayersConfig:
+    """``[players]``: several people share this world (docs/SHARED_WORLDS.md)."""
+
+    places: int  # most people who can ever join
+    buy_share_each: float  # most of a good's sellable stock one player may buy in a day
+    max_jobs: int = 3  # most jobs one player can earn the right to hold at once
+    second_chance_days: int = 30  # the wait after losing the right to hold any
+    turn_days: int = 20  # after taking a job, others get new ones first for this long; 0 is off
+    idle_post_days: int = 7  # days away before a post goes back to the deputy
+
+
+@dataclass(frozen=True)
 class ScenarioConfig:
     name: str
     description: str
@@ -280,7 +292,7 @@ class ScenarioConfig:
     mobility: MobilityConfig = MobilityConfig()
     # [founding.bounds]: knobs a colony may change from its parent, as (knob, low, high) (M54)
     founding_bounds: tuple[tuple[str, float, float], ...] = ()
-    # Most of a good's sellable stock the player may buy in one day (#93). 1 means no cap.
+    # Most of a good's sellable stock players may buy in one day, all together (#93). 1: no cap.
     max_buy_share: float = 1.0
     labels: LabelsConfig = LabelsConfig()
     # The market first, then the other places people work, in file order.
@@ -294,6 +306,8 @@ class ScenarioConfig:
     story: StoryConfig | None = None
     # Who decides which of those happen (questless.steering). ``None``: whoever runs the world.
     steering: SteeringConfig | None = None
+    # ``None``: a solo world, with one player.
+    players: PlayersConfig | None = None
 
     @property
     def law(self) -> CharteringConfig:
@@ -427,6 +441,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "credits",
             "story",
             "steering",
+            "players",
         },
     )
 
@@ -715,7 +730,13 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         credits=_credits(data.get("credits", [])),
         story=story,
         steering=parse_steering(data["steering"], story) if "steering" in data else None,
+        players=_players(data["players"]) if "players" in data else None,
     )
+    if cfg.players and cfg.max_buy_share >= 1:
+        raise ConfigError(
+            "player.max_buy_share: a world with [players] needs one below 1. It is the most of a "
+            "day's stock that all of them may buy together"
+        )
     if cfg.mobility.enabled and cfg.claims.enabled:
         raise ConfigError(
             "mobility and claims can't both be enabled yet (claims are tied to genesis gatherers)"
@@ -1030,6 +1051,22 @@ def _levy_brackets(town: Mapping[str, Any]) -> tuple[tuple[int, float], ...]:
     return tuple(out)
 
 
+_NOT_COUNTS = {"buy_share_each", "turn_days"}  # of ``[players]``: checked separately
+
+
+def _players(table: Any) -> PlayersConfig:
+    known = {f.name for f in fields(PlayersConfig)}
+    required = {"places", "buy_share_each"}
+    _keys(table, "players", required=required, optional=known - required)
+    share = _fraction(table["buy_share_each"], "players.buy_share_each")
+    if share == 0:
+        raise ConfigError("players.buy_share_each: must be above 0")
+    whole = {k: _pos_int(table[k], f"players.{k}") for k in table.keys() & known - _NOT_COUNTS}
+    if "turn_days" in table:
+        whole["turn_days"] = _nonneg_int(table["turn_days"], "players.turn_days")
+    return PlayersConfig(buy_share_each=share, **whole)
+
+
 def _buy_share(value: Any) -> float:
     share = _fraction(value, "player.max_buy_share")
     if share <= 0:
@@ -1294,6 +1331,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         **({"chartering": asdict(cfg.chartering)} if cfg.chartering else {}),
         **({"story": story_dict(cfg.story)} if cfg.story else {}),
         **({"steering": steering_dict(cfg.steering)} if cfg.steering else {}),
+        **({"players": asdict(cfg.players)} if cfg.players else {}),
         **(
             {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
             if cfg.credits

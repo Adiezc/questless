@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -28,9 +29,9 @@ from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guil
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import appeals, founded, institutions, posts
+from questless.sim import appeals, founded, institutions, players, posts
 from questless.sim.alloc import allocate, ration
-from questless.sim.entities import IN_TRANSIT, OUTSIDE, PLAYER, TOWN, Guild, Site
+from questless.sim.entities import IN_TRANSIT, OUTSIDE, TOWN, Guild, Site
 from questless.sim.institutions import Decision
 from questless.sim.ledger import Asset
 from questless.sim.market import _worth_buying, budget, stock_target
@@ -47,32 +48,122 @@ class ActionError(ValueError):
     """The action is not allowed in the current state. Nothing was changed."""
 
 
-def apply_action(world: World, action: str, **args: Any) -> Any:
+# In a shared world: what the host does, and what a player does under their own id (``by``).
+HOST_ONLY = frozenset({"join", "shock", "change_rule"})
+IN_A_NAME = frozenset({"press", "propose", "propose_rule", "vote"})
+
+
+def apply_action(world: World, action: str, *, player: str | None = None, **args: Any) -> Any:
+    """``player`` is who acts, in a world that several share. Without it, it's whoever runs that
+    world. A solo world has nobody to name."""
     handler = ACTIONS.get(action)
     if handler is None:
         raise ActionError(f"unknown action {action!r}; known: {', '.join(sorted(ACTIONS))}")
     args = copy.deepcopy(args)  # the log must not change if the caller reuses a table
-    result = handler(world, **copy.deepcopy(args))
-    world.actions.append({"tick": world.tick, "action": action, "args": args})
+    if world.shared:
+        _check_turn(world, action, player, args)
+    elif player is not None:
+        raise ActionError("this world has one player, so don't say who is acting")
+    usual = world.actor
+    world.actor = usual if player is None else players.account(player)
+    try:
+        result = handler(world, **copy.deepcopy(args))
+    finally:
+        world.actor = usual
+    entry = {"tick": world.tick, "action": action, "args": args}
+    if player is not None:
+        entry["player"] = player
+        world.players[player].last_seen = world.tick
+    world.actions.append(entry)
     return result
+
+
+def _check_turn(world: World, action: str, player: str | None, args: dict[str, Any]) -> None:
+    """Whether ``player``, or the host, may do this at all. Fills in ``by`` for a player."""
+    if player is None:
+        if action not in HOST_ONLY | IN_A_NAME:
+            raise ActionError(f"say which player: {action!r} is something a player does")
+        return
+    if not isinstance(player, str) or player not in world.players:
+        raise ActionError(f"no player {player!r}")
+    if action in HOST_ONLY:
+        raise ActionError(f"only whoever runs this world can do that ({action})")
+    if action not in IN_A_NAME:
+        return
+    if args.setdefault("by", player) != player:
+        raise ActionError(f"you are {player!r}, so you can't act as {args['by']!r}")
+    if action == "press" and (world.config.steering is None or args.get("proposal") is not None):
+        raise ActionError("only whoever runs this world can do that (press)")
+
+
+def join(world: World, player_id: str, with_role: bool = False) -> str:
+    """Add a player to a shared world, with the usual starting coin. ``with_role`` allows an id
+    that the world's ``[steering]`` gives a part to, such as a game master's."""
+    rules = world.config.players
+    if rules is None:
+        raise ActionError("this world has one player (it has no [players] table)")
+    try:
+        _name(player_id, "player_id")
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+    if player_id in world.players:
+        raise ActionError(f"{player_id!r} has already joined")
+    if player_id == steering.CHANCE:
+        raise ActionError(f"{player_id!r} is what this world calls luck, so choose another id")
+    if not isinstance(with_role, bool):
+        raise ActionError("with_role: expected true or false")
+    if player_id in steering.named(world.config.steering) and not with_role:
+        raise ActionError(
+            f"{player_id!r} has a part in steering this world. To give it to this player, "
+            "set with_role"
+        )
+    if len(world.players) >= rules.places:
+        raise ActionError(f"this world is full: all {rules.places} places are taken")
+    players.join(world, player_id)
+    return player_id
 
 
 def accept(world: World, contract_id: str) -> str:
     c = _contract(world, contract_id)
     if c.status is not Status.OPEN:
         raise ActionError(f"{contract_id} is {c.status}, not open")
-    world.contracts.accept(world, contract_id, PLAYER)
+    _check_jobs(world)
+    if players.must_wait(world, world.actor, c):
+        raise ActionError(
+            f"{contract_id} is new today, and people who haven't had a job lately go first. "
+            "Try again tomorrow"
+        )
+    world.contracts.accept(world, contract_id, world.actor)
+    players.took(world, world.actor)
     return contract_id
+
+
+def _check_jobs(world: World) -> None:
+    """In a shared world, how many jobs somebody may hold is earned (``questless.sim.players``)."""
+    limit = players.job_limit(world, world.actor)
+    if limit is None:
+        return
+    held = sum(c.accepted_by == world.actor for c in world.contracts.live())
+    if held < limit:
+        return
+    if limit == 0:
+        again = world.players[players.id_of(world.actor) or ""].second_chance
+        raise ActionError(f"you let too many jobs down, so you can't take one before day {again}")
+    assert world.config.players is not None
+    most = world.config.players.max_jobs
+    more = " Deliver one and you may hold more." if limit < most else ""
+    raise ActionError(f"you hold {held} of the {limit} jobs you may have at once.{more}")
 
 
 def buy(world: World, good: str, qty: int) -> int:
     """Buy up to ``qty`` from NPCs holding more than they need. Returns units bought. A player may
     buy at most ``max_buy_share`` of the day's sellable stock (#93), so one buyer can't corner a
-    good the moment a shock is announced."""
+    good the moment a shock is announced. Players in a shared world have that limit together, and
+    ``buy_share_each`` for themselves."""
     asset = _good(world, good)
     qty = _positive(qty)
     price = world.unit_price(asset)
-    affordable = world.ledger.balance(PLAYER, Asset.COIN) // price
+    affordable = world.ledger.balance(world.actor, Asset.COIN) // price
     asks = _asks(world, asset)
     want = min(qty, affordable, _buy_allowance(world, asset, asks))
     if not asks or want <= 0:
@@ -80,22 +171,26 @@ def buy(world: World, good: str, qty: int) -> int:
             f"nobody is selling {good} (or you cannot afford it at {price}, "
             "or you've bought today's share)"
         )
-    sold = allocate(want, asks, world.rng.stream("player"))
+    sold = allocate(want, asks, world.rng.stream(world.actor))
     tax_rate = world.config.town.market_tax
     for seller, units in sorted(sold.items()):
         if not units:
             continue
         value = units * price
         world.ledger.transfer(
-            seller, PLAYER, asset, units, tick=world.tick, reason="sale to player"
+            seller, world.actor, asset, units, tick=world.tick, reason="sale to player"
         )
         world.ledger.transfer(
-            PLAYER, seller, Asset.COIN, value, tick=world.tick, reason="player pays"
+            world.actor, seller, Asset.COIN, value, tick=world.tick, reason="player pays"
         )
         world.ledger.transfer(
             seller, TOWN, Asset.COIN, int(value * tax_rate), tick=world.tick, reason="market tax"
         )
-    return sum(sold.values())
+    total = sum(sold.values())
+    if any(tick != world.tick for tick, _ in world.bought):
+        world.bought.clear()
+    world.bought.setdefault((world.tick, asset), Counter())[world.actor] += total
+    return total
 
 
 def sell(world: World, good: str, qty: int) -> int:
@@ -105,7 +200,7 @@ def sell(world: World, good: str, qty: int) -> int:
     seller. Returns units sold."""
     asset = _good(world, good)
     qty = _positive(qty)
-    held = world.ledger.balance(PLAYER, asset)
+    held = world.ledger.balance(world.actor, asset)
     if held <= 0:
         raise ActionError(f"you hold no {good}")
     price = world.unit_price(asset)
@@ -113,18 +208,23 @@ def sell(world: World, good: str, qty: int) -> int:
     units = min(qty, held, sum(q for _, q in bids))
     if units <= 0:
         raise ActionError(f"nobody wants to buy {good} at {price}, or can afford to")
-    bought = ration(units, bids, world.rng.stream("player"))
+    bought = ration(units, bids, world.rng.stream(world.actor))
     tax_rate = world.config.town.market_tax
     for buyer, n in sorted(bought.items()):
         if not n:
             continue
         value = n * price
-        world.ledger.transfer(PLAYER, buyer, asset, n, tick=world.tick, reason="player sale")
+        world.ledger.transfer(world.actor, buyer, asset, n, tick=world.tick, reason="player sale")
         world.ledger.transfer(
-            buyer, PLAYER, Asset.COIN, value, tick=world.tick, reason="pays player"
+            buyer, world.actor, Asset.COIN, value, tick=world.tick, reason="pays player"
         )
         world.ledger.transfer(
-            PLAYER, TOWN, Asset.COIN, int(value * tax_rate), tick=world.tick, reason="market tax"
+            world.actor,
+            TOWN,
+            Asset.COIN,
+            int(value * tax_rate),
+            tick=world.tick,
+            reason="market tax",
         )
     return sum(bought.values())
 
@@ -136,13 +236,13 @@ def caravan(world: World, good: str, qty: int) -> int:
     if world.ledger.balance(OUTSIDE, asset) < qty:
         raise ActionError(f"no caravan carries {good} (outside stock too low)")
     cost = _caravan_cost(world, asset, qty)
-    if world.ledger.balance(PLAYER, Asset.COIN) < cost:
+    if world.ledger.balance(world.actor, Asset.COIN) < cost:
         raise ActionError(f"a caravan of {qty} {good} costs {cost} coin")
-    world.ledger.transfer(PLAYER, OUTSIDE, Asset.COIN, cost, tick=world.tick, reason="caravan")
+    world.ledger.transfer(world.actor, OUTSIDE, Asset.COIN, cost, tick=world.tick, reason="caravan")
     # Reserve the goods now so two caravans cannot sell the same stock.
     world.ledger.transfer(OUTSIDE, IN_TRANSIT, asset, qty, tick=world.tick, reason="caravan")
     arrival = world.tick + world.config.contracts.caravan_days
-    world.pending_caravans.append((arrival, str(asset), qty))
+    world.pending_caravans.append((arrival, str(asset), qty, world.actor))
     return arrival
 
 
@@ -150,16 +250,19 @@ def deliver(world: World, contract_id: str) -> str:
     c = _contract(world, contract_id)
     if c.status is not Status.ACCEPTED:
         raise ActionError(f"accept {contract_id} before delivering it")
-    if c.kind.value != "transport" and world.ledger.balance(PLAYER, c.good) < c.qty:
-        have = world.ledger.balance(PLAYER, c.good)
+    if c.accepted_by != world.actor:
+        raise ActionError(f"{contract_id} is somebody else's job")
+    if c.kind.value != "transport" and world.ledger.balance(world.actor, c.good) < c.qty:
+        have = world.ledger.balance(world.actor, c.good)
         raise ActionError(f"{contract_id} needs {c.qty} {c.good}; you have {have}")
     try:
-        world.contracts.fulfil(world, contract_id, PLAYER)
+        world.contracts.fulfil(world, contract_id, world.actor)
     except ValueError as exc:
         raise ActionError(str(exc)) from exc
     hauled = c.outcome.get("hauled", c.qty)
     rep_earned = (c.rep_reward * hauled) // c.qty if c.qty > 0 else c.rep_reward
     adjust_reputation(world, c, +rep_earned)
+    players.delivered(world, world.actor)
     return contract_id
 
 
@@ -168,7 +271,10 @@ def abandon(world: World, contract_id: str) -> str:
     c = _contract(world, contract_id)
     if c.status is not Status.ACCEPTED:
         raise ActionError(f"{contract_id} is not accepted")
+    if c.accepted_by != world.actor:
+        raise ActionError(f"{contract_id} is somebody else's job")
     adjust_reputation(world, c, -c.rep_reward)  # needs accepted_by, so before clearing it
+    players.let_down(world, world.actor)
     c.status = Status.OPEN
     c.accepted_by = None
     return contract_id
@@ -303,17 +409,17 @@ def found(world: World, institution_id: str, charter: dict[str, Any]) -> str:
         raise ActionError("this world doesn't let players found pirate crews")
     if parsed.treasury < law.min_treasury:
         raise ActionError(f"charter.treasury: put in at least {law.min_treasury} coin")
-    if world.ledger.balance(PLAYER, Asset.COIN) < parsed.treasury:
+    if world.ledger.balance(world.actor, Asset.COIN) < parsed.treasury:
         raise ActionError(f"founding it costs {parsed.treasury} coin")
     _check_running(world)
-    institutions.found(world, inst_id, parsed, PLAYER)
+    institutions.found(world, inst_id, parsed, world.actor)
     return inst_id
 
 
 def _check_running(world: World) -> None:
     """Guilds and institutions count alike."""
-    running = sum(i.founder == PLAYER and i.is_open for i in world.institutions.values())
-    running += sum(g.founder == PLAYER and g.is_open for g in world.guilds.values())
+    running = sum(i.founder == world.actor and i.is_open for i in world.institutions.values())
+    running += sum(g.founder == world.actor and g.is_open for g in world.guilds.values())
     if running >= world.config.law.max_per_player:
         raise ActionError(f"you already run {running}, the most this world allows")
 
@@ -341,10 +447,10 @@ def found_guild(world: World, guild_id: str, charter: dict[str, Any]) -> str:
             raise ActionError(f"no guild takes {trade!r}; choose from: {', '.join(trades)}")
     if terms["treasury"] < law.min_treasury:
         raise ActionError(f"charter.treasury: put in at least {law.min_treasury} coin")
-    if world.ledger.balance(PLAYER, Asset.COIN) < terms["treasury"]:
+    if world.ledger.balance(world.actor, Asset.COIN) < terms["treasury"]:
         raise ActionError(f"founding it costs {terms['treasury']} coin")
     _check_running(world)
-    founded.found(world, gid, terms, PLAYER)
+    founded.found(world, gid, terms, world.actor)
     return gid
 
 
@@ -373,7 +479,7 @@ def close_guild(world: World, guild_id: str) -> str:
 
 def _own_guild(world: World, guild_id: str) -> Guild:
     guild = world.guilds.get(guild_id) if isinstance(guild_id, str) else None
-    if guild is None or guild.founder != PLAYER or not guild.is_open:
+    if guild is None or guild.founder != world.actor or not guild.is_open:
         raise ActionError(f"you don't run a guild called {guild_id!r}")
     return guild
 
@@ -382,9 +488,9 @@ def support(world: World, institution_id: str, coin: int) -> str:
     """Give an open institution coin, such as a bank facing a run. It's a gift, not a loan."""
     inst = _institution(world, institution_id)
     coin = _positive(coin)
-    if world.ledger.balance(PLAYER, Asset.COIN) < coin:
+    if world.ledger.balance(world.actor, Asset.COIN) < coin:
         raise ActionError(f"you don't have {coin} coin")
-    institutions.support(world, inst, PLAYER, coin)
+    institutions.support(world, inst, world.actor, coin)
     return institution_id
 
 
@@ -400,9 +506,9 @@ def rescue(world: World, appeal_id: str, coin: int) -> int:
     coin = _positive(coin)
     if coin > appeal.left:
         raise ActionError(f"{appeal_id} needs only {appeal.left} more")
-    if world.ledger.balance(PLAYER, Asset.COIN) < coin:
+    if world.ledger.balance(world.actor, Asset.COIN) < coin:
         raise ActionError(f"you don't have {coin} coin")
-    appeals.rescue(world, appeal, PLAYER, coin)
+    appeals.rescue(world, appeal, world.actor, coin)
     return appeal.left
 
 
@@ -410,7 +516,7 @@ def close(world: World, institution_id: str) -> str:
     """Close an institution the player founded. Customers are paid first, then the charter's
     ``remainder``, once its loans are in."""
     inst = _institution(world, institution_id)
-    if inst.founder != PLAYER:
+    if inst.founder != world.actor:
         raise ActionError(f"you didn't found {institution_id!r}")
     institutions.wind_up(world, inst, "closing")
     if (appeal := appeals.live_for(world, institution_id)) is not None:
@@ -424,13 +530,15 @@ def take_post(world: World, institution_id: str) -> str:
     if not world.config.law.players_may_work:
         raise ActionError("this world doesn't let players hold posts")
     inst = _institution(world, institution_id)
-    if (at := posts.held_by(world, PLAYER)) is not None:
+    if (at := posts.held_by(world, world.actor)) is not None:
         raise ActionError(f"you already hold a post at {at.id!r}")
     if inst.charter.raids and not world.config.law.players_may_raid:
         raise ActionError("this world doesn't let players join pirate crews")
     if not inst.staff:
         raise ActionError(f"{institution_id!r} has no seat to take")
-    posts.take(world, inst, PLAYER)
+    if inst.desk is not None:
+        raise ActionError(f"another player has the seat at {institution_id!r}")
+    posts.take(world, inst, world.actor)
     return inst.charter.staff.title
 
 
@@ -474,7 +582,7 @@ def decide(
 
 
 def _post(world: World) -> institutions.Institution:
-    inst = posts.held_by(world, PLAYER)
+    inst = posts.held_by(world, world.actor)
     if inst is None:
         raise ActionError("you don't hold a post")
     return inst
@@ -491,6 +599,7 @@ def _institution(world: World, institution_id: str) -> institutions.Institution:
 
 
 ACTIONS: dict[str, Callable[..., Any]] = {
+    "join": join,
     "accept": accept,
     "buy": buy,
     "sell": sell,
@@ -540,10 +649,11 @@ def quote_caravan(world: World, asset: Asset, qty: int) -> int | None:
     return _caravan_cost(world, asset, qty)
 
 
-def quote_contract(world: World, contract: Contract) -> Quote | None:
-    """Estimated profit for ``contract``: reward minus the cheaper of buying the missing units at
-    market or importing them by caravan in time. ``None`` if neither can source them. Only an
-    estimate: buying moves the price, and other buyers may get there first."""
+def quote_contract(world: World, contract: Contract, holder: str) -> Quote | None:
+    """Estimated profit on ``contract`` for whoever has the account ``holder``: reward minus the
+    cheaper of buying the missing units at market or importing them by caravan in time. ``None`` if
+    neither can source them. Only an estimate: buying moves the price, and other buyers may get
+    there first."""
     if contract.kind is ContractKind.TRANSPORT:  # the player hauls what is already there
         current_backlog = sum(
             min(qty, world.ledger.balance(world.npcs[nid].site_account, contract.good))
@@ -554,7 +664,7 @@ def quote_contract(world: World, contract: Contract) -> Quote | None:
             return None
         est_reward = (contract.reward * current_backlog) // contract.qty
         return Quote("haul", 0, est_reward)
-    missing = max(contract.qty - world.ledger.balance(PLAYER, contract.good), 0)
+    missing = max(contract.qty - world.ledger.balance(holder, contract.good), 0)
     if not missing:
         return Quote("in hand", 0, contract.reward)
     options = [("market", quote_buy(world, contract.good, missing))]
@@ -568,12 +678,12 @@ def quote_contract(world: World, contract: Contract) -> Quote | None:
 
 
 def receive_caravans(world: World) -> None:
-    """Called at the start of each tick: caravans due today unload into the player's stock."""
+    """Called at the start of each tick: caravans due today unload to whoever ordered them."""
     due = [c for c in world.pending_caravans if c[0] <= world.tick]
     world.pending_caravans = [c for c in world.pending_caravans if c[0] > world.tick]
-    for _, good, qty in sorted(due):
+    for _, good, qty, owner in sorted(due):
         world.ledger.transfer(
-            IN_TRANSIT, PLAYER, Asset(good), qty, tick=world.tick, reason="caravan"
+            IN_TRANSIT, owner, Asset(good), qty, tick=world.tick, reason="caravan"
         )
 
 
@@ -612,19 +722,19 @@ def _bids(world: World, asset: Asset, price: int) -> list[tuple[str, int]]:
 
 def _buy_allowance(world: World, asset: Asset, asks: list[tuple[str, int]]) -> int:
     """Units the player may still buy today: ``max_buy_share`` of the day's sellable stock (what
-    is on offer now plus what the player already bought today), at least 1 while any is on offer."""
+    is on offer now plus what players already bought today), at least 1 while any is on offer. In a
+    shared world that is for all of them together, and each has ``buy_share_each`` inside it."""
     share = world.config.max_buy_share
     on_offer = sum(units for _, units in asks)
     if share >= 1:
         return on_offer
-    bought = 0
-    for e in reversed(world.ledger.journal):
-        if e.tick < world.tick:
-            break
-        if e.asset is asset and e.dst == PLAYER and e.reason == "sale to player":
-            bought += e.qty
-    cap = max(int(share * (on_offer + bought)), 1)
-    return max(cap - bought, 0)
+    today = world.bought.get((world.tick, asset), Counter())
+    bought, mine = today.total(), today[world.actor]
+    left = max(int(share * (on_offer + bought)), 1) - bought
+    if world.config.players is not None:
+        each = max(int(world.config.players.buy_share_each * (on_offer + bought)), 1)
+        left = min(left, each - mine)
+    return max(left, 0)
 
 
 def _caravan_cost(world: World, asset: Asset, qty: int) -> int:

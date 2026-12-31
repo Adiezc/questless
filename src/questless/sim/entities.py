@@ -17,7 +17,8 @@ HISTORY_DAYS = 30
 # Fixed system accounts.
 TOWN = "town"
 ESCROW = "escrow"
-PLAYER = "player"
+PLAYER = "player"  # the only one in a solo world; "player:<id>" in a shared one
+NEWCOMERS = "newcomers"  # a shared world's starting coin for people who haven't joined yet
 OUTSIDE = "outside"  # the world beyond the map: source of caravan imports, sink for their coin
 MARKET = "market"  # clearing account; always empty between trades
 IN_TRANSIT = "in_transit"  # caravan goods paid for but not yet arrived

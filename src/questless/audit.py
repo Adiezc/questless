@@ -33,7 +33,7 @@ from questless.contracts.model import Contract, ContractKind
 from questless.contracts.provenance import Evidence, verify
 from questless.persistence import replay
 from questless.player import ActionError, apply_action
-from questless.sim import institutions
+from questless.sim import institutions, players
 from questless.sim.shocks import ROOT_KINDS
 from questless.sim.world import World, build_world
 
@@ -41,6 +41,8 @@ from questless.sim.world import World, build_world
 STARTS_A_SHOCK = frozenset({"shock", "press"})
 # Actions that touch the economy only through the shocks they lead to.
 STEERS = STARTS_A_SHOCK | {"propose", "propose_rule", "vote", "change_rule"}
+# Actions that change nothing for the people of the town.
+HARMLESS = STEERS | {"join"}
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
@@ -307,6 +309,11 @@ def _replay_lenient(
         by_tick[entry["tick"]].append(entry)
     dropped: list[int] = []
     rejected: list[int] = []
+    # A player whose action is left out was still there that day, so they don't lose a post for it.
+    seen: dict[int, set[str]] = defaultdict(set)
+    for entry in real.actions:
+        if "player" in entry:
+            seen[entry["tick"]].add(entry["player"])
     for tick in range(until + 1):
         for entry in by_tick.get(tick, []):
             args = dict(entry["args"])
@@ -320,9 +327,11 @@ def _replay_lenient(
                     continue
                 args["contract_id"] = match
             try:
-                apply_action(world, entry["action"], **args)
+                apply_action(world, entry["action"], player=entry.get("player"), **args)
             except ActionError:
                 rejected.append(tick)
+        for who in seen[tick] & world.players.keys():
+            world.players[who].last_seen = tick
         if tick < until:
             world.step()
     return world, dropped, rejected
@@ -365,7 +374,9 @@ class WithoutHelp:
         return text
 
 
-def _helps(world: World, entry: dict[str, Any], inst_id: str) -> bool:
+def _helps(world: World, entry: dict[str, Any], inst_id: str, player: str | None = None) -> bool:
+    if player is not None and entry.get("player") != player:
+        return False
     args = entry["args"]
     if entry["action"] == "support":
         return args["institution_id"] == inst_id
@@ -373,17 +384,19 @@ def _helps(world: World, entry: dict[str, Any], inst_id: str) -> bool:
     return appeal is not None and appeal.institution == inst_id
 
 
-def help_given(world: World, inst_id: str) -> int:
-    """Coin the player has put into ``inst_id`` since it opened, in rescues and gifts."""
-    return sum(e["args"]["coin"] for e in world.actions if _helps(world, e, inst_id))
+def help_given(world: World, inst_id: str, player: str | None = None) -> int:
+    """Coin players have put into ``inst_id`` since it opened, in rescues and gifts. ``player``
+    counts one of them, in a shared world."""
+    return sum(e["args"]["coin"] for e in world.actions if _helps(world, e, inst_id, player))
 
 
-def without_help(world: World, inst_id: str) -> WithoutHelp:
-    """Replay the run without any coin the player gave ``inst_id``. Everything else they did is
-    repeated, except that keeping the coin might have let them do more, which nobody can know."""
+def without_help(world: World, inst_id: str, player: str | None = None) -> WithoutHelp:
+    """Replay the run without any coin players gave ``inst_id``, or only without ``player``'s.
+    Everything else they did is repeated, except that keeping the coin might have let them do
+    more, which nobody can know."""
 
-    kept = [e for e in world.actions if not _helps(world, e, inst_id)]
-    coin = help_given(world, inst_id)
+    kept = [e for e in world.actions if not _helps(world, e, inst_id, player)]
+    coin = help_given(world, inst_id, player)
     twin, dropped, rejected = _replay_lenient(world, world.original, kept, world.tick)
 
     def fate(w: World) -> tuple[str, int | None, int]:
@@ -430,14 +443,17 @@ class PostRecord:
     conclusive: bool
 
 
-def without_decisions(world: World, inst_id: str) -> PostRecord:
-    """Replay the run with every decision the player made at ``inst_id`` left to its deputy."""
-    kept, at = [], None
+def without_decisions(world: World, inst_id: str, player: str | None = None) -> PostRecord:
+    """Replay the run with every decision players made at ``inst_id`` left to its deputy, or only
+    ``player``'s, in a shared world."""
+    kept: list[dict[str, Any]] = []
+    at: dict[str | None, str] = {}  # who works where
     for e in world.actions:
+        who = e.get("player")
         if e["action"] == "take_post":
-            at = e["args"]["institution_id"]
+            at[who] = e["args"]["institution_id"]
         # Closing an institution ends the post too, and then nothing can be decided there.
-        if e["action"] != "decide" or at != inst_id:
+        if e["action"] != "decide" or at.get(who) != inst_id or player not in (None, who):
             kept.append(e)
     twin, dropped, rejected = _replay_lenient(world, world.original, kept, world.tick)
 
@@ -460,11 +476,14 @@ def without_decisions(world: World, inst_id: str) -> PostRecord:
         }
 
     inst = world.institutions[inst_id]
+    record = [inst.player_decisions, inst.player_days, inst.player_pay]
+    if player is not None:
+        record = inst.worked.get(players.account(player), [0, 0, 0])
     return PostRecord(
         inst_id,
-        inst.player_decisions,
-        inst.player_days,
-        inst.player_pay,
+        record[0],
+        record[1],
+        record[2],
         outcome(world),
         outcome(twin),
         conclusive=not dropped and not rejected,

@@ -4,10 +4,9 @@
 
     uv run python experiments/many_players.py               # 10 seeds, 120 days
 
-A paper prototype for docs/SHARED_WORLDS.md on the unmodified engine, which has a single player
-account. Here each scripted player gets an account of their own in the world's ledger, and the
-player actions are pointed at it while that player has their turn. Everyone starts with the usual
-wallet. Who goes first changes every day, except that blockers are always quickest.
+It began as a paper prototype for docs/SHARED_WORLDS.md and now runs on the engine's own
+``[players]``. Rules the engine doesn't have are patched in for comparison. Who goes first changes
+every day, except that blockers are always quickest.
 
 Three questions:
 
@@ -18,7 +17,9 @@ Three questions:
 - ``block``: eight honest players, and up to four who take every job and never deliver. Compared
   with a limit of three jobs at once, and with a limit people earn: one job at first, one more for
   each delivery up to three, one fewer for each job that runs out in their hands. At none, they
-  wait 30 days for another chance.
+  wait 30 days for another chance. The engine's rules add turns: on a job's first day, people who
+  took one in the last 20 days have to let others go first. Patient blockers deliver until they've
+  earned all three places, and only then stop.
 
 Outputs in experiments/results/: many_players.csv (one row per run), many_players.md.
 """
@@ -29,9 +30,8 @@ import argparse
 import csv
 import statistics as st
 import sys
-from collections.abc import Iterator
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -39,13 +39,11 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from questless import api, player  # noqa: E402
-from questless.api import Simulation  # noqa: E402
+from questless import player  # noqa: E402
+from questless.api import Seat, Simulation  # noqa: E402
 from questless.bots import ScriptedPlayer  # noqa: E402
-from questless.config import ScenarioConfig, load_scenario  # noqa: E402
-from questless.contracts.model import Status  # noqa: E402
-from questless.sim.entities import PLAYER  # noqa: E402
-from questless.sim.ledger import Asset  # noqa: E402
+from questless.config import PlayersConfig, ScenarioConfig, load_scenario  # noqa: E402
+from questless.sim import players  # noqa: E402
 
 RESULTS = ROOT / "experiments" / "results"
 SCENARIOS = ("iron_shortage", "drought", "mine_disaster")
@@ -55,47 +53,25 @@ HOARDERS = (0, 1, 4, 8)
 EACH, SHARED = "each", "shared"
 JOB_LIMIT = 3
 WAIT_DAYS = 30  # for another chance, once every job somebody took has run out
-OPEN, LIMITED, EARNED = "No limit", "Three at once", "An earned limit"
-JOB_RULES = (OPEN, LIMITED, EARNED)
+OPEN, LIMITED, EARNED = "No limit", "Three at once", "Earned"
+ENGINE = "Earned, and taking turns"
+JOB_RULES = (OPEN, LIMITED, EARNED, ENGINE)
 BLOCKERS = (0, 1, 2, 4)
 
 
-@contextmanager
-def acting(account: str) -> Iterator[None]:
-    """Point the player actions at one player's account."""
-    player.PLAYER = api.PLAYER = account
-    try:
-        yield
-    finally:
-        player.PLAYER = api.PLAYER = PLAYER
-
-
-def shared_allowance(world, asset, asks) -> int:
-    """``player._buy_allowance`` with everyone's purchases today counted together."""
+def allowance_each(world, asset, asks) -> int:
+    """``player._buy_allowance`` as it was for one player: nobody else's purchases count."""
     on_offer = sum(units for _, units in asks)
     bought = sum(
         e.qty
         for e in world.ledger.journal
-        if e.tick == world.tick and e.asset is asset and e.reason == "sale to player"
+        if e.tick == world.tick
+        and e.asset is asset
+        and e.dst == world.actor
+        and e.reason == "sale to player"
     )
     cap = max(int(world.config.max_buy_share * (on_offer + bought)), 1)
     return max(cap - bought, 0)
-
-
-class Seat:
-    """The simulation as one player sees it: accepted jobs are their own."""
-
-    def __init__(self, sim: Simulation, account: str) -> None:
-        self.sim, self.account = sim, account
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self.sim, name)
-
-    def contracts(self, status: str | None = None) -> list:
-        found = self.sim.contracts(status)
-        if status != "accepted":
-            return found
-        return [c for c in found if c.accepted_by == self.account]
 
 
 class Hoarder:
@@ -109,34 +85,32 @@ class Hoarder:
         ScriptedPlayer._try(self.seat.buy, staple, 10**6)
 
 
-def job_limit(sim: Simulation, account: str, rule: str) -> int:
-    """How many jobs somebody may hold at once today."""
-    if rule != EARNED:
-        return JOB_LIMIT if rule == LIMITED else 10**6
-    limit, banned_until = 1, 0
-    ended = [c for c in sim.contracts() if c.accepted_by == account and c.closed_tick is not None]
-    for c in sorted(ended, key=lambda c: (c.closed_tick, c.id)):
-        if limit == 0 and c.closed_tick >= banned_until:
-            limit = 1
-        if c.status is Status.FULFILLED:
-            limit = min(limit + 1, JOB_LIMIT)
-        elif limit:
-            limit -= 1
-            banned_until = c.closed_tick + WAIT_DAYS
-    return 1 if limit == 0 and sim.day >= banned_until else limit
-
-
 class Blocker:
     """Takes every job it is allowed to and never delivers one."""
 
-    def __init__(self, seat: Seat, rule: str) -> None:
-        self.seat, self.rule = seat, rule
+    def __init__(self, seat: Seat) -> None:
+        self.seat = seat
 
     def act(self) -> None:
-        room = job_limit(self.seat.sim, self.seat.account, self.rule)
-        room -= len(self.seat.contracts("accepted"))
-        for c in sorted(self.seat.contracts("open"), key=lambda c: -c.reward)[: max(room, 0)]:
+        for c in sorted(self.seat.contracts("open"), key=lambda c: -c.reward):
             ScriptedPlayer._try(self.seat.accept, c.id)
+
+
+class PatientBlocker(Blocker):
+    """Delivers honestly until it may hold all the jobs anyone can, and blocks from then on."""
+
+    def __init__(self, seat: Seat) -> None:
+        super().__init__(seat)
+        self.honest = ScriptedPlayer(seat, "importer")
+        self.waiting = True
+
+    def act(self) -> None:
+        most = self.seat.player()["may_hold"]
+        self.waiting = self.waiting and most is not None and most < JOB_LIMIT
+        if self.waiting:
+            self.honest.act()
+        else:
+            super().act()
 
 
 def grown(cfg: ScenarioConfig, size: int) -> ScenarioConfig:
@@ -166,56 +140,44 @@ def play(
     days: int = 120,
     size: int = 1,
     blockers: int = 0,
+    patient: bool = False,
 ) -> dict:
     """One world with ``n`` honest players or hoarders, and any blockers besides."""
     cfg = load_scenario(ROOT / "scenarios" / f"{scenario}.toml")
     if size > 1:
         cfg = grown(cfg, size)
-    wallet = cfg.player_wallet
-    accounts = [f"player:p{i:02d}" for i in range(n + blockers)]
-    sim = Simulation.from_scenario(
-        replace(cfg, seed=seed, player_wallet=wallet * max(len(accounts), 1))
+    ids = [f"p{i:02d}" for i in range(n + blockers)]
+    rules = PlayersConfig(
+        places=max(len(ids), 1), buy_share_each=cfg.max_buy_share, max_jobs=JOB_LIMIT
     )
-    ledger = sim.world.ledger
-    for account in accounts:
-        ledger.add_empty_account(account)
-        ledger.transfer(PLAYER, account, Asset.COIN, wallet, tick=0, reason="starting coin")
-    seats = [Seat(sim, a) for a in accounts]
+    if rule in (OPEN, LIMITED, EARNED):
+        rules = replace(rules, turn_days=0)
+    sim = Simulation.from_scenario(replace(cfg, seed=seed, players=rules))
+    seats = [sim.join(i) for i in ids]
     bots: list[Any] = [
-        Hoarder(s) if case == "hoard" else ScriptedPlayer(s, ("importer", "local")[i % 2])  # type: ignore[arg-type]
+        Hoarder(s) if case == "hoard" else ScriptedPlayer(s, ("importer", "local")[i % 2])
         for i, s in enumerate(seats[:n])
     ]
-    bots += [Blocker(s, rule) for s in seats[n:]]
+    bots += [(PatientBlocker if patient else Blocker)(s) for s in seats[n:]]
 
-    waiting: list[tuple[int, str, int, str]] = []  # caravans: arrival, good, qty, whose
-    usual = player._buy_allowance
-    if rule == SHARED:
-        player._buy_allowance = shared_allowance
+    usual = player._buy_allowance, players.job_limit
+    if case == "hoard" and rule == EACH:
+        player._buy_allowance = allowance_each
+    if rule in (OPEN, LIMITED):
+        players.job_limit = lambda world, holder: 10**6 if rule == OPEN else JOB_LIMIT
     try:
         for day in range(days):
             for turn in range(len(bots)):
                 i = turn_of(turn, day, n, blockers)
-                if case == "block" and i < n:  # honest players keep to the limit too
-                    bots[i].max_live = min(job_limit(sim, accounts[i], rule), JOB_LIMIT)
-                before = len(sim.world.pending_caravans)
-                with acting(accounts[i]):
-                    bots[i].act()
-                for ordered in sim.world.pending_caravans[before:]:
-                    waiting.append((*ordered, accounts[i]))
+                bots[i].act()
             sim.step()
-            for arrives, good, qty, account in waiting:
-                if arrives == sim.day:  # it unloaded into the engine's one account
-                    ledger.transfer(
-                        PLAYER, account, Asset(good), qty, tick=sim.day, reason="caravan"
-                    )
     finally:
-        player._buy_allowance = usual
+        player._buy_allowance, players.job_limit = usual
 
     sim.world.check_invariants()
-    honest = accounts[:n]
-    done = [c for c in sim.contracts() if c.status is Status.FULFILLED]
-    delivered = [sum(c.accepted_by == a for c in done) for a in honest]
-    income = [ledger.balance(a, Asset.COIN) - wallet for a in honest]
+    done = Counter(c.accepted_by for c in sim.contracts("fulfilled"))
+    delivered = [done[players.account(i)] for i in ids[:n]]
+    income = [s.player()["coin"] - cfg.player_wallet for s in seats[:n]]
     staple = cfg.needs.staple
     return {
         "case": case,
@@ -224,6 +186,7 @@ def play(
         "people": len(sim.world.npcs),
         "players": n,
         "blockers": blockers,
+        "patient": patient,
         "rule": rule,
         "posted": len(sim.contracts()),
         "delivered": sum(delivered),
@@ -253,6 +216,10 @@ def jobs(seeds: int, days: int) -> list[tuple]:
                 ("block", scenario, seed, 8, rule, days, 1, blockers)
                 for blockers in BLOCKERS
                 for rule in JOB_RULES
+            ]
+            out += [
+                ("block", scenario, seed, 8, rule, days, 1, 4, True)
+                for rule in (LIMITED, EARNED, ENGINE)
             ]
     return out
 
@@ -327,19 +294,23 @@ def summarise(rows: list[dict], days: int) -> str:
             "| Blockers | " + " | ".join(JOB_RULES) + " |",
             "|---" * (len(JOB_RULES) + 1) + "|",
         ]
-        for blockers in BLOCKERS:
+        for blockers, patient in [*((b, False) for b in BLOCKERS), (4, True)]:
             cells = [
                 cell(
                     [
                         r
                         for r in mine
-                        if (r["case"], r["blockers"], r["rule"]) == ("block", blockers, rule)
+                        if (r["case"], r["blockers"], bool(r["patient"]), r["rule"])
+                        == ("block", blockers, patient, rule)
                     ],
                     "delivered",
                 )
+                if not (patient and rule == OPEN)
+                else "not run"
                 for rule in JOB_RULES
             ]
-            lines.append(f"| {blockers} | " + " | ".join(cells) + " |")
+            who = f"{blockers} patient" if patient else str(blockers)
+            lines.append(f"| {who} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 

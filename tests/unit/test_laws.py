@@ -358,3 +358,15 @@ def test_only_laws_with_an_aim_have_an_effect_to_test():
             sim.law_effect(one)
     assert not sim.steering()["laws"]
     assert main(["run", str(PROVING), "--days", "1", "--brief"]) == 0
+
+
+def test_a_seat_can_ask_for_a_law_and_see_what_it_did():
+    data = load_raw(SCENARIOS / "shared_town.toml")
+    data["steering"] = {"vote": {"voting_days": 3, "rules": {TAX: [0.0, 0.2]}}}
+    sim = Simulation.from_scenario(parse_scenario(data))
+    ada = sim.join("ada")
+    p = ada.act("propose_rule", rule=TAX, value=0.1, why="Because.", aim=FED, days=5)
+    ada.act("vote", proposal=p, yes=True)
+    sim.step(9)
+    assert ada.steering()["laws"][0]["by"] == "ada"
+    assert ada.law_effect(p).conclusive

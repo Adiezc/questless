@@ -1,13 +1,27 @@
 # Shared worlds: many players in one world
 
-Status: design, 2026-12-31, with one experiment. None of it is in the engine yet. It covers M31.1
-and leaves alt detection (the rest of M31) for later.
+Status: the engine part works (step 1 in section 8), from Python. The server, giving things to each other
+and faster loading are still design. It covers M31.1 and leaves alt detection (the rest of M31)
+for later.
+
+```python
+from questless import Simulation
+
+sim = Simulation.from_scenario("scenarios/shared_town.toml")   # up to 12 players, 300 townspeople
+ada, ben = sim.join("ada"), sim.join("ben")
+ada.buy("food", 5)
+sim.step(20)                                       # only the host can move time
+ben.accept(sim.contracts("open")[0].id)
+ada.events()                                       # Ada's own trades, never Ben's
+sim.save("our-world.json")
+```
 
 **The goal:** several people live in the same town. Each has their own coin, goods, jobs, post and
 vote. What one does, the others feel, because there is one market and one board of jobs.
 
-**Today:** the engine has one account, called `player`, and every action belongs to it.
-`questless serve` has one password, and whoever holds it can also move time and cause disasters.
+A world without a `[players]` table is a solo world, with one account called `player`.
+`questless serve` and `questless web` are still for solo worlds, and say so if you give them a shared one.
+The dashboard doesn't offer one yet.
 
 ## 1. What must stay true
 
@@ -23,60 +37,68 @@ vote. What one does, the others feel, because there is one market and one board 
 
 ## 2. What the experiment shows
 
-[`experiments/many_players.py`](../experiments/many_players.py) gives scripted players accounts of
-their own on today's engine: 10 seeds, 120 days, three troubled towns of 100 people. All the
+[`experiments/many_players.py`](../experiments/many_players.py) gives scripted players places in
+the same world: 10 seeds, 120 days, three troubled towns of 100 people. All the
 numbers are in [the results](../experiments/results/many_players.md). These are medians.
 
 **A town runs out of jobs before it runs out of room.**
 
 | Players | Jobs delivered: iron shortage | Drought | Mine disaster |
 |---|---|---|---|
-| 1 | 13.5 | 15.5 | 45 |
-| 2 | 14 | 19.5 | 55 |
-| 4 | 16 | 19.5 | 69 |
-| 8 | 14.5 | 19.5 | 75 |
-| 16 | 14.5 | 19.5 | 75 |
+| 1 | 12 | 15 | 41.5 |
+| 2 | 10.5 | 32 | 48.5 |
+| 4 | 14.5 | 20 | 60 |
+| 8 | 12.5 | 24 | 72 |
+| 16 | 14.5 | 27.5 | 69 |
 
-From two to four players in the first two towns, and eight in the third, more people only share the
+From one or two players in the first two towns, and eight in the third, more people mostly share the
 same work. That is right for an economy where jobs come from real needs, and inventing jobs to keep
 people busy would break the one promise Questless makes. So a shared world needs **more people in
 it** or **more to do than jobs**: posts, institutions, guilds, votes and trade. For eight players,
-a town of 400 instead of 100 offered 1.1 to 6.6 times as many deliveries, depending on the trouble.
-The limit of 12 jobs on the board at once stayed the same in those bigger towns, and it should
-probably grow with them.
+a town of 400 instead of 100 offered 1 to 7 times as many deliveries, depending on the trouble.
+The limit of 12 jobs on the board at once stayed the same in those bigger towns. `shared_town` raises
+it along with its 300 people, and a league of 12 scripted players all find work there.
 
 **One person can take every job, and a simple limit doesn't stop four.** The blockers here are
-always quickest, take all they can and deliver nothing. Jobs delivered by eight honest players:
+always quickest, take all they can and deliver nothing. Jobs delivered by eight honest players (iron
+shortage / drought / mine disaster):
 
-| Blockers | No limit | Three jobs at once | A limit people earn |
-|---|---|---|---|
-| 0 | 14.5 / 19.5 / 75 | 14.5 / 19.5 / 75 | 14.5 / 17.5 / 74 |
-| 1 | 0 / 0 / 0 | 16.5 / 9 / 67.5 | 20.5 / 13.5 / 65 |
-| 2 | 0 / 0 / 0 | 13 / 5 / 36.5 | 24.5 / 13 / 79.5 |
-| 4 | 0 / 0 / 0 | **0 / 0 / 0** | 21.5 / 10 / 56 |
+| Blockers | No limit | Three jobs at once | Earned | Earned, and taking turns |
+|---|---|---|---|---|
+| 0 | 14.5 / 19.5 / 75 | 14.5 / 19.5 / 75 | 13.5 / 17.5 / 80.5 | 12.5 / 24 / 72 |
+| 1 | 0 / 0 / 0 | 17.5 / 9 / 67.5 | 20 / 13.5 / 64 | 19.5 / 16.5 / 65 |
+| 2 | 0 / 0 / 0 | 13 / 5 / 37 | 24 / 13 / 79.5 | 26 / 13 / 66 |
+| 4 | 0 / 0 / 0 | **0 / 0 / 0** | 21.5 / 10 / 56.5 | 22.5 / 10 / 53.5 |
+| 4 patient | not run | 0 / 0 / 0 | **0** / 23 / 47 | 6.5 / 10 / 52 |
 
-(Iron shortage / drought / mine disaster.) Four blockers with three jobs each fill the board's 12
-places. With an earned limit, everyone starts with one job at a time and gets one more for each
-delivery, up to three. A job that runs out in your hands takes one away. At none, you wait 30 days
-for another chance. That costs honest players almost nothing. It keeps work flowing in all three
-towns, though in the drought four blockers still halve it.
+Four blockers with three jobs each fill the board's 12 places. So the engine has two rules:
 
-**Patient blockers are not solved.** In a separate check, four players who were always quickest,
-delivered until they'd earned three jobs, and only then stopped, left the honest eight with a median
-of 0, 12 and 44.5 deliveries. They have to do real work first, but they can still crowd others out.
-Step 1 has to test this. Losing every earned place at the first job that runs out, or drawing lots for
-jobs, are the first two things to try.
+- **You earn the right to hold more jobs.** Everyone starts with one at a time and gets one more for
+  each delivery, up to three. A job that runs out in your hands, or that you give back, takes one
+  away. At none, you wait 30 days for another chance.
+- **Others go first.** On a job's first day on the board, only people who haven't taken a job in the
+  last 20 days can have it. After that anyone can.
+
+The second is there for patient blockers, who deliver honestly until they've earned three jobs and only
+then stop. In the iron shortage they were quick enough to do all the honest work first and then
+block the rest, and the other eight got nothing. Taking turns gave them some work in every run. It has
+a price: in the drought the median with patient blockers fell from 23 to 10, though the worst run
+went from none to 3. It also spreads work out. With eight honest players and no blockers, all eight found some,
+instead of six or seven.
+
+Patient blockers still cost the others a lot. Rules can make that slow and tiring. Removing
+somebody who does it is up to whoever runs the world.
 
 **A buying limit for each person stops being a limit.** These towns let a player buy a quarter of a
 day's sellable stock. In the drought, eight friends each using that pushed the top food price from
-7.4 to 9; with one limit they shared it stopped at 8.5. Hungry days rose from 466 to 630, or to 540
+7.4 to 9; with one limit they shared it stopped at 8.5. Hungry days rose from 466 to 614, or to 566
 when shared. The other two towns are too erratic to tell the two apart: in the mine disaster, four
 hoarders sharing a limit had the worse median. The reason to share the limit is that it then means
 the same thing however many people join, not that it always wins.
 
 **Helping can hurt, with one player or sixteen.** In the iron shortage, median hungry days are 6 with
-nobody playing and 118 to 170 with anyone delivering. That is an old finding about today's engine, not
-something shared worlds add ([RESULTS.md](RESULTS.md)), and it barely changes with more players.
+nobody playing and 115 to 152 with anyone delivering. That is an old finding about the engine, not
+something shared worlds add ([RESULTS.md](RESULTS.md)), and more players don't clearly change it.
 
 These players are simple scripts. They don't talk, team up or found anything, so this says where
 the limits are and not whether it's fun.
@@ -92,9 +114,12 @@ max_buy_share = 0.25    # in a shared world, for all players together
 places = 12             # most people who can ever join
 max_jobs = 3            # most jobs one player can earn the right to hold at once
 second_chance_days = 30 # the wait after losing the right to hold any
+turn_days = 20          # after taking a job, others get new ones first for this long; 0 turns it off
 buy_share_each = 0.1    # most of a day's stock one player may buy, inside the shared limit
 idle_post_days = 7      # a post is given back after this many days without any action by its holder
 ```
+
+Only `places` and `buy_share_each` are required. The other values here are the defaults.
 
 A shared world must set both buying limits. The shared one protects the town, and the one for each
 person keeps a quick buyer from using it all up every morning.
@@ -109,7 +134,7 @@ anyone can collect by joining under false names.
 **Accounts.** A shared world has `player:<id>` for each player, and no plain `player`. Ids are
 lowercase letters, digits and underscores, like other ids. `chance` is refused, because
 [steering](STEERING.md) uses it. An id that the world names as a studio, game master or voting member
-is refused unless the host says it's meant, because it would bring that power with it.
+is refused unless the host says it's meant (`with_role=True`), because it would bring that power with it.
 
 **The action log.** Each entry gains the id of who acted:
 
@@ -122,37 +147,33 @@ world. An older engine refuses a shared save by itself, because it doesn't know 
 
 **Order.** Actions happen one at a time, in the order they arrive, and that order is what's saved.
 Two people who want the same job: the first gets it and the second is told it's taken. This is
-simple, and it favours the quick. The earned limit contains the damage. Drawing lots among everyone who asked
-that day would be fairer across time zones, and can come later as a second way to hand out jobs.
+simple, and it favours the quick. The two rules in section 2 contain that, and taking turns helps people
+in other time zones too.
 
 **Dice.** Each player's trades draw from their own seeded stream. Then taking one player's
 actions out of a replay doesn't reshuffle everybody else's luck.
 
-**In Python**, a seat has the methods a simulation has today, for one player:
+**In Python**, `sim.join("ada")` gives Ada's seat, and `sim.seat("ada")` gives it again later. A seat has
+the methods a simulation has. `player()`, `agenda()`, `quote()` and `events()` show what belongs to
+that player. `step()`, `save()` and other people's seats are refused. `sim.players()` lists what
+everyone may know about everyone.
 
-```python
-ada, ben = sim.join("ada"), sim.join("ben")
-ada.accept("C-0001")
-ben.buy("food", 5)
-sim.step()
-```
+**Where one human was assumed:**
 
-**What has to change where one human was assumed:**
-
-| Now | In a shared world |
+| In a solo world | In a shared world |
 |---|---|
-| `take_post` doesn't check whether another player has the seat | Refused while somebody holds it. Each institution still has one player's post |
-| Someone away keeps a post for good | It goes back to the deputy after `idle_post_days` |
+| One player takes a post | Refused while somebody else holds it. Each institution still has one player's post |
+| Someone away keeps a post for good | It goes back to the deputy after `idle_post_days` without an action. A judge with no cases has nothing to decide, so any other action keeps it. In step 2, saying you're done for the day will too |
 | Caravans on the way have no owner | Each one records who ordered it |
-| `abandon` doesn't check whose job it is | Only the person who took it can give it back, and doing so counts like letting it run out |
+| An accepted job can only be the player's | Only the person who took it can deliver it or give it back, and giving it back counts like letting it run out |
 | The state hash leaves out who took a job | Shared worlds include the owners of jobs and caravans, so a changed owner can't pass a check |
 | A job's `quote` counts goods the player already holds | Worked out for whoever is asking |
 | `Simulation.player()` lists every accepted job and caravan, and the event log follows one purse | Both work per player |
-| `player_has_post`, and the record of how a player's decisions turned out, mix up one holder and the next | Kept for each holder |
+| `post_record` covers the one player | Kept for each holder |
 | A guild's price for a job depends on the player's reputation | Priced as for a stranger, since nobody knows who will take it. Reputation is still kept |
 | "At most N institutions or guilds per player" counts the one player | Counts each player's own |
 | A judge can't hear a case they have a stake in | The same, by account. It can't see that two players are friends, so rulings name the judge |
-| A paper founded by a player won't check a rumour that a player started, to stop them earning from it | The rumour records who started it, and no player-founded paper checks one started by any player, because friends could share the profit |
+| A paper founded by a player won't check a rumour that a player started, to stop them earning from it | The same, whoever started it, because friends could share the profit |
 | "What if the player hadn't helped?" replays | Ask about one player, or all of them |
 | `by` in `propose`, `vote` and `press` is whatever the caller says | Filled in from who is acting. Only the host may speak for someone else, such as a guild that votes as a member |
 
@@ -171,13 +192,17 @@ one into the other. Both are a `give` action. It ships after the first version, 
 world (`may_give = true`), with one rule: **you can only give what you've gained.** Everything a player
 has, goods included at today's prices, minus what they started with, is the most they can give.
 
-**Today's actions already offer a way round.** One account founds an institution whose charter pays
+**There was already a way round.** One account founds an institution whose charter pays
 what's left to its founder. A second account gives it 600 coin with `support`. The first closes it and
-walks away with both wallets. It was tried on today's engine, and it works. So from step 1, in a shared world, gifts
-to an institution go to the town when it closes and never to its founder. Whatever it spent counts as
+walks away with both wallets. That worked when it was tried. So now what's left of other people's gifts to an
+institution goes to the town when it closes and never to its founder. Whatever it spent counts as
 the founder's own money first, so gifts can't quietly pay the bills instead.
 
-Smaller routes stay open, such as a rescuer's bonus or a wage for sitting in a friend's court.
+Gifts don't repay a founder's own rescue either, and at closing other rescuers are repaid before a founder is. A post was a second way round: a charter can promise
+any wage, so one friend could pay another a whole purse for one day's work. In a shared world a post pays
+a player a guard's wage at most, and nothing from an institution they founded. The deputy keeps the rest.
+
+Smaller routes stay open, such as a rescuer's bonus or a guard's wage for sitting in a friend's court.
 An attacker script for each belongs in `experiments/stress/`. What limits them all is that joining
 hands out at most `places` wallets, ever. The engine can make cheating visible and poorly paid.
 Making sure one person has one id is the game's job.
@@ -213,7 +238,7 @@ live on while everybody sleeps uses the clock.
 | Everyone | Only that player and the host |
 |---|---|
 | Who took, delivered, gave back or missed a job | Coin and goods |
-| Who founded, closed or rescued an institution, and who holds a post | What they bought, sold and ordered |
+| Who founded, closed, rescued or gave coin to an institution and how much, and who holds a post | What they bought, sold and ordered |
 | Rulings and proposals | How they voted, except someone voting for a guild or town: those votes are public already |
 
 Private means the server doesn't say it. Prices and stocks move when somebody buys, and everyone can
@@ -242,11 +267,9 @@ about 5 ms. Twelve people doing twenty things a day pass 100,000 actions in 14 m
 
 ## 8. Order of work
 
-Player-made guilds and votes on laws come first, because they touch the same code.
-
 | Step | What | Done when |
 |---|---|---|
-| 1 | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A bot league of 12 replays to the same hash. Joining never changes a total. The blockers and hoarders from section 2 meet the real limits, and four blockers can't stop all work. Patient blockers are tested too, and the results published. Closing an institution never pays its founder somebody else's gift |
+| 1, **done** | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A league of 12 replays to the same hash. Joining never changes a total. Blockers, patient ones included, can't stop all work |
 | 2 | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
 | 3 | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
 | 4 | `give`, with its attacker scripts | Results published, good or bad |

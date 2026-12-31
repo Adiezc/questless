@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from itertools import combinations
 
-from questless.audit import STEERS, cited_shock_indexes, rebuild
+from questless.audit import HARMLESS, cited_shock_indexes, rebuild
 from questless.config import ScenarioConfig, ShockEffect
 from questless.contracts.model import Contract
 from questless.sim.entities import Site
@@ -135,7 +135,7 @@ class CauseTester:
         self._laws = 0  # how many of the rules changed by vote held on the day of the quest
         self._runs: dict[tuple[frozenset[int], int, int], list[_Posting]] = {}
         self._player_from = min(
-            (a["tick"] for a in world.actions if a["action"] not in STEERS), default=None
+            (a["tick"] for a in world.actions if a["action"] not in HARMLESS), default=None
         )
 
     def test(self, contract: Contract | str) -> list[TestedCause]:

@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from questless.charter import GUILD_TERMS
 from questless.contracts.model import Status
 from questless.laws import laws
+from questless.sim import players
 from questless.sim.entities import PLAYER
 from questless.sim.institutions import Event as InstitutionEvent
 from questless.sim.ledger import Asset
@@ -32,12 +33,23 @@ FORMAT = "questless-events/1"
 
 # How a contract's change of status is announced: (type, sentence).
 _CONTRACT = {
-    Status.ACCEPTED: ("contract.accepted", "The player took on {job}."),
-    Status.OPEN: ("contract.abandoned", "The player gave back {job}; it is open again."),
-    Status.FULFILLED: ("contract.delivered", "The player finished {job} and was paid {paid} coin."),
+    Status.ACCEPTED: ("contract.accepted", "{who} took on {job}."),
+    Status.OPEN: ("contract.abandoned", "{who} gave back {job}; it is open again."),
+    Status.FULFILLED: ("contract.delivered", "{who} finished {job} and was paid {paid} coin."),
     Status.EXPIRED: ("contract.expired", "Time ran out for {job}."),
     Status.CANCELLED: ("contract.withdrawn", "{job} was withdrawn: the need went away."),
 }
+
+
+# What only the player it happened to may see, in a shared world.
+PRIVATE = frozenset({"player.bought", "player.sold", "caravan.ordered", "caravan.arrived"})
+
+
+def visible(events: list[dict[str, Any]], player: str) -> list[dict[str, Any]]:
+    """What ``player`` may read, numbered from 1 on its own, so that nothing gives away how much
+    other people have been trading."""
+    seen = [e for e in events if e["type"] not in PRIVATE or e.get("player") == player]
+    return [{**e, "seq": i} for i, e in enumerate(seen, 1)]
 
 
 class EventLog:
@@ -48,13 +60,15 @@ class EventLog:
         self.tick = world.tick
         self.actions = len(world.actions)
         self._status: dict[str, Status] = {}
+        self._holders: dict[str, str | None] = {}
+        self._here = 0  # players who had joined
         self._shocks: set[tuple[int, str]] = set()  # (index, "started" | "ended") announced
         self._caravans = list(world.pending_caravans)
         self._institution_events = 0
         self._rules = 0
         self._laws_ended: set[str] = set()
         self._guilds_seen: dict[str, tuple[bool, dict[str, Any]]] = {}
-        self._purse = _purse(world)
+        self._purses = _purses(world)
         self._institutions(world)
         self._announce_shocks(world)
 
@@ -63,10 +77,15 @@ class EventLog:
         return self.tick == world.tick and self.actions == len(world.actions)
 
     def observe(self, world: World) -> None:
-        purse = _purse(world)
+        purses = _purses(world)
+        actor, earned = None, 0
         if len(world.actions) > self.actions:
-            self._player_trade(world, purse)
-        self._contracts(world, purse["coin"] - self._purse["coin"])
+            actor = _actor(world)
+            self._joined(world)
+            if actor in purses and actor in self._purses:
+                self._player_trade(world, actor, purses[actor])
+                earned = purses[actor]["coin"] - self._purses[actor]["coin"]
+        self._contracts(world, earned)
         self._institutions(world)
         self._rule_changes(world)
         self._guilds(world)
@@ -75,10 +94,26 @@ class EventLog:
         self._announce_shocks(world)
         self._arrivals(world)
         self._caravans = list(world.pending_caravans)
-        self._purse = purse
+        self._purses = purses
         self.tick, self.actions = world.tick, len(world.actions)
 
-    def _add(self, day: int, type_: str, subject: str | None, text: str, **data: Any) -> None:
+    def _joined(self, world: World) -> None:
+        for player_id in list(world.players)[self._here :]:
+            text = f"{player_id} joined."
+            self._add(world.tick, "player.joined", player_id, text, _by=players.account(player_id))
+        self._here = len(world.players)
+
+    def _add(
+        self,
+        day: int,
+        type_: str,
+        subject: str | None,
+        text: str,
+        _by: str | None = None,
+        **data: Any,
+    ) -> None:
+        """``_by`` is the account of the player it's about; shared worlds name them."""
+        who = players.id_of(_by) if _by else None
         self.events.append(
             {
                 "seq": len(self.events) + 1,
@@ -87,6 +122,7 @@ class EventLog:
                 "subject": subject,
                 "text": text,
                 "data": data,
+                **({"player": who} if who else {}),
             }
         )
 
@@ -98,6 +134,8 @@ class EventLog:
             if before is c.status:
                 continue
             self._status[c.id] = c.status
+            # Whoever gave a job back is no longer on it, so remember who had it.
+            holder, self._holders[c.id] = self._holders.get(c.id) or c.accepted_by, c.accepted_by
             if before is None:
                 self._add(day, "contract.posted", c.id, c.reason, **_terms(c))
                 continue
@@ -108,18 +146,19 @@ class EventLog:
             )
             who = world.display_names().get(c.requester, c.requester)
             job = f"{c.id} ({c.qty} {_words(str(c.good))} for {who})"
-            sentence = text.format(job=job, paid=earned)
-            self._add(day, type_, c.id, sentence, **_terms(c), **paid)
+            sentence = text.format(job=job, paid=earned, who=_called(holder))
+            self._add(day, type_, c.id, sentence, holder, **_terms(c), **paid)
 
     def _institutions(self, world: World) -> None:
         news: list[InstitutionEvent] = world.institution_events[self._institution_events :]
         if not news:
             return
         self._institution_events = len(world.institution_events)
-        names = {PLAYER: "The player", **world.display_names()}
+        names = {**_names(world), **world.display_names()}
         for e in news:
             text = e.render(names).removeprefix(f"Day {e.tick}: ")
-            self._add(e.tick, f"institution.{e.kind}", e.institution, text, **e.facts)
+            who = next((e.facts[k] for k in ("holder", "judge", "founder") if k in e.facts), None)
+            self._add(e.tick, f"institution.{e.kind}", e.institution, text, who, **e.facts)
 
     def _rule_changes(self, world: World) -> None:
         for c in rule_record(world)[self._rules :]:
@@ -146,15 +185,17 @@ class EventLog:
             if now == before:
                 continue
             self._guilds_seen[gid] = now
-            who = "The player" if g.founder == PLAYER else g.founder
+            who = _called(g.founder)
             if before is None:
                 text = f"{who} founded {g.name}, with dues of {g.dues_rate:.0%}."
-                self._add(self.tick, "guild.founded", gid, text, founder=g.founder, **terms)
+                self._add(
+                    self.tick, "guild.founded", gid, text, g.founder, founder=g.founder, **terms
+                )
             elif not g.is_open:
-                self._add(self.tick, "guild.closed", gid, f"{who} closed {g.name}.")
+                self._add(self.tick, "guild.closed", gid, f"{who} closed {g.name}.", g.founder)
             else:
                 text = f"{who} changed what {g.name} charges or offers."
-                self._add(self.tick, "guild.changed", gid, text, **terms)
+                self._add(self.tick, "guild.changed", gid, text, g.founder, **terms)
 
     def _day(self, world: World) -> None:
         stats = world.stats[-1]
@@ -186,41 +227,62 @@ class EventLog:
                     **({"good": str(s.good)} if s.good else {}),
                 )
 
-    def _player_trade(self, world: World, purse: dict[str, int]) -> None:
+    def _player_trade(self, world: World, who: str, purse: dict[str, int]) -> None:
         entry = world.actions[-1]
         verb = {"buy": "bought", "sell": "sold", "caravan": "ordered"}.get(entry["action"])
         if verb is None:
             return
         good = str(entry["args"]["good"])
-        coin = abs(purse["coin"] - self._purse["coin"])
+        coin = abs(purse["coin"] - self._purses[who]["coin"])
         if verb == "ordered":
-            arrives, _, qty = world.pending_caravans[-1]
+            arrives, _, qty, _ = world.pending_caravans[-1]
             self._add(
                 world.tick,
                 "caravan.ordered",
                 good,
-                f"The player ordered {qty} {_words(good)} for {coin} coin, due on day {arrives}.",
+                f"{_called(who)} ordered {qty} {_words(good)} for {coin} coin, "
+                f"due on day {arrives}.",
+                who,
                 qty=qty,
                 coin=coin,
                 arrives=arrives,
             )
             return
-        qty = abs(purse.get(good, 0) - self._purse.get(good, 0))
-        text = f"The player {verb} {qty} {_words(good)} for {coin} coin."
-        self._add(world.tick, f"player.{verb}", good, text, qty=qty, coin=coin)
+        qty = abs(purse.get(good, 0) - self._purses[who].get(good, 0))
+        text = f"{_called(who)} {verb} {qty} {_words(good)} for {coin} coin."
+        self._add(world.tick, f"player.{verb}", good, text, who, qty=qty, coin=coin)
 
     def _arrivals(self, world: World) -> None:
-        for arrives, good, qty in self._caravans:
+        for arrives, good, qty, owner in self._caravans:
             if arrives <= world.tick:
                 text = f"A caravan arrived with {qty} {_words(good)}."
-                self._add(arrives, "caravan.arrived", good, text, qty=qty)
+                self._add(arrives, "caravan.arrived", good, text, owner, qty=qty)
 
 
-def _purse(world: World) -> dict[str, int]:
+def _actor(world: World) -> str:
+    """The account behind the latest action."""
+    who = world.actions[-1].get("player")
+    return PLAYER if who is None else players.account(who)
+
+
+def _called(account: str | None) -> str:
+    return players.id_of(account or "") or "The player"
+
+
+def _names(world: World) -> dict[str, str]:
+    return {a: _called(a) for a in _accounts(world)}
+
+
+def _accounts(world: World) -> list[str]:
+    return [players.account(p) for p in world.players] if world.shared else [PLAYER]
+
+
+def _purses(world: World) -> dict[str, dict[str, int]]:
+    """What each player holds. Everyone's, because several of them can be paid in a day."""
     balance = world.ledger.balance
     return {
-        "coin": balance(PLAYER, Asset.COIN),
-        **{str(g): balance(PLAYER, g) for g in world.goods},
+        a: {"coin": balance(a, Asset.COIN), **{str(g): balance(a, g) for g in world.goods}}
+        for a in _accounts(world)
     }
 
 
