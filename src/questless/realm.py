@@ -895,10 +895,9 @@ class Realm:
     def _job_news(self, player: str, person: Person, here: str) -> None:
         me, worlds = players.account(player), {t: town.world for t, town in self.towns.items()}
         held = sum(
-            c.accepted_by == me
+            players.jobs_held(world, me)
             for town_id, world in worlds.items()
             if town_id != here and player in world.players
-            for c in world.contracts.live()
         )
         ran_out = sum(w.players[player].ran_out for w in worlds.values() if player in w.players)
         news = ran_out - person.told

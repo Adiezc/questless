@@ -73,6 +73,13 @@ def join(world: World, player_id: str) -> None:
     )
 
 
+def jobs_held(world: World, account: str) -> int:
+    """Jobs in this town that count towards how many they may hold. A truce that has been agreed
+    needs nobody, so it doesn't keep anyone from other work."""
+    live = (c for c in world.contracts.live() if c.accepted_by == account)
+    return sum("agreed" not in c.progress for c in live)
+
+
 def job_limit(world: World, holder: str) -> int | None:
     """How many jobs ``holder`` may have at once today. ``None``: no limit, as in a solo world."""
     player = world.players.get(id_of(holder) or "")

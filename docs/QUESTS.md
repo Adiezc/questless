@@ -108,8 +108,8 @@ sim.accept(job.id)
 sim.propose_toll(job.id, round(0.8 * sum(made) / len(made)))  # {"crew": True, "owners": True}
 ```
 
-- **When one is posted.** When a crew has robbed the road every day for a week, and some toll would suit both sides. The
-  owners' guild asks and pays if it can, or else the town, unless it is short of its own reserve.
+- **When one is posted.** When a crew has robbed the road every day for a week, no other crew is about, and some toll
+  would suit both sides. The owners' guild asks and pays if it can, or else the town, unless it is short of its own reserve.
 - **What each side would accept.** The crew would take `sure` of what it made a day that week, because this coin comes
   without a fight. The owners would pay up to what the raids cost them a day: ransom, and the worth of
   what was carried off. Neither says so. But the crew's books are public, day by day, so you can work it out.
@@ -121,11 +121,13 @@ sim.propose_toll(job.id, round(0.8 * sum(made) / len(made)))  # {"crew": True, "
   the crew goes back to robbing. That happens when prices rise, more goods come by, the guards get weaker, or the owners
   can't pay. So a low toll saves more a day, and a higher one may last longer.
 - **What you earn.** When the truce ends, you are paid `share` of what it saved the owners: what the raids used to cost them
-  a day, less the toll, for each day it held. You gain reputation unless the crew broke it. In a shared world an agreed
+  a day, less the toll, for each day it held and no other crew robbed the road instead. You gain reputation if it
+  runs its course. In a shared world an agreed
   truce doesn't count towards the jobs you may hold.
 - **What it teaches.** Each side has a point past which no deal is better than a deal. You do well by knowing
   both points before you speak, and by leaving each side a reason to keep its word.
-- **Who can't.** Anyone who runs a crew or has a seat in one. Nobody asks for a truce with a crew that a player founded.
+- **Who can't.** Anyone who runs a crew or has a seat in one, and whoever joins one during the truce isn't paid.
+  Nobody asks for a truce with a crew that a player founded.
   One gap is left: a friend with a seat in the crew can hold it back or drive it on in the week before.
 
 ### What we measured

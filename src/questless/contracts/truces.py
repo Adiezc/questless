@@ -2,11 +2,11 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Truce quests: get a pirate crew and the people it robs to agree on a toll.
 
-One is posted when a crew has robbed the road every day for a week. The crew has a least it would
-take: ``sure`` of what it has been making, since coin nobody has to fight for is worth less trouble.
-The owners have a most they would pay: what the raids have been costing them. Neither tells the
-go-between, who names a toll and hears two answers. Whoever has read the crew's books knows roughly
-where both lie.
+One is posted when a crew has robbed the road every day for a week and no other crew is about. The
+crew has a least it would take: ``sure`` of what it has been making, since coin nobody has to fight
+for is worth less trouble. The owners have a most they would pay: what the raids have been costing
+them. Neither tells the go-between, who names a toll and hears two answers. Whoever has read the
+crew's books knows roughly where both lie.
 
 Once both agree, the crew leaves the road alone and the owners pay it the toll as they ship. The
 truce lasts only while it is worth it to the crew. When the toll has been less than ``sure`` of what
@@ -15,8 +15,8 @@ owners couldn't pay, the crew goes back to robbing. So a low toll saves the owne
 higher one may last longer.
 
 The go-between is paid when the truce ends: a share of what it saved the owners, and nothing for a
-day it didn't hold. Nobody who takes part in raids can have the job, and nobody asks for a truce
-with a crew that a player founded.
+day it didn't hold or another crew robbed the road instead. Nobody who takes part in raids can have
+the job or be paid for it, and nobody asks for a truce with a crew that a player founded.
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ class Talks:
     toll: int | None = None  # once agreed
     until: int = 0  # the last day of the truce
     held: int = 0  # days so far
+    spoilt: int = 0  # of those, days on which another crew robbed the road
     strikes: int = 0
     ended: str | None = None  # "over" or "broken"
 
@@ -69,9 +70,16 @@ def offers(world: World) -> list[Offer]:
     terms = _terms(world)
     if terms is None or len(world.stats) < WEEK:
         return []
-    talking = {t.crew for t in world.talks.values()}
-    found = [_offer(world, c, terms) for c in guarding.town_crews(world) if c not in talking]
-    return [o for o in found if o is not None]
+    crews = _on_the_road(world)
+    # With two crews about, each would only take what the other left alone.
+    if len(crews) != 1 or crews[0] not in guarding.town_crews(world) or world.talks:
+        return []
+    found = _offer(world, crews[0], terms)
+    return [found] if found is not None else []
+
+
+def _on_the_road(world: World) -> list[str]:
+    return [i for i, inst in world.institutions.items() if inst.charter.raids and inst.is_open]
 
 
 def _terms(world: World) -> TruceTerms | None:
@@ -147,6 +155,8 @@ def propose(world: World, c: Contract, toll: int) -> dict[str, bool]:
         raise ValueError(f"{c.id} is closed")
     if talks.toll is not None:
         raise ValueError(f"they have agreed on {talks.toll} coin a day already")
+    if not world.institutions[talks.crew].is_open:
+        raise ValueError("the crew has broken up, so there is nobody to talk to")
     if talks.spoke_on == world.tick:
         raise ValueError("they'll hear one proposal a day: try again tomorrow")
     talks.spoke_on = world.tick
@@ -155,6 +165,7 @@ def propose(world: World, c: Contract, toll: int) -> dict[str, bool]:
     if all(said.values()):
         talks.toll, talks.until = toll, world.tick + terms.days - 1
         c.progress.update(agreed=toll, until=talks.until, held=0)
+        c.deadline_tick = talks.until + 1
         crew = world.institutions[talks.crew]
         kit.tell(world, crew, "truce", holder=c.accepted_by, toll=toll, until=talks.until)
     elif len(c.progress["offers"]) >= terms.rounds:
@@ -196,8 +207,15 @@ def keep(
     crew.today["income"] += paid
 
     units = sum(q for (owner, _), q in arrived.items() if owner in sent)
-    reach = min(units, raids.reach * crew.working, world.config.law.max_reach)
-    reach = max(reach - guarded(world), 0)
+    # The road has room for only so many raids, and the guards face every crew.
+    everyone = sum(
+        i.charter.raids.reach * i.working
+        for i in world.institutions.values()
+        if i.charter.raids and i.is_open
+    )
+    ours = raids.reach * crew.working / everyone if everyone else 0.0
+    reach = min(units, min(everyone, world.config.law.max_reach) * ours)
+    reach = max(reach - guarded(world) * ours, 0)
     robbing = talks.yields * reach * sum(sent.values()) / units if units else 0.0
     talks.held += 1
     talks.strikes = talks.strikes + 1 if paid < terms.sure * robbing else 0
@@ -219,6 +237,10 @@ def evening(world: World, c: Contract) -> Status | None:
     talks = world.talks[c.id]
     if talks.toll is not None:
         c.progress["held"] = talks.held
+        others = [i for i in world.institutions if i != talks.crew]
+        talks.spoilt += any(guarding.held_up(world.stats[-1], g, others) for g in world.goods)
+        if guarding.takes_part_in_raids(world, c.accepted_by or ""):
+            c.progress["with_raiders"] = True
         if talks.ended is None and world.institutions[talks.crew].is_open:
             return None
         _finish(world, c, talks)
@@ -234,8 +256,9 @@ def _finish(world: World, c: Contract, talks: Talks) -> None:
 
     terms = _terms(world)
     assert terms is not None and talks.toll is not None
-    saved = (talks.most - talks.toll) * talks.held
-    pay = min(round(terms.share * saved), c.reward)
+    saved = (talks.most - talks.toll) * (talks.held - talks.spoilt)
+    trusted = not c.progress.get("with_raiders")
+    pay = min(round(terms.share * saved), c.reward) if trusted else 0
     pay_out(world, c, pay)
     c.status, c.closed_tick = Status.FULFILLED, world.tick
     c.outcome = {
@@ -246,7 +269,7 @@ def _finish(world: World, c: Contract, talks: Talks) -> None:
         "saved": saved,
         "paid": pay,
     }
-    if talks.ended != "broken":
+    if talks.ended == "over" and trusted:
         adjust_reputation(world, c, c.rep_reward)
         players.delivered(world, c.accepted_by or "")
 
@@ -260,6 +283,6 @@ def tidy(world: World) -> None:
 def state(world: World) -> dict[str, Any]:
     return {
         k: [t.least, t.most, t.crew, round(t.yields, 9), t.spoke_on, t.toll, t.until, t.held]
-        + [t.strikes, t.ended]
+        + [t.spoilt, t.strikes, t.ended]
         for k, t in sorted(world.talks.items())
     }

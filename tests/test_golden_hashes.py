@@ -31,7 +31,7 @@ GOLDEN = {
     "chartered_town": "b95994cf6aa56feeca8b0eb2b975d1d50414f551713a398cc5ea2ba9614e7be0",
     "drought": "cfa901dfc9c8338b44ab4d3a4c6bc263334a3d266230b3c857cb0a52aaeda1bd",
     "guarded_road": "38633f5982512dcd5d2d123bb8f773af5081e2255f8ebe5e4d0d4f4a74f4ded2",
-    "uneasy_truce": "dc268dc47251ab6e3c9dbe0458329192baeaef3ade1acc371d6fad14cd821729",
+    "uneasy_truce": "bf7730edfeade7d7484160a0ccfcde54728bb65f7fe8f92627dc09fe2934f4e2",
     "hungry_thieves": "a4068ab04712489fedda471c90c7396adef1fc4e95e40959c19596e4747e2079",
     "iron_shortage": "d16203bcafa38475e29d9898a1d21a05ba8a7246136732fe17f61d26f6f7fea8",
     "legitimacy_spiral": "e9f9d051d895acda19e89eb084e203b2e2b63da8d45aa3995d4fe2a3577b5df3",

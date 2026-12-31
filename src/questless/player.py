@@ -162,9 +162,7 @@ def _check_jobs(world: World) -> None:
     limit = players.job_limit(world, world.actor)
     if limit is None:
         return
-    # A truce that holds needs nobody, so it doesn't keep anyone from other work.
-    live = (c for c in world.contracts.live() if "agreed" not in c.progress)
-    here = sum(c.accepted_by == world.actor for c in live)
+    here = players.jobs_held(world, world.actor)
     elsewhere = world.players[players.id_of(world.actor) or ""].elsewhere
     held = here + elsewhere
     if held < limit:

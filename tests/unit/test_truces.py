@@ -12,6 +12,7 @@ from questless.contracts import truces
 from questless.contracts.model import ContractKind
 from questless.persistence import from_save, to_save
 from questless.player import ActionError
+from questless.sim.institutions import Standing
 from questless.sim.ledger import Asset
 from tests.conftest import SCENARIOS
 
@@ -93,6 +94,7 @@ def test_a_truce_holds_pays_and_ends():
     with pytest.raises(ActionError, match="paid by itself"):
         sim.deliver(c.id)
     coin = sim.player()["coin"]
+    assert c.deadline_tick == sim.day + 14
     for day in range(1, 15):
         sim.step()
         today = sim.world.stats[-1]
@@ -196,15 +198,66 @@ def test_nobody_asks_for_a_truce_with_a_crew_a_player_founded():
     assert not [c for c in sim.contracts() if c.kind is ContractKind.TRUCE]
 
 
-def test_a_second_crew_is_not_bound_by_the_truce():
-    def two(raw):
-        raw["institutions"]["other"] = {**raw["institutions"]["crew"], "name": "The Other Gang"}
+def second(raw):
+    raw["institutions"]["other"] = {**raw["institutions"]["crew"], "name": "The Other Gang"}
 
-    sim = road(change=two)
-    c, talks = agreed(sim)
+
+def move(sim, crew, standing, coin):
+    """Have a crew break up or come back, by hand, so these runs don't replay."""
+    inst = sim.world.institutions[crew]
+    there, back = ("town", inst.account) if coin > 0 else (inst.account, "town")
+    coin = abs(coin) if coin else sim.world.ledger.balance(inst.account, Asset.COIN)
+    sim.world.ledger.transfer(there, back, Asset.COIN, coin, tick=sim.day, reason="test")
+    inst.standing = standing
+
+
+def test_no_truce_is_asked_for_while_two_crews_rob_the_road():
+    sim = road(change=second)
+    sim.step(20)
+    assert not [c for c in sim.contracts() if c.kind is ContractKind.TRUCE]
+
+
+def test_days_on_which_another_crew_robs_the_road_are_not_paid():
+    sim = road(change=second)
+    move(sim, "other", Standing.CLOSED, 0)
+    c, talks = first_job(sim)
+    sim.accept(c.id)
+    sim.propose_toll(c.id, talks.least)
+    sim.step(2)
+    move(sim, "other", Standing.OPEN, 150)
+    # The estimate shares the road and the guards between them, so the truce itself goes on.
+    while c.live:
+        sim.step()
+        assert talks.crew not in sim.world.stats[-1].transport.held_up
+    assert c.outcome["held"] == 14
+    robbed = sum(bool(s.transport.held_up) for s in sim.world.stats[-14:])
+    assert robbed > 8
+    assert c.outcome["saved"] == (talks.most - talks.least) * (14 - robbed)
+
+
+def test_no_deal_with_a_crew_that_has_broken_up():
+    sim = road()
+    c, talks = first_job(sim)
+    sim.accept(c.id)
+    move(sim, "crew", Standing.CLOSED, 0)
+    with pytest.raises(ActionError, match="broken up"):
+        sim.propose_toll(c.id, talks.least)
+    sim.step(5)
+    assert str(c.status) == "cancelled" and not sim.world.talks
+
+
+def test_a_broker_who_joins_the_crew_is_not_paid():
+    sim = road()
+    c, talks = first_job(sim)
+    sim.accept(c.id)
+    sim.propose_toll(c.id, (talks.least + talks.most) // 2)
+    sim.take_post("crew")
+    assert not [q for q in sim.agenda() if q["kind"] == "raid"]  # there is nothing to rob
     sim.step()
-    held_up = sim.world.stats[-1].transport.held_up
-    assert talks.crew not in held_up and len(held_up) == 1
+    sim.leave_post()
+    sim.step(13)
+    assert c.outcome["held"] == 14 and c.outcome["saved"] > 0 and c.outcome["paid"] == 0
+    assert not sim.player()["reputation"]["merchants"]
 
 
 def test_an_agreed_truce_leaves_room_for_another_job():
