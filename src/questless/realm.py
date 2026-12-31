@@ -445,7 +445,8 @@ class Town(_NoWhatIf, Simulation):
         if action == "join":
             raise ActionError("players join the whole realm: realm.join(player_id)")
         who = player
-        if who is None and action in IN_A_NAME and isinstance(args.get("by"), str):
+        shared = self.realm.shared
+        if shared and who is None and action in IN_A_NAME and isinstance(args.get("by"), str):
             who = args["by"]  # the host says what somebody did, so they must be here to do it
         if (person := self.realm.people.get(who)) is not None and person.here != self.id:
             at = f"on the road to {person.trip.to}" if person.trip else f"in {person.here}"
@@ -462,7 +463,8 @@ class Town(_NoWhatIf, Simulation):
         raise ActionError("players join the whole realm: realm.join(player_id)")
 
     def seat(self, player_id: str) -> Seat:
-        super().seat(player_id)  # says so if they've never been here
+        if player_id not in self.world.players:
+            raise UnknownIdError(f"{player_id!r} hasn't been to {self.id}")
         return TownSeat(self, player_id)
 
     def step(self, days: int = 1) -> list[str]:
@@ -594,14 +596,16 @@ class Realm:
             raise ActionError("this realm has one player (it has no [players] table)")
         if not isinstance(player_id, str):
             raise ActionError(f"player_id: expected a name, got {player_id!r}")
+        if not isinstance(with_role, bool):
+            raise ActionError("with_role: expected true or false")
         for town_id, town in self.towns.items():
-            if player_id in steering.named(town.world.config.steering) and with_role is not True:
+            if player_id in steering.named(town.world.config.steering) and not with_role:
                 raise ActionError(
                     f"{player_id!r} has a part in steering {town_id}. To give it to this player, "
                     "set with_role"
                 )
         start = self.config.start
-        args = {"player_id": player_id, **({"with_role": True} if with_role is True else {})}
+        args = {"player_id": player_id, **({"with_role": True} if with_role else {})}
         self.towns[start]._apply(None, "join", args)
         self.actions.append({"tick": self.day, "town": start, "action": "join", "args": args})
         self.people[player_id] = Person(start)
@@ -609,16 +613,16 @@ class Realm:
 
     def seat(self, player_id: str) -> PlayerInRealm:
         """The seat of somebody who has joined."""
-        if player_id is None or player_id not in self.people:
+        if not isinstance(player_id, str) or player_id not in self.people:
             raise UnknownIdError(f"unknown player {player_id!r}")
         return PlayerInRealm(self, player_id)
 
     def _person(self, player: str | None) -> Person:
-        if player in self.people:
-            return self.people[player]
-        if player is not None:
+        if player is not None and (not isinstance(player, str) or player not in self.people):
             raise ActionError(f"no player {player!r}")
-        raise ActionError("several people share this realm, so say who: realm.seat(player_id)")
+        if player not in self.people:
+            raise ActionError("several people share this realm, so say who: realm.seat(player_id)")
+        return self.people[player]
 
     def travel(
         self,

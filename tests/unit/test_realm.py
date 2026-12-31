@@ -834,7 +834,7 @@ def test_only_the_host_acts_without_a_name(data):
         )
     with pytest.raises(ActionError, match="what-if"):
         ada.town().but_for("C-0001")
-    for player_id in ("cy", None, 3, "harrow"):
+    for player_id in ("cy", None, 3, ["ada"]):
         with pytest.raises(UnknownIdError):
             realm.seat(player_id)
     for bad in (["x"], None, "Not An Id", "chance"):
@@ -948,3 +948,62 @@ def test_a_shared_realm_file(data):
         parse_realm(out)
     with pytest.raises(ConfigError, match="players"):
         changed(data, players={"places": 0, "buy_share_each": 0.1})
+
+
+def voting(data, **tables):
+    out = copy.deepcopy(data)
+    for town in out["towns"].values():
+        town["world"] = to_dict(load_scenario(SCENARIOS / "voting_town.toml"))
+    return Realm(parse_realm(out | tables))
+
+
+ASK = {"by": "ada", "rule": "town.market_tax", "value": 0.1, "why": "To pay the guards."}
+
+
+def test_speaking_in_a_name_needs_somebody_in_town(data):
+    alone = voting(data)
+    with pytest.raises(ActionError, match="you are in harrow"):
+        alone.town("anvil").act("propose_rule", **ASK)
+    alone.town("harrow").act("propose_rule", **ASK)
+    alone.travel("anvil")
+    with pytest.raises(ActionError, match="on the road"):
+        alone.town("harrow").act("propose_rule", **ASK)
+
+    realm = voting(data, players={"places": 4, "buy_share_each": 0.1})
+    realm.join("ada")
+    with pytest.raises(ActionError, match="you are in harrow"):
+        realm.town("anvil").act("propose_rule", **ASK)
+    realm.town("harrow").act("propose_rule", **ASK)
+    assert Realm.from_save(realm.to_save()).state_hash() == realm.state_hash()
+
+
+def test_a_part_in_steering_any_town_is_given_on_purpose(data):
+    out = copy.deepcopy(data) | {"players": {"places": 4, "buy_share_each": 0.1}}
+    campaign = to_dict(load_scenario(SCENARIOS / "campaign_town.toml"))  # Maren is its game master
+    out["towns"]["anvil"]["world"] = campaign
+    realm = Realm(parse_realm(out))
+    with pytest.raises(ActionError, match="'maren' has a part in steering anvil"):
+        realm.join("maren")
+    with pytest.raises(ActionError, match="true or false"):
+        realm.join("maren", with_role="yes")
+    assert realm.join("maren", with_role=True).here == "harrow"
+
+
+def test_what_a_shared_realm_remembers_is_in_its_hash(data):
+    realm = shared(data)
+    ada = realm.join("ada")
+    assert not realm.town("anvil").world.ledger.balance("newcomers", Asset.COIN)
+    news = len(realm.town("stonepit").events())
+    ada.travel("stonepit")
+    realm.step(2)
+    types = [e["type"] for e in realm.town("stonepit").events()[news:]]
+    assert "player.arrived" in types and "player.joined" not in types
+    seen = {realm.state_hash()}
+    realm.people["ada"].told += 1
+    seen.add(realm.state_hash())
+    realm.town("stonepit").world.players["ada"].elsewhere += 1
+    seen.add(realm.state_hash())
+    assert len(seen) == 3
+    for bad in (["ada"], 3):
+        with pytest.raises(ActionError, match="no player"):
+            realm.travel("harrow", player=bad)

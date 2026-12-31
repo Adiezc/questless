@@ -284,6 +284,7 @@ live on while everybody sleeps uses the clock.
 | Who took, delivered, gave back or missed a job, and who gave what to whom | Coin and goods |
 | Who founded, closed, rescued or gave coin to an institution and how much, and who holds a post | What they bought, sold and ordered |
 | Rulings and proposals | How they voted, except someone voting for a guild or town: those votes are public already |
+| In a [realm](REALMS.md): who is in town | Where they went or came from, and what they took |
 
 Private means the server doesn't say it. Prices, stocks and the townspeople's purses move when somebody buys, and
 votes are counted in the open, so a careful observer can still see that something was bought or that a vote came

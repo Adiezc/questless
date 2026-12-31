@@ -1,5 +1,6 @@
 # Hard Winter for up to eight players, who can travel between the towns.
 # Expect: a cave-in on day 40 that sends work from Stonepit to Anvil, so players spread out.
+# Harrow, where everyone starts, is quiet at first. The early work is in Anvil, three days away.
 # SPDX-License-Identifier: MIT
 
 [realm]

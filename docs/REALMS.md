@@ -1,6 +1,6 @@
 # Realms: worlds of several towns
 
-Status: towns, roads, trade, causes that cross towns and travel and several players
+Status: towns, roads, trade, causes that cross towns, travel and several players
 work. Not over HTTP yet (section 6).
 
 ```python
@@ -130,7 +130,8 @@ Each town follows the rules of a [shared world](SHARED_WORLDS.md). What is diffe
 - **Buying limits are each town's own.** A road takes a day or more, so nobody can use two in one day.
 - **You can only give to somebody who is in town.** Who comes and goes isn't in other players' events, but a town's
   list of players says who is there.
-- A post goes back to the deputy after `idle_post_days` away, as usual.
+- A post goes back to the deputy after `idle_post_days` away, as usual. Coming into town counts as being there.
+- A seat only opens towns the player has been to.
 - Whoever runs the realm isn't in any town, and can act in all of them.
 
 ### Causes that cross towns
