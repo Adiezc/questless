@@ -1,0 +1,15 @@
+# Pirate Road, where the town pays people to walk with the wagons. A guard job asks for a number of
+# units kept safe. Whoever takes it chooses each day how many armed hands to lead, and brings the
+# food and weapons. See docs/QUESTS.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "pirate_road.toml"
+name = "Guarded Road"
+description = "A pirate crew robs the road, and the town pays players to guard the wagons."
+
+[quests.guard]
+days = 7       # a job asks for about as many units as are held up in this many days
+pay = 0.6      # share of what the goods kept safe are worth
+hands = 5      # most armed hands one player can lead
+hold = 5       # units each keeps safe in a day

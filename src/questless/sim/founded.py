@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import astuple, replace
 from typing import TYPE_CHECKING, Any
 
+from questless.contracts.model import MOVES_GOODS
 from questless.sim.alloc import split
 from questless.sim.entities import NPC, TOWN, Guild, GuildPolicy, Profession
 from questless.sim.guilds import (
@@ -91,7 +92,11 @@ def _waiting(world: World, own: bool = True) -> set[str]:
     """People a quest is being done for. Quests are pooled by guild, so they don't move until it's
     over: their new guild would ask for the same thing again. ``own=False`` leaves out quests that
     people asked for alone."""
-    live = [c for c in world.contracts.live() if own or c.requester not in c.beneficiaries]
+    live = [
+        c
+        for c in world.contracts.live()
+        if c.kind in MOVES_GOODS and (own or c.requester not in c.beneficiaries)
+    ]
     return {b for c in live for b in c.beneficiaries}
 
 

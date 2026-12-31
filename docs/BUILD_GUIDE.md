@@ -86,6 +86,7 @@ src/questless/
   check.py             `questless check`: does a world hold up, in plain words
   charter.py           what an institution is, as data, and the world's limits on it
   story.py             the story desk: pressures, their budget, and story plans
+  quests.py            `[quests]`: which further kinds of job a world has, and their terms
   steering.py          who decides on pressures: studio, campaign dice, votes, anyone, chance;
                        votes on taxes and laws, and the rights no vote can remove
   promise.py           what players are owed if a world's keeper stops: notice, successors, handover, seals
@@ -114,6 +115,7 @@ src/questless/
     validation.py      the rules a contract must pass before posting
     provenance.py      Evidence, TEMPLATES, METRICS, measure(), verify()
     causes.py          the bounded causal walk back to root causes
+    guarding.py        guard jobs: when one is posted, a day on the road, the pay
   player.py            player actions (ACTIONS registry), ActionError
   persistence.py       save = scenario + action log + state hash; load = replay + hash check
   metrics.py           timeseries for charts
@@ -129,7 +131,7 @@ tests/                 unit/, integration/, and the guarantee tests at the top l
 **The daily tick** (`World._tick`), in order. New mechanics must pick their slot deliberately:
 
 1. Each NPC's day (`behaviour.run_npc_day`): eat, wear tools, produce.
-2. Transport (`transport.ship`).
+2. Players on guard feed and arm their hands, then transport (`transport.ship`).
 3. Town upkeep levy, then guard wages.
 4. Savings withdrawn, guild relief, then loans (before the market, so they buy food today).
 5. Market clearing and prices.

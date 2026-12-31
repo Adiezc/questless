@@ -239,6 +239,7 @@ class Place:
             "created": c.created_tick,
             "deadline": c.deadline_tick,
             "parent": c.parent_id,
+            **({"progress": dict(c.progress)} if c.progress else {}),
             "quote": {"source": quote.source, "cost": quote.cost, "profit": quote.profit}
             if quote
             else None,

@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections.abc import Set as AbstractSet
 from typing import TYPE_CHECKING
 
-from questless.contracts.model import ContractKind
+from questless.contracts.model import SUPPLIES
 from questless.sim.entities import ESCROW, OUTSIDE
 from questless.sim.ledger import Asset
 from questless.sim.market import stock_target
@@ -54,11 +54,11 @@ def check_board(world: World, board: ContractBoard) -> None:
     keys = [c.dedup_key for c in live]
     if len(keys) != len(set(keys)):
         problems.append("duplicate live contracts for the same need")
-    # No NPC is a non-zero beneficiary of two live non-transport contracts for the same good (M13.7)
+    # No NPC is a non-zero beneficiary of two live supply contracts for the same good (M13.7)
     beneficiary_pairs: list[tuple[str, Asset]] = [
         (npc_id, c.good)
         for c in live
-        if c.kind is not ContractKind.TRANSPORT
+        if c.kind in SUPPLIES
         for npc_id, qty in c.beneficiaries.items()
         if qty > 0
     ]

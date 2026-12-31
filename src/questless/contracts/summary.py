@@ -24,6 +24,7 @@ MIDDLE = (
     "production_drop",
     "imports_fell",
     "robbed",
+    "held_up",
     "transport_backlog",
     "stocking_up",
     "price_spike",
@@ -55,6 +56,8 @@ def summarise(world: World, contract: Contract) -> str:
         task = (
             f"to haul {contract.qty} {good} to market"
             if contract.kind is ContractKind.TRANSPORT
+            else f"to keep {contract.qty} {good} safe on the way to market"
+            if contract.kind is ContractKind.GUARD
             else f"for {contract.qty} {good}"
         )
         parts.append(f"{who} will pay {_num(funding.value)} coin {task}.")
@@ -74,6 +77,8 @@ def _middle(e: Evidence) -> str:
         return f"{good.capitalize()} coming by road fell to {now}/day from {usual}."
     if e.kind == "robbed":
         return f"Raiders carried off {_num(e.value)} {good} a day."
+    if e.kind == "held_up":
+        return f"Raiders held up {_num(e.value)} {good} a day on the road."
     if e.kind == "stocking_up":
         return (
             f"Buyers asked for {_num(e.baseline or 0)} {good} a day, {_num(e.value)} of them only "

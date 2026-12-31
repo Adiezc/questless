@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from questless.contracts.model import Contract, ContractKind, Status
+from questless.contracts.model import MOVES_GOODS, Contract, ContractKind, Status
 from questless.contracts.provenance import _label, _num, _pct
 from questless.sim.shocks import ROOT_KINDS
 
@@ -67,6 +67,8 @@ def _episodes(world: World) -> list[list[Contract]]:
     out: list[list[Contract]] = []
     latest: dict[tuple[str, bool], tuple[list[Contract], int]] = {}  # last tale, and its end
     for c in world.contracts.contracts.values():  # in the order they were posted
+        if c.kind not in MOVES_GOODS:  # nobody went without because a job was open
+            continue
         key = (c.good, _stuck(c))
         episode, last = latest.get(key, ([], 0))
         if not episode or c.created_tick > last + QUIET_DAYS:

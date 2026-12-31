@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from questless.contracts.guarding import Escort
 from questless.sim import raiders
 from questless.sim.alloc import allocate, split
 from questless.sim.behaviour import productivity
@@ -31,6 +32,9 @@ class TransportReport:
     fees_paid: int
     fees_waived: int  # owed by producers who had no coin; goods still ship
     robbed: Mapping[Asset, int] = field(default_factory=dict)  # units raiders carried off
+    # Units each crew got hold of, whether or not their owners bought them back.
+    held_up: Mapping[str, Mapping[Asset, int]] = field(default_factory=dict)
+    kept: Mapping[Asset, int] = field(default_factory=dict)  # units players on guard kept safe
 
 
 def ship(world: World) -> TransportReport:
@@ -83,11 +87,15 @@ def ship(world: World) -> TransportReport:
             MARKET, merchant_id, Asset.COIN, share, tick=world.tick, reason="haulage income"
         )
 
+    escort = Escort(world)
+    robbed, held_up = raiders.raid(world, arrived, escort) if world.institutions else ({}, {})
     return TransportReport(
         capacity=capacity,
         backlog=sum(q for _, q in claims),
         shipped=sum(shipments.values()),
         fees_paid=paid,
         fees_waived=waived,
-        robbed=raiders.raid(world, arrived) if world.institutions else {},
+        robbed=robbed,
+        held_up=held_up,
+        kept=dict(escort.kept),
     )

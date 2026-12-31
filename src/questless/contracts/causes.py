@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Any
 from questless.config import ShockEffect
 from questless.contracts.model import ContractKind
 from questless.contracts.provenance import Evidence, measure
-from questless.sim.entities import Profession, Site
+from questless.sim.entities import Profession, Role, Site
 from questless.sim.ledger import Asset
 from questless.sim.shocks import PRESSURE_KINDS
 
@@ -320,6 +320,55 @@ def _robbed(walk: _Walk, good: Asset) -> list[int]:
             )
         )
     ]
+
+
+def raid_chain(
+    world: World, good: Asset, since: int, crews: list[str], paid: Evidence
+) -> list[Evidence]:
+    """Why somebody pays to have ``good`` guarded: whether the town's guards are hungrier or worse
+    armed than usual (and why), who robs the road, what it costs, then the decision to pay."""
+    walk = _Walk(world, _base_tick(world, since), since)
+    causes: list[int] = []
+    for prof, pc in world.config.professions.items():
+        if pc.role is not Role.GUARD or walk.base_tick < RECENT_DAYS:
+            continue
+        found = [_share_rise(walk, prof, "hungry", "hunger", world.config.needs.staple, 0)]
+        if pc.equipment is not None:
+            found.append(_share_rise(walk, prof, "broken", "equipment_shortage", pc.equipment, 0))
+        causes += [i for i in found if i is not None]
+    for crew in crews:
+        took = ("held_up", str(good), RECENT_DAYS, crew)
+        causes.append(
+            walk.add(
+                Evidence(
+                    world.tick,
+                    "raiding",
+                    world.institutions[crew].account,
+                    str(good),
+                    measure(world, took, world.tick),
+                    measure=(took, world.tick),
+                )
+            )
+        )
+    key = ("held_up", str(good), RECENT_DAYS, *crews)
+    made_key = ("produced", str(good), RECENT_DAYS)
+    made = measure(world, made_key, world.tick)
+    held_up = walk.add(
+        Evidence(
+            world.tick,
+            "held_up",
+            f"market:{good}",
+            "units_held_up_per_day",
+            measure(world, key, world.tick),
+            threshold=round(ROBBED * made, 2),
+            baseline=made,
+            caused_by=tuple(causes),
+            measure=(key, world.tick),
+            baseline_measure=(made_key, world.tick),
+        )
+    )
+    walk.add(replace(paid, caused_by=(held_up,)))
+    return walk.chain
 
 
 def _hoarding(walk: _Walk, good: Asset) -> list[int]:

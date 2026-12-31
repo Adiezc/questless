@@ -27,6 +27,7 @@ from questless.sim.entities import OUTSIDE, Role
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
+    from questless.contracts.guarding import Escort
     from questless.sim.institutions import Institution
     from questless.sim.world import World
 
@@ -51,12 +52,15 @@ def guarded(world: World) -> int:
     return int(world.config.law.watch * sum(productivity(world, guard) for guard in armed))
 
 
-def raid(world: World, arrived: dict[tuple[str, Asset], int]) -> dict[Asset, int]:
-    """Rob what came down the road today: ``arrived`` is units by owner and good. Returns the units
-    that never reached the market."""
+def raid(
+    world: World, arrived: dict[tuple[str, Asset], int], escort: Escort | None = None
+) -> tuple[dict[Asset, int], dict[str, dict[Asset, int]]]:
+    """Rob what came down the road today: ``arrived`` is units by owner and good, and ``escort``
+    the players on guard. Returns the units that never reached the market, and
+    what each crew got hold of, bought back or not."""
     out = crews(world)
     if not out:
-        return {}
+        return {}, {}
     rng = world.rng.stream("raids")
     strength = {c.id: c.charter.raids.reach * c.working for c in out if c.charter.raids}
     most = world.config.law.max_reach
@@ -66,6 +70,7 @@ def raid(world: World, arrived: dict[tuple[str, Asset], int]) -> dict[Asset, int
     keeps = {owner: _reserve(world, owner) for owner in sorted({owner for owner, _ in arrived})}
     left = dict(arrived)
     lost: Counter[Asset] = Counter()
+    held_up: dict[str, Counter[Asset]] = {}
     for crew in out:
         # Nobody robs their own shipmates.
         marks = {k: qty for k, qty in left.items() if qty and k[0] not in crew.staff}
@@ -78,18 +83,25 @@ def raid(world: World, arrived: dict[tuple[str, Asset], int]) -> dict[Asset, int
         saved = min(saved, tried)
         crew.today["raids_stopped"] += saved
         wanted = [(f"{owner}|{good}", qty) for (owner, good), qty in marks.items()]
-        for key, qty in sorted(allocate(tried - saved, wanted, rng).items()):
+        taken = allocate(tried - saved, wanted, rng)
+        goods = {k: Asset(k.split("|")[1]) for k in taken}
+        safe_now = escort.hold(crew, goods, taken) if escort else {}
+        for key, qty in sorted(taken.items()):
+            owner, name = key.split("|")
+            left[owner, Asset(name)] -= safe_now.get(key, 0)  # nor can the next crew have these
+            qty -= safe_now.get(key, 0)
             if qty:
-                owner, name = key.split("|")
                 left[owner, Asset(name)] -= qty
+                held_up.setdefault(crew.id, Counter())[Asset(name)] += qty
                 lost[Asset(name)] += _settle(world, crew, owner, Asset(name), qty, keeps[owner])
         if saved and crew is not out[-1]:  # what the guards saved, the next crew can't have
             names = {f"{owner}|{good}": (owner, good) for owner, good in marks}
             safe = [(name, left[key]) for name, key in names.items() if left[key]]
             for name, qty in sorted(allocate(saved, safe, rng).items()):
                 left[names[name]] -= qty
-        _tell(world, crew, beaten=bool(saved) and not spared)
-    return {good: qty for good, qty in sorted(lost.items()) if qty}
+        _tell(world, crew, *((0, 0) if spared else (saved, sum(safe_now.values()))))
+    robbed = {good: qty for good, qty in sorted(lost.items()) if qty}
+    return robbed, {crew: dict(sorted(units.items())) for crew, units in held_up.items()}
 
 
 def _reserve(world: World, owner: str) -> int:
@@ -138,12 +150,16 @@ def share_out(world: World, crew: Institution) -> None:
         kit.pay(world, crew.account, npc_id, share, "share of the spoils")
 
 
-def _tell(world: World, crew: Institution, beaten: bool) -> None:
-    """News when raids start or stop working, not every day."""
+def _tell(world: World, crew: Institution, saved: int, kept: int) -> None:
+    """News when raids start or stop working, not every day. ``saved`` is what the town's guards
+    kept from them today, and ``kept`` what players did."""
     recent = [b for s in world.stats[-kit.WEEK :] if (b := s.institutions.get(crew.id))]
     took = crew.today["loot"] or crew.today["ransoms"]
     if took and not any(b.loot or b.ransoms for b in recent):
         facts = {"units": crew.today["loot"], "coin": crew.today["ransoms"]}
         kit.tell(world, crew, "raided", **facts)
-    elif beaten and not took and recent and (recent[-1].loot or recent[-1].ransoms):
-        kit.tell(world, crew, "raid_stopped", units=crew.today["raids_stopped"])
+    elif (saved or kept) and not took and recent and (recent[-1].loot or recent[-1].ransoms):
+        if kept:
+            kit.tell(world, crew, "raid_beaten", units=saved, kept=kept)
+        else:
+            kit.tell(world, crew, "raid_stopped", units=saved)

@@ -29,7 +29,7 @@ from itertools import combinations
 
 from questless.audit import HARMLESS, cited_shock_indexes, rebuild
 from questless.config import ScenarioConfig, ShockEffect
-from questless.contracts.model import Contract
+from questless.contracts.model import MOVES_GOODS, Contract
 from questless.sim.entities import Site
 from questless.sim.ledger import Asset
 from questless.sim.shocks import Shock
@@ -112,7 +112,7 @@ TOO_MANY = (
     f"It isn't needed alone, and combinations aren't tested with more than {MAX_JOINT} shocks."
 )
 
-_Posting = tuple[Asset, int, int]  # good, day, units
+_Posting = tuple[Asset, int, int, bool]  # good, day, units, and whether it moves goods
 
 
 class CauseTester:
@@ -171,7 +171,7 @@ class CauseTester:
 
         def result(verdict: Verdict, others: frozenset[int] = frozenset(), reason: str = ""):
             names = tuple(self._name(j) for j in sorted(others))
-            units = sum(qty for _, _, qty in without)
+            units = sum(qty for _, _, qty, _ in without)
             return TestedCause(i, self._name(i), verdict, cited, names, reason, len(without), units)
 
         if self._posted(c, started) is not True:
@@ -217,14 +217,19 @@ class CauseTester:
         if key not in self._runs:
             world = _replay(self._world, kept, self._nudges[nudge], self._until, self._laws)
             self._runs[key] = [
-                (c.good, c.created_tick, c.qty) for c in world.contracts.contracts.values()
+                (c.good, c.created_tick, c.qty, c.kind in MOVES_GOODS)
+                for c in world.contracts.contracts.values()
             ]
         return self._runs[key]
 
 
 def _near(posting: _Posting, contract: Contract) -> bool:
-    good, day, _ = posting
-    return good == contract.good and abs(day - contract.created_tick) <= WINDOW
+    good, day, _, moves = posting
+    return (
+        good == contract.good
+        and moves == (contract.kind in MOVES_GOODS)
+        and abs(day - contract.created_tick) <= WINDOW
+    )
 
 
 def _replay(

@@ -103,6 +103,8 @@ def delivered(world: World, holder: str) -> None:
     player = world.players.get(id_of(holder) or "")
     if player is not None:
         assert world.config.players is not None
+        if player.away:  # their standing is in the town they are in, so this earns them only pay
+            return
         limit = job_limit(world, holder)
         assert limit is not None
         player.jobs = min(max(limit, player.jobs) + 1, world.config.players.max_jobs)
