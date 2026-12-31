@@ -5,15 +5,22 @@
 The simulation is deterministic, so a save file is tiny: the full scenario, the player's action
 log and the tick reached. Loading replays the run and checks the resulting state hash against the
 one recorded at save time, so a save also proves that replay is exact.
+
+A world that is being served would rewrite that whole file after every action, which gets slow once
+there are many. So ``RunningFile`` adds one line per change to a second file beside it, ending in
+``.running``, and ``load`` reads both.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
+import secrets
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from questless import __version__
 from questless.config import ScenarioConfig, parse_scenario, to_dict
@@ -21,6 +28,7 @@ from questless.player import apply_action
 from questless.sim.world import World, build_world
 
 FORMAT = "questless-save/1"
+RUNNING_FORMAT = "questless-running/1"
 
 
 class ReplayMismatch(RuntimeError):
@@ -73,7 +81,148 @@ def save(world: World, path: str | Path) -> Path:
 
 
 def load(path: str | Path) -> World:
-    return from_save(json.loads(Path(path).read_text()))
+    """The world in a save, with whatever its running file has added since."""
+    path = Path(path)
+    while True:
+        before = _seen(path)
+        data = json.loads(path.read_text())
+        if isinstance(data, dict) and "running" in data:
+            data = _with_changes(data, running_beside(path))
+        if _seen(path) == before:  # else a server wrote it again in between
+            return from_save(data)
+
+
+def running_beside(path: Path) -> Path:
+    real = Path(os.path.realpath(path))  # a link to a save finds the same one
+    return real.with_name(real.name + ".running")
+
+
+def _seen(path: Path) -> tuple[int, int, int] | None:
+    """What tells this file from another put in its place, or ``None`` if there is none."""
+    try:
+        found = path.stat()
+    except FileNotFoundError:
+        return None
+    return found.st_ino, found.st_size, found.st_mtime_ns
+
+
+def _header(running: Path) -> dict[str, Any] | None:
+    """The first line of a running file, or ``None`` if this isn't one."""
+    try:
+        with running.open("rb") as file:
+            entry = json.loads(file.readline(1000))
+    except (FileNotFoundError, ValueError, RecursionError):
+        return None
+    return entry if isinstance(entry, dict) and entry.get("format") == RUNNING_FORMAT else None
+
+
+def _with_changes(data: dict[str, Any], running: Path) -> dict[str, Any]:
+    """``data`` brought up to date. A running file that carries on from some other save is left
+    alone. A crash can leave the last line half written, so that one is left out if it can't be
+    read."""
+    header = _header(running)
+    if header is None or header.get("id") != data["running"]:
+        return data
+    try:
+        _first, *lines = running.read_bytes().removesuffix(b"\n").split(b"\n")
+    except FileNotFoundError:  # the server has just stopped, and ``load`` will look again
+        return data
+    changes: list[dict[str, Any]] = []
+    for number, line in enumerate(lines, 2):
+        try:
+            entry = json.loads(line)
+            if not isinstance(entry["actions"], list) or not isinstance(entry["tick"], int):
+                raise ValueError
+            changes.append({k: entry[k] for k in ("tick", "actions", "state_hash")})
+        except (ValueError, KeyError, TypeError, RecursionError):
+            if number == len(lines) + 1:
+                break
+            day = changes[-1]["tick"] if changes else data["tick"]
+            raise ValueError(
+                f"{running} is damaged at line {number}. To open the world as it was just "
+                f"before, on day {day}, keep a copy and delete everything from that line on"
+            ) from None
+    if not changes:
+        return data
+    added = [action for change in changes for action in change["actions"]]
+    return {**data, **changes[-1], "actions": data["actions"] + added}
+
+
+class RunningFile:
+    """Keeps a world saved while it runs. It starts with a whole save, then ``add`` writes one line
+    however long the world has been going. To leave a single save again, ``write_whole`` and then
+    ``stop``.
+
+    The save and its running file share a random id, so neither is ever read with another's."""
+
+    def __init__(self, world: World, path: Path) -> None:
+        self.path = Path(os.path.realpath(path))
+        self._beside = running_beside(path)
+        if _seen(self._beside) and self._beside.stat().st_size and not _header(self._beside):
+            raise FileExistsError(f"{self._beside} is some other file, so move it first")
+        self._id = secrets.token_hex(8)
+        write_whole(world, self.path, self._id)
+        part = self._beside.with_name(self._beside.name + ".part")
+        header = json.dumps({"format": RUNNING_FORMAT, "id": self._id}).encode() + b"\n"
+        with part.open("wb") as out:
+            _finish(out, header)
+        os.replace(part, self._beside)  # a new file, so another server's isn't written into
+        self._file = open(self._beside, "ab", buffering=0)  # noqa: SIM115 (open until close)
+        self._written = (world.tick, len(world.actions))
+        self._whole = _seen(self.path)
+        self._size = len(header)
+
+    def intact(self) -> bool:
+        """Whether both files are still as this left them. If somebody has replaced or removed one,
+        nothing added would be found again, so start another ``RunningFile``."""
+        now = _seen(self._beside)
+        mine = (os.fstat(self._file.fileno()).st_ino, self._size)
+        return _seen(self.path) == self._whole and now is not None and now[:2] == mine
+
+    def add(self, world: World) -> None:
+        """Write what has happened since the last call. After an ``OSError`` the file may end in
+        half a line, so start another ``RunningFile``."""
+        new = world.actions[self._written[1] :]
+        entry = {"tick": world.tick, "actions": new, "state_hash": world.state_hash()}
+        line = json.dumps(entry, separators=(",", ":")).encode() + b"\n"
+        if self._file.write(line) != len(line):
+            raise OSError("only part of a line could be written")
+        self._written = (world.tick, len(world.actions))
+        self._size += len(line)
+
+    def holds(self, world: World) -> bool:
+        """Whether everything that has happened was written."""
+        return self._written == (world.tick, len(world.actions))
+
+    def replaced(self) -> bool:
+        """Whether somebody has put another save in this one's place."""
+        return _seen(self.path) not in (None, self._whole)
+
+    def stop(self, *, remove: bool = False) -> None:
+        """Write no more. ``remove`` is for when the save has it all, or is another world's."""
+        self._file.close()
+        if remove:
+            with contextlib.suppress(OSError):  # left behind, it belongs to no save
+                if (_header(self._beside) or {}).get("id") == self._id:
+                    self._beside.unlink()
+
+
+def write_whole(world: World, path: Path, running: str | None = None) -> None:
+    """A whole save. A crash part-way leaves the last good one."""
+    path = Path(os.path.realpath(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    data = to_save(world) | ({"running": running} if running else {})
+    with part.open("wb") as out:
+        _finish(out, json.dumps(data, indent=2).encode() + b"\n")
+    os.replace(part, path)
+
+
+def _finish(out: BinaryIO, data: bytes) -> None:
+    """Write, and wait for the disk: these files are written rarely, and all else rests on them."""
+    out.write(data)
+    out.flush()
+    os.fsync(out.fileno())
 
 
 def from_save(data: dict[str, Any]) -> World:

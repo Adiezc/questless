@@ -21,12 +21,14 @@ questless demo                                        # open the interactive das
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import io
 import json
 import math
 import os
 import shlex
+import signal
 import sys
 import time
 from collections.abc import Sequence
@@ -631,6 +633,8 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"  Add players with POST {server.url}/v1/players (docs/GAME_API.md).")
     print("Press Ctrl+C to stop." + ("" if args.save else " Nothing is saved without --save FILE."))
     sys.stdout.flush()
+    with contextlib.suppress(ValueError):  # only a program's main thread may
+        signal.signal(signal.SIGTERM, signal.default_int_handler)  # stop as Ctrl+C does
     try:
         server.serve_forever()
     except KeyboardInterrupt:

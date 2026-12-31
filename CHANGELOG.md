@@ -17,6 +17,10 @@ All notable changes to this project are documented here. The format follows
   earned, people who haven't had one lately go first, and players share one buying limit. New
   scenario: `shared_town.toml`. Design and test results: [docs/SHARED_WORLDS.md](docs/SHARED_WORLDS.md).
   Existing state hashes are unchanged.
+- `questless serve --save` adds a line per change to a file beside the save, ending in `.running`, instead of
+  writing everything again, so saving stays fast in a world with 100,000 actions. Stopping the server
+  leaves one whole save. Older saves open as before. An older Questless doesn't read the
+  second file, so stop the server before going back to one.
 - `questless serve` for several players. The host's key runs the world and adds players, and each player's
   key only acts as them and never shows other people's coin or trades. `--when-ready` ends the day once
   everyone there is done. New addresses `/v1/players` and `/v1/ready`. Solo worlds answer as before.
