@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Laws that say what they're for. A proposal to change a rule can carry an aim, such as at most 5% of people
+  going hungry, and a number of days. It ends by itself, the world publishes the figures before and
+  during, and `Simulation.law_effect()` replays the run without it to ask whether it was the law. A world can
+  require this with `laws_end_within`. New event `law.ended`, new scenario `proving_town.toml`. Existing
+  state hashes are unchanged.
 - Several players in one world, from Python. A `[players]` table opens a world to a number of people,
   `Simulation.join("ada")` gives each a seat with their own coin, goods, jobs, post and private trades,
   and the action log says who did what. Joining never makes coin. The right to hold several jobs is

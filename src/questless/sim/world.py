@@ -126,6 +126,7 @@ class World:
     proposals: list[Proposal] = field(default_factory=list)  # put to the vote, in order
     rule_changes: list[RuleChange] = field(default_factory=list)  # carried by vote, in order
     original: ScenarioConfig = field(init=False, repr=False)  # the rules it began with
+    ignored_laws: frozenset[str] = frozenset()  # proposals a what-if replay leaves without effect
     # Whether votes and dice act by themselves as days pass. Off in counterfactual replays.
     steers_itself: bool = True
     check_every_tick: bool = True  # conservation check per tick; cheap at prototype scale
@@ -377,8 +378,8 @@ class World:
             **({"founded_guilds": guilds} if (guilds := founded.state(self)) else {}),
             **({"appeals": appeals.state(self)} if self.appeals else {}),
             **({"pressures": [_stated(p) for p in self.pressures]} if self.pressures else {}),
-            **({"proposals": [asdict(p) for p in self.proposals]} if self.proposals else {}),
-            **({"rules": [asdict(c) for c in self.rule_changes]} if self.rule_changes else {}),
+            **({"proposals": [_stated(p) for p in self.proposals]} if self.proposals else {}),
+            **({"rules": [_stated(c) for c in self.rule_changes]} if self.rule_changes else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
             **({"players": players.state(self)} if self.shared else {}),
         }
@@ -388,8 +389,9 @@ class World:
         return hashlib.sha256(blob.encode()).hexdigest()
 
 
-def _stated(used: Pressed) -> dict:
-    # Who steered is left out where a world doesn't say, so those worlds keep their hashes.
+def _stated(used: Pressed | Proposal | RuleChange) -> dict:
+    # What isn't there, such as who steered or a law's end, is left out, so older worlds keep their
+    # hashes.
     return {k: v for k, v in asdict(used).items() if v is not None}
 
 

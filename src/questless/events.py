@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from questless.charter import GUILD_TERMS
 from questless.contracts.model import Status
+from questless.laws import laws
 from questless.sim import players
 from questless.sim.entities import PLAYER
 from questless.sim.institutions import Event as InstitutionEvent
@@ -65,6 +66,7 @@ class EventLog:
         self._caravans = list(world.pending_caravans)
         self._institution_events = 0
         self._rules = 0
+        self._laws_ended: set[str] = set()
         self._guilds_seen: dict[str, tuple[bool, dict[str, Any]]] = {}
         self._purses = _purses(world)
         self._institutions(world)
@@ -160,10 +162,18 @@ class EventLog:
 
     def _rule_changes(self, world: World) -> None:
         for c in rule_record(world)[self._rules :]:
-            data = {k: c[k] for k in ("before", "after", "proposal")}
+            data = {k: c[k] for k in ("before", "after", "proposal", "until") if c[k] is not None}
             text = f"A vote on the rules carried. {c['text']}"
             self._add(c["day"], "rule.changed", c["rule"], text, **data)
         self._rules = len(world.rule_changes)
+        for law in laws(world):
+            if law["ended"] is None or law["proposal"] in self._laws_ended:
+                continue
+            self._laws_ended.add(law["proposal"])
+            how = "is up" if law["status"] == "ended" else "was replaced"
+            text = f"The law from {law['proposal']} {how}. {law['result']}"
+            keys = ("proposal", "status", "became", "aim", "before", "during", "reached")
+            self._add(law["ended"], "law.ended", law["rule"], text, **{k: law[k] for k in keys})
 
     def _guilds(self, world: World) -> None:
         """Guilds that players founded, changed or closed."""

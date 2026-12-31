@@ -172,7 +172,9 @@ players set the same tax, and compare after 30 days.
 
 **W3. Laws that state their purpose.** Each law names the problem it should solve, how that will
 be measured, and when it expires. At the deadline the world publishes the numbers, and people must
-renew, change or drop it. *First version:* one levy with a target and an end date.
+renew, change or drop it. *First version:* one levy with a target and an end date. *Built:* any rule
+players can vote on, with six things to aim at, and a replay that asks whether it was the law
+([STEERING.md](STEERING.md#laws-that-say-what-theyre-for)).
 
 ### Knowledge
 

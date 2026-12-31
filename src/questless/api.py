@@ -29,12 +29,12 @@ from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, persistence, pieces, steering
+from questless import bugreport, laws, persistence, pieces, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
 from questless.charter import GUILD_TERMS
-from questless.config import ScenarioConfig, load_scenario
+from questless.config import ConfigError, ScenarioConfig, load_scenario
 from questless.contracts import causes
 from questless.contracts.model import Contract, Status
 from questless.contracts.provenance import series, verify, verify_chain
@@ -347,11 +347,31 @@ class Simulation:
         itself on the day voting closes, as far as the budget allows (docs/STEERING.md)."""
         return self.act("propose", by=by, pressure=pressure, days=days, why=why, strength=strength)
 
-    def propose_rule(self, by: str, rule: str, value: Any, why: str) -> str:
+    def propose_rule(
+        self,
+        by: str,
+        rule: str,
+        value: Any,
+        why: str,
+        aim: dict[str, Any] | None = None,
+        days: int | None = None,
+    ) -> str:
         """Ask for one of the world's rules to change, such as ``town.market_tax``, where
         ``[steering.vote.rules]`` allows it; returns the proposal's id. If it carries, it holds from
-        when the day voting closes runs (docs/STEERING.md)."""
-        return self.act("propose_rule", by=by, rule=rule, value=value, why=why)
+        when the day voting closes runs (docs/STEERING.md).
+        An ``aim`` and ``days`` make it a law that ends by itself and is judged on its aim."""
+        extra = {k: v for k, v in (("aim", aim), ("days", days)) if v is not None}
+        return self.act("propose_rule", by=by, rule=rule, value=value, why=why, **extra)
+
+    def law_effect(self, proposal: str) -> laws.LawEffect:
+        """Whether a law with an aim made the difference: the run replayed with and without it,
+        several times each. Seven replays up to the day it ended, so it can take seconds. Raises
+        ``NotReplayable`` like ``verify``."""
+        self._replayed()
+        try:
+            return laws.effect(self.world, proposal)
+        except ConfigError as exc:
+            raise ActionError(str(exc)) from exc
 
     def vote(self, by: str, proposal: str, yes: bool) -> str:
         return self.act("vote", by=by, proposal=proposal, yes=yes)
@@ -368,6 +388,7 @@ class Simulation:
             "rules_by_vote": steering.rules_by_vote(self.world),
             "rights": steering.rights(self.world),
             "rule_changes": steering.rule_record(self.world),
+            "laws": laws.laws(self.world),
         }
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:

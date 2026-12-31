@@ -362,10 +362,18 @@ def propose(
         raise ActionError(str(exc)) from exc
 
 
-def propose_rule(world: World, by: str, rule: str, value: Any, why: str) -> str:
+def propose_rule(
+    world: World,
+    by: str,
+    rule: str,
+    value: Any,
+    why: str,
+    aim: dict[str, Any] | None = None,
+    days: int | None = None,
+) -> str:
     """In a world whose rules can be voted on, ask for one to change. Returns the proposal's id."""
     try:
-        return steering.propose_rule(world, by, rule, value, why).id
+        return steering.propose_rule(world, by, rule, value, why, aim, days).id
     except ConfigError as exc:
         raise ActionError(str(exc)) from exc
 
