@@ -15,6 +15,7 @@ uv run questless run campaign_town --story scenarios/stories/the_closing_pass.to
 uv run questless run council_station
 uv run questless run wild_town
 uv run questless run voting_town
+uv run questless run proving_town
 ```
 
 ## Choose who decides
@@ -177,6 +178,61 @@ These rights only limit votes. They don't promise anyone a living: a levy of 5% 
 coin someone holds above the free amount in two weeks, if they earn nothing. If people vote every tax
 down to nothing, the town can run out of coin to pay its guards.
 
+## Laws that say what they're for
+
+A proposal to change a rule can say what it should achieve and for how long. If it carries, the rule
+changes for that many days and then goes back by itself. The world publishes the figures from before and
+during, so people can look at them and vote again.
+
+```python
+sim.propose_rule(
+    "ana", "town.guard_wage", 12, "Better paid guards will keep the road open.",
+    aim={"measure": "hungry", "at_most": 0.05}, days=30,
+)
+```
+
+An aim is one of these, with `at_most` or `at_least`. All are shares from 0 to 1, except the price.
+
+| `measure` | What is averaged over the days the law holds |
+|---|---|
+| `hungry` | People who go without something they need each day |
+| `idle` | People with no work |
+| `unpaid_wages` | Guards' wages the town couldn't pay |
+| `richest_tenth` | Coin held by the richest tenth |
+| `price` | The price of a `good`, in coin |
+| `shortage` | Demand for a `good` from people who could pay, left unmet |
+
+A world can insist on it. With `laws_end_within = 90` under `[steering.vote]`, every law needs an aim and
+ends within 90 days. The one exception is a vote to drop a law early and put the lasting rule back.
+
+- **To renew a law,** propose it again while it holds, early enough for the vote to be counted before it
+  ends. A later vote on the same rule replaces the law that holds, and the replaced one doesn't come back.
+- **When it ends,** the rule goes back to the last change that was voted in for good, or to how the
+  world began.
+- **To see how it's doing,** read `sim.steering()["laws"]`: the average over as many days before as the law is meant to
+  last (fewer if the world is younger), the average so far, and whether the aim was `reached`.
+
+### Was it the law?
+
+Reaching the aim doesn't mean the law did it. Here is what happens in `proving_town`, where bandits cut
+the road from day 15 to day 34. On day 37 people propose the law above, and it holds from day 40 to 69:
+
+| | Before | While it held |
+|---|---|---|
+| People going without | 25.57% | 0% |
+
+The aim was reached. But the bandits had already gone, and `sim.law_effect("P-0001")` says so:
+
+> People going without, on average over 30 days: 0% with the law, 0% without it. The law changed nothing here.
+
+It replays the run with the law and without it, four times each, with tiny changes to what the town
+makes. If the law's runs all beat the others, or all fall short of them, it says that. If the two groups
+overlap, it says nobody can tell. A law proposed on day 17 to raise the tax on sales to 20% for 60 days gives
+13.12% to 14.27% with it and 12.2% to 13.07% without: every run did worse with the law.
+
+Four runs each is a small sample, and they all share the same town and the same trouble. So the answer is
+about this run, not about whether such a law is a good idea in general.
+
 ## Chance
 
 Each day has an `a_day` chance of a pressure, picked evenly from the list, with a random length and
@@ -230,6 +286,8 @@ Over HTTP, use the actions `press`, `propose`, `propose_rule` and `vote`, and `G
 
 - Votes can't change `[steering]` itself: who votes, how votes are counted, or which rights are protected.
   Whoever runs the server can still change the world file, so the handover is a public promise, not a lock.
+- `law_effect` leaves out one law at a time. What players did is repeated as it was, although without the
+  law they might have acted differently.
 - The higher tax bands of a world with several (`levy_brackets`), the dues of the world's own guilds and the terms of
   institutions already open can't be voted on.
 - A quest's causes name what went wrong, never a law. If a tax the players chose helped bring a quest

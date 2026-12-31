@@ -88,6 +88,8 @@ src/questless/
   story.py             the story desk: pressures, their budget, and story plans
   steering.py          who decides on pressures: studio, campaign dice, votes, anyone, chance;
                        votes on taxes and laws, and the rights no vote can remove
+  aims.py              what a law can aim at, and how it's measured
+  laws.py              laws with an aim: how they did, and whether it was the law
   tales.py             the most dramatic true stories in a run, told from quest records
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)

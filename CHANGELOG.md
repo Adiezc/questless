@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Laws that say what they're for. A proposal to change a rule can carry an aim, such as at most 5% of people
+  going hungry, and a number of days. It ends by itself, the world publishes the figures before and
+  during, and `Simulation.law_effect()` replays the run without it to ask whether it was the law. A world can
+  require this with `laws_end_within`. New event `law.ended`, new scenario `proving_town.toml`. Existing
+  state hashes are unchanged.
 - Pirate crews. A new duty, `raids`, for any institution: a crew robs goods on their way to market,
   owners can pay to get them back, and the guards save more when they're fed and armed. Quests name
   raids as a cause. Players can join or found one only where the world's law sets `players_may_raid`.

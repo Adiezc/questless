@@ -35,6 +35,7 @@ from dataclasses import asdict, dataclass, field, replace
 from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
+from questless.aims import Aim, aim_dict, in_words, parse_aim
 from questless.config import (
     ConfigError,
     _fraction,
@@ -142,6 +143,8 @@ class Vote:
     pressures: bool = True  # whether pressures can be put to the vote, or only rules
     rules: Mapping[str, tuple[Any, Any]] = field(default_factory=dict)  # rule -> lowest, highest
     rights: tuple[str, ...] = ()  # which of RIGHTS hold; only means something with rules
+    # If set, a change must say what it aims at, and ends by itself within this many days.
+    laws_end_within: int | None = None
     window: Window = Window()
 
 
@@ -187,17 +190,21 @@ class PressureProposal(Proposal):
 class RuleProposal(Proposal):
     rule: str
     value: Any  # what it would become
+    aim: Aim | None = None  # what it should achieve...
+    days: int | None = None  # ...and for how long it holds. Both or neither.
 
 
 @dataclass(frozen=True)
 class RuleChange:
-    """A rule the players changed. It holds from when day ``tick`` runs."""
+    """A rule the players changed. It holds from when day ``tick`` runs, for good or until day
+    ``until`` runs. A later change to the same rule replaces it."""
 
     tick: int
     rule: str
     before: Any
     after: Any
     proposal: str
+    until: int | None = None
 
 
 @dataclass(frozen=True)
@@ -299,6 +306,7 @@ def _vote(table: Any, where: str) -> Vote:
             "pressures",
             "rules",
             "rights",
+            "laws_end_within",
             *_WINDOW,
         },
     )
@@ -330,6 +338,9 @@ def _vote(table: Any, where: str) -> Vote:
         )
     if "rights" in table and not rules:
         raise ConfigError(f"{where}.rights: only mean something with {where}.rules")
+    ends = table.get("laws_end_within")
+    if ends is not None and not rules:
+        raise ConfigError(f"{where}.laws_end_within: only means something with {where}.rules")
     return Vote(
         voting_days=_pos_int(table["voting_days"], f"{where}.voting_days"),
         majority=_majority(table.get("majority", 0.55), f"{where}.majority"),
@@ -342,6 +353,7 @@ def _vote(table: Any, where: str) -> Vote:
         pressures=pressures,
         rules=rules,
         rights=_rights(table.get("rights", list(RIGHTS)), f"{where}.rights") if rules else (),
+        laws_end_within=None if ends is None else _pos_int(ends, f"{where}.laws_end_within"),
         window=_window(table, where),
     )
 
@@ -509,6 +521,8 @@ def steering_dict(steering: SteeringConfig) -> dict[str, Any]:
             table["rules"] = {rule: list(limits) for rule, limits in rules.rules.items()}
             if not table["rules"]:
                 del table["rules"], table["rights"]
+            if rules.laws_end_within is None:
+                del table["laws_end_within"]
         table = {k: list(v) if isinstance(v, tuple) else v for k, v in table.items()}
         table["first_day"] = window["first_day"]
         if window["last_day"] is not None:
@@ -687,8 +701,18 @@ def propose(
     return made
 
 
-def propose_rule(world: World, by: str, rule: str, value: Any, why: str) -> RuleProposal:
-    """Put a change to one of the world's rules to the vote, within the limits it publishes."""
+def propose_rule(
+    world: World,
+    by: str,
+    rule: str,
+    value: Any,
+    why: str,
+    aim: Mapping[str, Any] | None = None,
+    days: int | None = None,
+) -> RuleProposal:
+    """Put a change to one of the world's rules to the vote, within the limits it publishes. With an
+    ``aim`` and ``days`` it is a law that says what it's for and ends by itself (questless.laws).
+    Proposing it again while it holds renews it."""
     from questless.story import LONGEST_REASON, _text
 
     rules = _voting(world)
@@ -705,7 +729,19 @@ def propose_rule(world: World, by: str, rule: str, value: Any, why: str) -> Rule
         raise ConfigError(
             f"{rule_name(world, rule)}: this world allows {_said(rule, low)} to {_said(rule, high)}"
         )
-    if value == rule_now(world.config, rule):
+    if (aim is None) != (days is None):
+        raise ConfigError("a law that ends needs both an aim and days")
+    goal = None if aim is None else parse_aim(world, aim)
+    days = None if days is None else _pos_int(days, "days")
+    now, lasting = published_value(world, rule), lasting_value(world, rule)
+    longest = rules.laws_end_within
+    puts_back = days is None and value == lasting
+    if longest is not None and not puts_back and (days is None or days > longest):
+        raise ConfigError(
+            f"here a law must have an aim and end within {_days(longest)}, unless it only puts "
+            "back the lasting rule"
+        )
+    if value == now and not _temporary(world, rule):
         raise ConfigError(f"{rule_name(world, rule)}: it is {_said(rule, value)} already")
     why = _text(why, "why", LONGEST_REASON)
     _one_at_a_time(world, by)
@@ -717,6 +753,8 @@ def propose_rule(world: World, by: str, rule: str, value: Any, why: str) -> Rule
         rule=rule,
         value=value,
         why=why,
+        aim=goal,
+        days=days,
     )
     world.proposals.append(made)
     return made
@@ -776,7 +814,9 @@ def change_rule(world: World, proposal: str) -> RuleChange:
         raise ConfigError(f"{p.id} has no rule change to carry out today")
     if p is not waiting[0]:
         raise ConfigError(f"{waiting[0].id} was proposed first, so it goes first")
-    change = RuleChange(world.tick, p.rule, rule_now(world.config, p.rule), p.value, p.id)
+    until = None if p.days is None else world.tick + p.days
+    before = published_value(world, p.rule)
+    change = RuleChange(world.tick, p.rule, before, p.value, p.id, until)
     enact(world, change)
     return change
 
@@ -784,8 +824,48 @@ def change_rule(world: World, proposal: str) -> RuleChange:
 def enact(world: World, change: RuleChange) -> None:
     """Make a decided change. ``world.config`` holds the rules in force; ``world.original`` keeps
     the ones the world began with, which is what a save or a replay starts from."""
-    world.config, _ = _with_rule(world.config, change.rule, change.after, change.rule)
     world.rule_changes.append(change)
+    _apply(world, change.rule, world.tick)
+
+
+def lapse(world: World) -> None:
+    """As a day runs, put back every rule whose law is up. Not an action: when a law ends was
+    settled by the vote, so any replay does the same."""
+    for rule in sorted({c.rule for c in world.rule_changes if c.until == world.tick}):
+        _apply(world, rule, world.tick + 1)
+
+
+def _apply(world: World, rule: str, day: int) -> None:
+    value = _standing(world, rule, day, world.ignored_laws)
+    world.config, _ = _with_rule(world.config, rule, value, rule)
+
+
+def _standing(world: World, rule: str, day: int, ignored: frozenset[str] = frozenset()) -> Any:
+    """What the votes make of a rule. The latest change decides; once its days are up, the rule goes
+    back to the last change that was for good, or to how the world began. ``day`` is today until
+    the day has run, and then the next one."""
+    changes = [c for c in world.rule_changes if c.rule == rule and c.proposal not in ignored]
+    if changes and (changes[-1].until is None or day <= changes[-1].until):
+        return changes[-1].after
+    lasting = [c.after for c in changes if c.until is None]
+    return lasting[-1] if lasting else rule_now(world.original, rule)
+
+
+def published_value(world: World, rule: str) -> Any:
+    """The rule in force as everybody knows it. A replay that leaves a law out still publishes it,
+    so what people propose and vote on afterwards stays the same."""
+    return _standing(world, rule, world.tick)
+
+
+def lasting_value(world: World, rule: str) -> Any:
+    """What a rule goes back to when no law with an end holds."""
+    ending = frozenset(c.proposal for c in world.rule_changes if c.until is not None)
+    return _standing(world, rule, world.tick, ending)
+
+
+def _temporary(world: World, rule: str) -> bool:
+    last = next((c for c in reversed(world.rule_changes) if c.rule == rule), None)
+    return last is not None and last.until is not None and world.tick <= last.until
 
 
 def _reaches(part: int, share: float, whole: int) -> bool:
@@ -851,6 +931,7 @@ def take_turn(world: World) -> None:
             apply_action(world, action, **args)
         except ActionError:
             continue  # carried or rolled, but the world can't afford it or has enough going on
+    lapse(world)  # after the votes, so a law renewed on its last day carries on
 
 
 # --- what everyone may read ---------------------------------------------------------------------
@@ -902,7 +983,10 @@ def _say_rules(world: World, r: Vote) -> str:
     if not r.rules:
         return ""
     names = ", ".join(rule_name(world, rule).lower() for rule in r.rules)
-    return f" They {'can also change' if r.pressures else 'vote only on'} these rules: {names}."
+    text = f" They {'can also change' if r.pressures else 'vote only on'} these rules: {names}."
+    if r.laws_end_within is not None:
+        text += f" A law must say what it aims at, and ends within {_days(r.laws_end_within)}."
+    return text
 
 
 def _when(window: Window) -> str:
@@ -964,24 +1048,27 @@ def rule_record(world: World) -> list[dict[str, Any]]:
     out = []
     for c in world.rule_changes:
         p = _proposal(world, c.proposal)
-        after = _said(c.rule, c.after)
-        change = (
-            f"stays {after}" if c.before == c.after else f"{_said(c.rule, c.before)} to {after}"
-        )
-        text = f"{rule_name(world, c.rule)}: {change}."
         out.append(
             {
                 "day": c.tick,
                 "rule": c.rule,
                 "before": c.before,
                 "after": c.after,
-                "text": text,
+                "text": rule_text(world, c),
+                "until": c.until,
                 "proposal": c.proposal,
                 "by": p.by,
                 "why": p.why,
             }
         )
     return out
+
+
+def rule_text(world: World, c: RuleChange) -> str:
+    after = _said(c.rule, c.after)
+    change = f"stays {after}" if c.before == c.after else f"{_said(c.rule, c.before)} to {after}"
+    until = "" if c.until is None else f", until day {c.until}"
+    return f"{rule_name(world, c.rule)}: {change}{until}."
 
 
 def _days(n: int) -> str:
@@ -999,8 +1086,12 @@ def proposals(world: World) -> list[dict[str, Any]]:
             asks = {"pressure": p.pressure, "days": p.days, "strength": p.strength}
         else:
             assert isinstance(p, RuleProposal)
-            text = f"{rule_name(world, p.rule)}: {_said(p.rule, p.value)}."
-            asks = {"rule": p.rule, "value": p.value, "text": text}
+            text = f"{rule_name(world, p.rule)}: {_said(p.rule, p.value)}"
+            asks = {"rule": p.rule, "value": p.value}
+            if p.aim is not None and p.days is not None:
+                text += f", for {_days(p.days)}. Aim: {in_words(p.aim)}"
+                asks |= {"aim": aim_dict(p.aim), "days": p.days}
+            asks["text"] = f"{text}."
         shown = {
             "id": p.id,
             "by": p.by,
