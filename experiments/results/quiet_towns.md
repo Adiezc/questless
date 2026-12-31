@@ -125,3 +125,127 @@ two_stations, cryos:            in full     quiet  seed to seed
   shield_cells price            70.51     47.20     ± 24.75
   coin                       22312.50  26864.25     ± 1813.94
 ```
+
+## Quiet from day 60 instead (`close --after 60`, means over days 90 to 480)
+
+```
+three_valleys, anvil:            in full     quiet  seed to seed
+  hungry a day                   1.25      0.63     ± 2.02
+  food made                     95.64     89.06     ± 2.86
+  food used                     91.98     93.12     ± 2.47
+  food came in                   2.45      4.04     ± 0.56
+  food went out                  6.02      0.00     ± 1.46
+  food price                     3.34      3.56     ± 0.16
+  iron_ore made                  7.07     10.82     ± 3.21
+  iron_ore used                  7.54     15.46     ± 4.00
+  iron_ore came in               1.00      4.64     ± 0.65
+  iron_ore went out              0.51      0.00     ± 0.36
+  iron_ore price                 7.42      9.10     ± 2.31
+  tools made                     2.60      5.16     ± 1.34
+  tools used                     3.76      5.13     ± 1.08
+  tools came in                  1.16      0.01     ± 0.61
+  tools price                   44.70     19.43     ± 11.32
+  weapons made                   0.78      1.72     ± 0.45
+  weapons used                   1.35      1.64     ± 0.24
+  weapons came in                0.55      0.00     ± 0.25
+  weapons went out               0.01      0.07     ± 0.01
+  weapons price                 61.48     28.29     ± 14.21
+  coin                       12888.00   9812.50     ± 2884.81
+
+three_valleys, stonepit:            in full     quiet  seed to seed
+  hungry a day                   2.55      0.00     ± 2.90
+  food made                     76.70     70.01     ± 4.07
+  food used                     91.56    102.00     ± 5.82
+  food came in                  15.02     32.00     ± 2.48
+  food went out                  0.13      0.00     ± 0.25
+  food price                     3.98      3.89     ± 0.14
+  iron_ore made                 19.48     32.85     ± 5.46
+  iron_ore used                 14.96     20.74     ± 4.95
+  iron_ore came in               0.09      0.00     ± 0.24
+  iron_ore went out              4.52     12.10     ± 1.39
+  iron_ore price                 7.49      5.84     ± 1.09
+  tools made                     4.60      7.39     ± 1.59
+  tools used                     3.75      6.49     ± 0.80
+  tools came in                  0.16      0.00     ± 0.24
+  tools went out                 1.00      0.92     ± 0.63
+  tools price                   33.24     15.50     ± 9.75
+  weapons made                   1.92      1.98     ± 0.63
+  weapons used                   1.54      1.72     ± 0.23
+  weapons came in                0.11      0.00     ± 0.15
+  weapons went out               0.51      0.25     ± 0.25
+  weapons price                 49.28     22.95     ± 13.60
+  coin                       19720.00  23672.75     ± 3326.52
+
+hard_winter, anvil:            in full     quiet  seed to seed
+  hungry a day                   2.94      0.70     ± 2.62
+  food made                     92.80     87.42     ± 6.05
+  food used                     89.81     93.18     ± 3.19
+  food came in                   3.17      5.75     ± 1.39
+  food went out                  6.06      0.00     ± 2.48
+  food price                     3.39      3.50     ± 0.25
+  iron_ore made                  4.14     10.79     ± 3.55
+  iron_ore used                  2.64     14.82     ± 3.10
+  iron_ore came in               0.10      4.03     ± 0.15
+  iron_ore went out              1.62      0.00     ± 0.77
+  iron_ore price                 5.11      8.83     ± 3.30
+  tools made                     1.06      4.85     ± 1.20
+  tools used                     2.89      4.92     ± 1.13
+  tools came in                  1.85      0.08     ± 0.62
+  tools price                   51.31     18.87     ± 10.16
+  weapons made                   0.18      1.71     ± 0.24
+  weapons used                   1.16      1.61     ± 0.37
+  weapons came in                1.00      0.00     ± 0.29
+  weapons went out               0.00      0.11     ± 0.00
+  weapons price                 68.41     29.04     ± 10.96
+  coin                        9132.38  10211.62     ± 1136.72
+
+hard_winter, stonepit:            in full     quiet  seed to seed
+  hungry a day                   1.33      0.04     ± 0.82
+  food made                     77.83     73.34     ± 2.95
+  food used                     93.11    101.83     ± 4.00
+  food came in                  15.97     28.49     ± 3.53
+  food went out                  0.37      0.00     ± 0.90
+  food price                     4.11      4.30     ± 0.19
+  iron_ore made                 20.79     30.63     ± 5.41
+  iron_ore used                 18.59     19.26     ± 4.95
+  iron_ore came in               0.63      0.00     ± 0.26
+  iron_ore went out              2.61     11.52     ± 0.88
+  iron_ore price                 8.15      5.33     ± 0.85
+  tools made                     5.66      6.90     ± 1.59
+  tools used                     3.95      6.23     ± 0.70
+  tools went out                 1.68      0.72     ± 0.95
+  tools price                   35.03     16.60     ± 9.70
+  weapons made                   2.42      1.82     ± 0.62
+  weapons used                   1.52      1.69     ± 0.19
+  weapons went out               0.91      0.14     ± 0.42
+  weapons price                 51.94     23.94     ± 13.91
+  coin                       22517.88  22272.88     ± 1784.74
+
+two_stations, cryos:            in full     quiet  seed to seed
+  hungry a day                   0.91      0.00     ± 1.44
+  oxygen made                  103.17    106.98     ± 6.51
+  oxygen used                   98.94    101.00     ± 2.91
+  oxygen came in                 2.14      0.00     ± 1.36
+  oxygen went out                6.56      6.37     ± 2.95
+  oxygen price                   4.05      3.41     ± 0.87
+  ice made                     102.31    107.64     ± 6.35
+  ice used                     103.17    106.98     ± 6.51
+  ice came in                    4.04      0.46     ± 1.86
+  ice went out                   3.68      1.39     ± 1.53
+  ice price                      2.94      2.71     ± 0.29
+  ore made                      10.09     11.09     ± 5.09
+  ore used                      12.23     13.64     ± 6.10
+  ore came in                    2.24      2.57     ± 1.12
+  ore price                     10.25     29.71     ± 0.86
+  parts made                     6.12      6.82     ± 3.05
+  parts used                     4.89      4.97     ± 2.03
+  parts came in                  0.05      0.00     ± 0.14
+  parts went out                 1.22      1.83     ± 0.93
+  parts price                   40.35     23.89     ± 14.53
+  shield_cells made              0.82      1.35     ± 0.58
+  shield_cells used              0.88      1.37     ± 0.53
+  shield_cells came in           0.09      0.02     ± 0.09
+  shield_cells went out          0.07      0.00     ± 0.08
+  shield_cells price            67.73     43.75     ± 21.60
+  coin                       22312.50  26380.75     ± 1813.94
+```

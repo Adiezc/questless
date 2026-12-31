@@ -6,7 +6,8 @@ A town in full works out what each person makes, eats, buys and sells. A quiet o
 people own in one account and repeats what the town did on an average day of its last ``DAYS``
 days in full, as far as its stocks allow:
 
-- output follows shocks and prices, as people's effort does, and stops when stocks pile up;
+- output follows prices and what happens to its sites (not roads inside the town, nor rumours),
+  as people's effort does, and stops when stocks pile up;
 - crafters need their inputs, and people eat only what there is;
 - trading houses buy from and sell to the common stock, and prices move by the usual rule;
 - the town takes and spends about as much as it did.
@@ -33,8 +34,9 @@ if TYPE_CHECKING:
 
 DAYS = 30  # days in full a town needs before it can fall quiet
 MOST = 120  # and the most that habits are read from
-# What can still be done to a quiet town: trade, trouble, and waking it.
-ALLOWED = frozenset({"wagon_in", "wagon_out", "fund", "shock", "press", "wake"})
+# What can still be done to a quiet town: trade, trouble, waking it, and
+# joining, which the realm follows by waking it.
+ALLOWED = frozenset({"join", "wagon_in", "wagon_out", "fund", "shock", "press", "wake"})
 FOLK = "townsfolk"  # holds everybody's things while the town is quiet
 
 
@@ -80,8 +82,15 @@ def why_not(world: World) -> str | None:
         return "a player runs a guild there"
     if any(c.accepted_by for c in world.contracts.live()):
         return "somebody is doing a job for it"
+    done = world.contracts.contracts.values()
+    if any(c.outcome.get("before") and c.outcome.get("after") is None for c in done):
+        return "what a finished job changed there is still being measured"
     if len(world.stats) < DAYS or any(s.quiet for s in world.stats[-DAYS:]):
         return f"it needs {DAYS} days in full first"
+    days = _last_full(world)
+    for site in sorted({npc.site for npc in world.npcs_in_order()}):
+        if sum(world.modifiers.site_output(site, d.tick) for d in days) < DAYS / 3:
+            return f"the {site} has hardly worked lately, so what it usually makes isn't known"
     return None
 
 
@@ -115,12 +124,18 @@ def wake(world: World) -> None:
             _move(world, FOLK, account, asset, share, "wakes")
 
 
-def _habits(world: World) -> Habits:
+def _last_full(world: World) -> list[TickStats]:
+    """The days in full since the town last woke, at most ``MOST``."""
     days: list[TickStats] = []
     for d in reversed(world.stats[-MOST:]):
         if d.quiet:
             break
-        days.insert(0, d)
+        days.append(d)
+    return days[::-1]
+
+
+def _habits(world: World) -> Habits:
+    days = _last_full(world)
     n = len(days)
 
     def mean(values: Any) -> float:

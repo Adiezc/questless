@@ -629,9 +629,9 @@ class Realm:
                 )
         start = self.config.start
         args = {"player_id": player_id, **({"with_role": True} if with_role else {})}
+        self.towns[start]._apply(None, "join", args)
         if self.towns[start].world.quiet is not None:
             self._wake(start)
-        self.towns[start]._apply(None, "join", args)
         self.actions.append({"tick": self.day, "town": start, "action": "join", "args": args})
         self.people[player_id] = Person(start)
         return PlayerInRealm(self, player_id)
@@ -749,7 +749,7 @@ class Realm:
         busy = {
             t for p in self.people.values() for t in (p.here, p.trip.to if p.trip else None) if t
         }
-        for _ in range(rules.near):
+        for _ in range(min(rules.near, len(self.towns))):
             busy |= {r.other(t) for t in busy for r in self._routes_of(t)}
         for town_id, town in self.towns.items():
             if town_id in busy:

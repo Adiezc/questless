@@ -146,14 +146,17 @@ towns and too much for hundreds. With a `[quiet]` table, a town that no player h
 days **falls quiet**. Near means in it, on the way to it, or within `near` roads of either.
 
 A quiet town keeps everything people own in one account and repeats an average day of its last 120 days in
-full. Its output still follows shocks and prices, crafters still need their inputs, people eat only what
+full. Its output still follows prices and shocks that hit its sites, crafters still need their inputs, people eat only what
 there is, and trading houses go on buying and selling there. Nobody's own story goes on: open quests are withdrawn,
 no new ones are posted, and no one changes trade.
+Rumours and trouble on the roads inside the town change nothing there until it wakes.
 
 It **wakes** before the player gets there. Everyone gets back the share of each thing they had, so no unit is
 gained or lost, and quests start again once people have waited long enough for something.
 
-- A town needs 30 days in full first, also after waking.
+- A town needs 30 days in full first, also after waking. One whose mine or fields have hardly worked in the
+  last 120 days waits until it is known what they usually make.
+- A quest posted after waking compares with the town's last days in full, never with quiet ones.
 - It stays in full while a player holds a job from it or runs a guild there, or if it has institutions,
   claims, legitimacy or a `[steering]` table, which need every person.
 - Falling quiet and waking are in the town's log, so a town still replays and its quests still verify alone.
@@ -234,16 +237,21 @@ These are two example realms, tuned so that no town is comfortable alone, and no
 ### Quiet towns against towns in full
 
 [`experiments/quiet_towns.py`](../experiments/quiet_towns.py) runs three realms from the same 8 seeds, in full and with the
-other towns quiet from day 120, for 480 days. All figures: [quiet_towns.md](../experiments/results/quiet_towns.md).
+other towns quiet from day 120, for 480 days. Figures: [quiet_towns.md](../experiments/results/quiet_towns.md).
 
 - **Time:** a ring of 300 towns takes 2.07 s a day in full and 0.23 s with 297 of them quiet.
 - **Close:** what people eat is within 7%, the price of the staple within 8%, and what the town makes of it
   within 12%. Hungry people a day differ by one or two in a hundred.
-- **Not close:** what crosses the roads, which can be a few times more or less for a single good, and the prices of
-  tools and weapons, which drift by up to 60%. A town's coin ends up to 28% away.
+- **Not close:** what crosses the roads, which for a single good can stop or be many times more, how much ore, tools
+  and weapons a town makes (up to double, and more for the rarest), and the prices of tools and weapons, which drift
+  by up to 60%. A town's coin ends up to 28% away.
 - **Why:** a quiet town stays as it was, while one in full goes on changing trades and settling
   down. The earlier it falls quiet, the bigger the gap: after 60 days instead of 120, tools in the
   two valley realms cost about half what they should. So `after` is 120 unless you say otherwise.
+
+- **After waking:** expect more quests for a while. In Three Valleys, two towns that had been quiet for about 80
+  days posted 82 between them in the next 60 days over 8 seeds, against 27 in the same towns never quiet. One
+  seed made up almost half of the 82. The likely reason is that a quiet town makes too many tools and then drops back.
 
 Use quiet towns for the background of a big world, and don't draw conclusions about tools or trade from one.
 

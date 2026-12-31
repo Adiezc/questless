@@ -16,6 +16,7 @@ from questless.config import ConfigError, load_scenario, to_dict
 from questless.contracts.causes import _imports_fell, _Walk
 from questless.contracts.model import Status
 from questless.contracts.provenance import measure
+from questless.metrics import timeseries
 from questless.persistence import ReplayMismatch, replay
 from questless.player import ActionError, apply_action
 from questless.realm import FundConfig, Shipment, load_realm, parse_realm, realm_dict, with_seed
@@ -1189,3 +1190,77 @@ def test_a_quiet_town_stays_close_to_what_it_was(data):
             made.append(sum(s.produced["food"] for s in days))
         assert eaten[1] == pytest.approx(eaten[0], rel=0.1)
         assert made[1] == pytest.approx(made[0], rel=0.15)
+
+
+def test_a_refused_join_changes_nothing(data):
+    realm = quiet_realm(data, players={"places": 1, "buy_share_each": 0.1})
+    realm.step(30)
+    before = realm.state_hash()
+    for name in ("Not An Id", "chance"):
+        with pytest.raises(ActionError):
+            realm.join(name)
+    assert realm.state_hash() == before and asleep(realm) == set(realm.towns)
+    realm.join("ada").travel("stonepit")
+    realm.step(45)
+    assert "harrow" in asleep(realm)
+    before = realm.state_hash()
+    with pytest.raises(ActionError, match="full"):
+        realm.join("ben")
+    assert realm.state_hash() == before
+    assert Realm.from_save(realm.to_save()).state_hash() == before
+
+
+def test_a_town_whose_mine_has_been_shut_all_along_waits_to_fall_quiet(data):
+    realm = quiet_realm(data)
+    args = {"effect": "site_output", "site": "mine", "factor": 0.0, "duration": 45, "name": "Flood"}
+    realm.town("stonepit")._apply(None, "shock", args)
+    realm.step(50)
+    assert asleep(realm) == {"anvil"}
+    realm.step(30)
+    town = realm.town("stonepit").world
+    assert town.quiet is not None and town.quiet.habits.makes["mine"]
+
+
+def test_quests_after_waking_compare_with_days_in_full(data):
+    realm = quiet_realm(data)
+    realm.step(60)
+    args = {"effect": "site_output", "site": "mine", "factor": 0.0, "duration": 60, "name": "Flood"}
+    town = realm.town("stonepit")
+    town._apply(None, "shock", args)
+    realm.step(5)
+    realm.travel("stonepit")
+    realm.step(45)
+    quiet_days = {s.tick for s in town.world.stats if s.quiet}
+    assert quiet_days == set(range(30, 66))
+    baselines = [
+        ev.baseline_measure
+        for c in town.contracts()
+        for ev in c.provenance.chain
+        if ev.kind in ("production_drop", "imports_fell", "input_shortage", "price_spike")
+        and c.created_tick > 66
+    ]
+    assert baselines and all(tick < 30 for _, tick in baselines)
+    assert "Flood" in str([s.name for s in town.world.modifiers.shocks])
+    assert not any(town.audit().values())
+
+
+def test_a_withdrawn_quest_and_the_figures_say_the_town_is_quiet(data):
+    realm = quiet_realm(data, after=500)
+    town = realm.town("stonepit")
+    town.events()  # follow it from here
+    realm.step(30)
+    while not town.contracts("open"):
+        realm.step(1)
+    gini = town.world.stats[-1].coin_gini
+    town._apply(None, "fall_quiet", {})
+    realm.step(2)
+    assert any("gone quiet" in e["text"] for e in town.events())
+    shown = timeseries(town.world)
+    assert shown["transport"]["capacity"][-1] is None and shown["transport"]["capacity"][0] > 0
+    assert town.world.stats[-1].coin_gini == gini > 0
+
+
+def test_near_can_be_more_than_there_are_roads(data):
+    realm = quiet_realm(data, near=10**9)
+    realm.step(31)
+    assert asleep(realm) == set()

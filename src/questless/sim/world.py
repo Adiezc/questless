@@ -239,7 +239,10 @@ class World:
         self._next_day()
 
     def _end_day(self, stats: TickStats) -> None:
-        """What is left of a quiet day."""
+        """What is left of a quiet day. Who owns what is known only as it was."""
+        stats.coin_gini = self.stats[-1].coin_gini
+        stats.coin_top10_share = self.stats[-1].coin_top10_share
+        stats.wealth_gini = self.stats[-1].wealth_gini
         self.landed.clear()
         self.came_in.clear()
         self.went_out.clear()
