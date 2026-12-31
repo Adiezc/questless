@@ -120,8 +120,8 @@ towns cut off, with roads, and with roads and a common fund. These are medians, 
 - **Roads alone can ruin a town in the long run.** A town that buys more than it sells runs out of coin. Then it
   can't pay its guards, and people can't buy the food that arrives. After two years Anvil was hungrier than with
   no road at all, and guards in Anvil and Meridian had missed over 60,000 coin in wages.
-- **Sharing taxes fixes most of that.** With a common fund the median run paid every wage. The poorer towns still
-  end with less coin than they began with.
+- **Sharing taxes fixes most of that.** With a common fund the median run paid every wage, but not every run
+  did: in the worst, Anvil ended with 39% of its coin. The poorer towns still end with less than they began with.
 - **Trade can hurt a town at first.** Anvil could nearly feed itself, and with roads it had more than three times the
   hungry days in its first 120 days. We haven't traced why.
 - **Quests move rather than disappear.** Adding up the towns' medians, there are about as many with roads and a fund as

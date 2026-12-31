@@ -260,7 +260,11 @@ def _trade(table: Any) -> TradeConfig:
         coin=_nonneg_int(table.get("coin", default.coin), "trade.coin"),
         margin=_at_least(table.get("margin", default.margin), 0.0, "trade.margin"),
         buy_share=_fraction(table.get("buy_share", default.buy_share), "trade.buy_share"),
-        stock_days=_up_to(MOST, table.get("stock_days", default.stock_days), "trade.stock_days"),
+        stock_days=_up_to(
+            MOST,
+            _pos_int(table.get("stock_days", default.stock_days), "trade.stock_days"),
+            "trade.stock_days",
+        ),
     )
 
 

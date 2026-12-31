@@ -82,6 +82,13 @@ def test_the_check_notices_goods_that_no_town_sent():
         realm.check()
 
 
+def test_the_check_notices_coin_slipped_into_a_town():
+    realm = Realm.from_file(THREE)
+    realm.town("anvil").world.ledger._balances[TOWN][Asset.COIN] += 50
+    with pytest.raises(ConservationError, match="coin"):
+        realm.check()
+
+
 def test_the_same_realm_twice_and_from_a_save(tmp_path):
     first, second = Realm.from_file(THREE), Realm.from_file(THREE)
     for realm in (first, second):
@@ -344,6 +351,7 @@ def test_a_house_that_makes_a_profit_pays_the_haulers(data):
         ({"routes": [road()], "shocks": [snow() | {"between": ["anvil", "harrow"]}]}, "no road"),
         ({"shocks": [snow(factor=1.5)]}, "between 0 and 1"),
         ({"trade": {"speed": 1}}, "unknown keys"),
+        ({"trade": {"stock_days": 0}}, "must be > 0"),
         ({"common_fund": {"share": 2}}, "between 0 and 1"),
         ({"towns": {}}, "at least two"),
         ({"realm": {"name": "x", "seed": 1, "days": 1, "start": "atlantis"}}, "is not one of"),
