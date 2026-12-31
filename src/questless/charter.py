@@ -29,6 +29,7 @@ from questless.config import (
 
 SAVERS = "savers"
 STUDENTS = "students"
+MEMBERS = "members"
 TOWN_GETS = "town"
 LARGEST = 10**9  # no number in a charter may be larger
 FOUNDER_GETS = "founder"
@@ -84,6 +85,16 @@ class Courses:
 
 
 @dataclass(frozen=True)
+class Cover:
+    """Duty: insure people against losing their work."""
+
+    premium: int  # coin a member pays each week
+    pays: int  # coin for each day a member's work has dried up
+    most_days: int  # longest it pays for in one bad spell
+    wait_days: int  # days after joining before a member can claim
+
+
+@dataclass(frozen=True)
 class IfItFails:
     """What happens to people's money when the institution collapses. Every charter must say."""
 
@@ -92,7 +103,7 @@ class IfItFails:
     remainder: str  # who gets anything left after that: "town" or "founder"
 
 
-DUTIES = ("deposits", "loans", "hearings", "courses")
+DUTIES = ("deposits", "loans", "hearings", "courses", "cover")
 
 
 @dataclass(frozen=True)
@@ -106,6 +117,7 @@ class Charter:
     loans: Loans | None = None
     hearings: Hearings | None = None
     courses: Courses | None = None
+    cover: Cover | None = None
 
     @property
     def duties(self) -> tuple[str, ...]:
@@ -135,6 +147,7 @@ class CharteringConfig:
     save_above: int = 150  # people put coin above this into savings...
     save_share: float = 0.1  # ...this share of it a day...
     withdraw_below: int = 60  # ...and take it out again when they hold less than this
+    feared_risk: float = 0.05  # least share of days people expect to be out of work
     payback_days: int = 120  # a course must earn back its tuition within this many days
 
 
@@ -162,7 +175,7 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
     if staff.wage < law.min_wage:
         raise ConfigError(f"{at}.wage: this world requires at least {law.min_wage}")
 
-    deposits = loans = hearings = courses = None
+    deposits = loans = hearings = courses = cover = None
     if "deposits" in table:
         at, d = f"{where}.deposits", table["deposits"]
         _keys(d, at, required=set(), optional={"fee_share"})
@@ -217,6 +230,15 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
             )
         if courses.places > law.max_class:
             raise ConfigError(f"{at}.places: this world allows at most {law.max_class}")
+    if "cover" in table:
+        at, d = f"{where}.cover", table["cover"]
+        _keys(d, at, required={"premium", "pays", "most_days"}, optional={"wait_days"})
+        cover = Cover(
+            premium=_pos_int(d["premium"], f"{at}.premium"),
+            pays=_pos_int(d["pays"], f"{at}.pays"),
+            most_days=_pos_int(d["most_days"], f"{at}.most_days"),
+            wait_days=_nonneg_int(d.get("wait_days", 14), f"{at}.wait_days"),
+        )
 
     return Charter(
         name=name,
@@ -228,12 +250,14 @@ def parse_charter(table: Any, where: str, law: CharteringConfig) -> Charter:
         loans=loans,
         hearings=hearings,
         courses=courses,
+        cover=cover,
     )
 
 
 def _if_it_fails(table: Any, where: str, duties: Iterable[str]) -> IfItFails:
     _keys(table, where, required={"grace_days", "remainder"}, optional={"pay_first"})
-    owed = [who for duty, who in (("deposits", SAVERS), ("courses", STUDENTS)) if duty in duties]
+    holds = (("deposits", SAVERS), ("courses", STUDENTS), ("cover", MEMBERS))
+    owed = [who for duty, who in holds if duty in duties]
     order = table.get("pay_first", [])
     if not isinstance(order, list | tuple) or sorted(map(str, order)) != sorted(owed):
         raise ConfigError(
@@ -278,6 +302,7 @@ def parse_chartering(table: Any) -> CharteringConfig:
         rescue_premium=_fraction(v["rescue_premium"], "chartering.rescue_premium"),
         rescued_keep=_fraction(v["rescued_keep"], "chartering.rescued_keep"),
         max_skill=_at_least(v["max_skill"], 0.0, "chartering.max_skill"),
+        feared_risk=_fraction(v["feared_risk"], "chartering.feared_risk"),
         save_share=_fraction(v["save_share"], "chartering.save_share"),
         **{
             k: _nonneg_int(v[k], f"chartering.{k}")

@@ -386,6 +386,7 @@ class Simulation:
                 "cash": inst_kit.cash(self.world, inst),
                 "owed_to_customers": inst.owed,
                 "lent_out": inst.lent_out,
+                "members": len(inst.members),
                 "books": dataclasses.asdict(books) if books else None,
             }
         return out

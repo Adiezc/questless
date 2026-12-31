@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Insurers. A new duty, `cover`, for any institution: members pay a weekly premium and are paid when
+  their work dries up. People weigh the premium against what they'd lose, and a disaster makes
+  everyone claim at once. A player can work there and choose whom to cover. New scenario: `insured_town.toml`.
 - Worlds say who steers them. A `[steering]` table opens the story desk to a studio, a campaign's game
   master with d20 checks, a vote of the players (simple, or a qualified majority of members and
   people), anyone in turn, chance, or a mixture. Each can have a first and last day, so a studio can

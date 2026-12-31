@@ -31,6 +31,7 @@ SCENARIOS = {
     "Drought": "drought.toml",
     "Bandits on the Road": "bandits.toml",
     "Bank Run": "bank_run.toml",
+    "Insured Town": "insured_town.toml",
     "Chartered Town (calm)": "chartered_town.toml",
     "Baseline (no shocks)": "baseline.toml",
     "Sci-fi: Reactor Failure": "reactor_failure.toml",
@@ -314,6 +315,12 @@ def post_panel(inst_id: str, inst: dict) -> None:
                 st.text(
                     f"{q['name']} owes {f['owed']} coin, {late}, and holds {f['held']}. You must "
                     f"leave them {f['protects']}."
+                )
+            elif q["kind"] == "cover":
+                st.text(
+                    f"{q['name']} ({f['job']}) wants cover: {f['premium']} coin a week, for "
+                    f"{f['pays']} a day when out of work. They made nothing on "
+                    f"{f['idle_share']:.0%} of recent days."
                 )
             elif not q["person"]:
                 st.text("Anyone who asks for a loan today and you haven't decided on")
@@ -772,8 +779,8 @@ with inst_tab:
     institutions = s.institutions()
     if not institutions:
         st.caption(
-            "This world has no banks, courts or universities. Load Bank Run or Chartered Town "
-            "to see some."
+            "This world has no banks, courts, universities or insurers. Load Bank Run, Insured "
+            "Town or Chartered Town to see some."
         )
     for inst_id, inst in institutions.items():
         st.subheader(inst["name"])
@@ -781,7 +788,10 @@ with inst_tab:
             st.metric("Standing", charts.label(inst["standing"]))
             st.metric("Cash", inst["cash"])
             st.metric("Owed to customers", inst["owed_to_customers"])
-            st.metric("Lent out", inst["lent_out"])
+            if "cover" in inst["duties"]:
+                st.metric("People covered", inst["members"])
+            else:
+                st.metric("Lent out", inst["lent_out"])
         history = [
             (d.tick, d.institutions[inst_id].cash, d.institutions[inst_id].owed)
             for d in s.world.stats

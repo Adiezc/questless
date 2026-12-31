@@ -40,6 +40,7 @@ class Evidence:
     #       | "price_spike" | "stocking_up" | "unfilled_demand" | "need_persisted"
     #       | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
+    #       | "claims_high" | "claims_unpaid"
     #       | "insolvent" | "institution_failed" | "appeal" (institutions)
     #       | "town_emergency" | "transport_backlog" | "partial_funding" | "funding_decision"
     kind: str
@@ -140,6 +141,11 @@ TEMPLATES = {
         "{subject} earned {value} coin in {threshold} days and paid {baseline} in wages."
     ),
     "savers_refused": "{subject} had to turn savers away, {value} coin short.",
+    "claims_high": (
+        "Members of {subject} claimed {value} coin in {threshold} days and paid {baseline} in "
+        "premiums."
+    ),
+    "claims_unpaid": "{subject} still owed members {value} coin in claims.",
     "staff_unpaid": "{subject} couldn't pay {value} coin of wages in the last {threshold} days.",
     "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
     "appeal": "{subject} needs {value} coin to get back on its feet.",
