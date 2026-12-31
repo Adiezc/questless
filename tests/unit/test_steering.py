@@ -715,6 +715,20 @@ def test_a_new_law_holds_for_new_institutions_and_leaves_old_ones_alone():
         sim.found("second_court", charter)
 
 
+def test_a_new_limit_on_dues_binds_a_guild_when_its_founder_next_changes_them():
+    sim = voting({"chartering.max_dues": [0.02, 0.2]})
+    trade = str(next(iter(sim.config.guilds.values())).professions[0])
+    charter = {"name": "Ours", "professions": [trade], "treasury": 100, "dues_rate": 0.1}
+    sim.found_guild("ours", charter)
+    carry(sim, "chartering.max_dues", 0.05)
+    sim.step(4)
+    sim.run_guild("ours", relief_days=1)
+    assert sim.world.guilds["ours"].dues_rate == 0.1
+    with pytest.raises(ActionError, match="at most 0.05"):
+        sim.run_guild("ours", dues_rate=0.08)
+    rebuild(sim.world)
+
+
 def test_changed_rules_survive_a_save_an_audit_and_a_restart(tmp_path):
     sim = voting()
     sim.events()

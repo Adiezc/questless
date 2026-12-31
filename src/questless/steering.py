@@ -79,12 +79,13 @@ RULES: dict[str, tuple[str, str]] = {
     "town.upkeep_rate": ("Daily levy", "share"),
     "town.upkeep_exempt": ("Coin free of the daily levy", "coin"),
     "town.guard_wage": ("Daily wage for {guards}", "coin"),
-    "chartering.players_may_found": ("Players may start institutions", "yes or no"),
+    "chartering.players_may_found": ("Players may start institutions and guilds", "yes or no"),
     "chartering.players_may_work": ("Players may take posts", "yes or no"),
-    "chartering.max_per_player": ("Institutions one player may run", "number"),
-    "chartering.min_treasury": ("Least coin to start an institution", "coin"),
+    "chartering.max_per_player": ("Institutions and guilds one player may run", "number"),
+    "chartering.min_treasury": ("Least coin to start an institution or guild", "coin"),
     "chartering.min_wage": ("Least daily wage at a new institution", "coin"),
     "chartering.max_loan_fee": ("Highest loan fee at a new bank", "share"),
+    "chartering.max_dues": ("Highest dues at a player's guild", "share"),
     "chartering.max_court_fee": ("Highest fee at a new court", "coin"),
     "chartering.min_protected": ("Least coin a new court leaves a borrower", "coin"),
     "chartering.untaxed": ("An institution's coin free of the daily levy", "coin"),
@@ -99,9 +100,9 @@ RIGHTS = {
     "daily levy, or that a new court must leave a borrower, below where it started.",
     "fair_pay": "Fair pay: no vote can cut the daily wage for {guards}, or the least wage at new "
     "institutions, below half of what it was at the start.",
-    "take_part": "Take part: where players could start institutions or take posts from the start, "
-    "no vote can stop them. Nor can one ask for more coin to start one than a new player "
-    "begins with, or set wages there above what {guards} began with, unless the "
+    "take_part": "Take part: where players could start institutions and guilds or take posts from "
+    "the start, no vote can stop them. Nor can one ask for more coin to start one than a new "
+    "player begins with, or set wages there above what {guards} began with, unless the "
     "world began with more.",
 }
 MOST_LEVY, MOST_TAX = 0.05, 0.25  # a day, and of each sale; unless the world starts higher

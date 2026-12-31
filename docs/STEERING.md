@@ -137,8 +137,9 @@ pressures = false           # vote on rules only; leave it out to vote on events
 | `town.upkeep_rate` | Daily levy on the coin someone holds above the free amount |
 | `town.upkeep_exempt` | That free amount |
 | `town.guard_wage` | What the town pays each guard a day |
-| `chartering.players_may_found`, `chartering.players_may_work` | Whether players can start institutions, or take a post such as judge |
-| `chartering.max_per_player`, `chartering.min_treasury` | How many institutions one player can run, and the least coin to start one |
+| `chartering.players_may_found`, `chartering.players_may_work` | Whether players can start institutions and [guilds](GUILDS.md), or take a post such as judge |
+| `chartering.max_per_player`, `chartering.min_treasury` | How many institutions and guilds one player can run, and the least coin to start one |
+| `chartering.max_dues` | Highest dues a player's guild can charge |
 | `chartering.min_wage` | Least daily wage at a new institution |
 | `chartering.max_loan_fee`, `chartering.max_court_fee`, `chartering.min_protected` | Highest loan fee at a new bank, highest fee at a new court, and the least coin a new court leaves a borrower |
 | `chartering.untaxed` | How much of its own coin an institution holds before it pays the levy |
@@ -147,7 +148,8 @@ The majority is counted the same way as for any other vote. A change that carrie
 day voting closes runs, and stays until another vote changes it. Trades a player makes before that
 day runs still go by the old rule. If two votes on one rule close on
 the same day, the later proposal stands. Institutions that are already open keep the terms they were
-founded with, and only new ones follow a new law on wages, fees or what courts protect.
+founded with, and only new ones follow a new law on wages, fees or what courts protect. A player's guild
+keeps its dues until its founder next changes them.
 
 Mixing works here too. With a `[steering.studio]` table and `pressures = false`, the studio tells the
 story and the players make the laws.
@@ -162,7 +164,7 @@ with these four rights:
 | `keep_property` | Raise the daily levy above 5%, counting the top-up (`reserve_rate`) a town adds while it's short of coin, or the tax on sales above 25% |
 | `enough_to_live` | Lower the coin that is free of the levy, or that a new court must leave a borrower, below where it started |
 | `fair_pay` | Cut the guards' wage, or the least wage at new institutions, below half of where it started |
-| `take_part` | Stop players starting institutions or taking posts, or set the number they can run to zero, if the world began by allowing it. Nor ask for more coin to start one than a new player begins with, set the least wage there above what guards began with, or make new courts leave a borrower more coin than a new player begins with |
+| `take_part` | Stop players starting institutions and guilds or taking posts, or set the number they can run to zero, if the world began by allowing it. Nor ask for more coin to start one than a new player begins with, set the least wage there above what guards began with, or make new courts leave a borrower more coin than a new player begins with |
 
 If the world itself starts past one of these limits, its starting figure is the limit instead. Higher tax
 bands count too: with a top band of 8% and a top-up of 2%, players are told the levy can reach 10%.
@@ -228,7 +230,7 @@ Over HTTP, use the actions `press`, `propose`, `propose_rule` and `vote`, and `G
 
 - Votes can't change `[steering]` itself: who votes, how votes are counted, or which rights are protected.
   Whoever runs the server can still change the world file, so the handover is a public promise, not a lock.
-- The higher tax bands of a world with several (`levy_brackets`), guild dues and the terms of
+- The higher tax bands of a world with several (`levy_brackets`), the dues of the world's own guilds and the terms of
   institutions already open can't be voted on.
 - A quest's causes name what went wrong, never a law. If a tax the players chose helped bring a quest
   about, its reasons won't say so.

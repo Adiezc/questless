@@ -33,6 +33,7 @@ from questless import bugreport, persistence, pieces, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
+from questless.charter import GUILD_TERMS
 from questless.config import ScenarioConfig, load_scenario
 from questless.contracts import causes
 from questless.contracts.model import Contract, Status
@@ -41,8 +42,8 @@ from questless.contracts.summary import summarise
 from questless.events import EventLog
 from questless.metrics import timeseries
 from questless.player import ActionError, Quote, apply_action, quote_contract
+from questless.sim import founded, posts
 from questless.sim import institutions as inst_kit
-from questless.sim import posts
 from questless.sim.appeals import Appeal, AppealStatus
 from questless.sim.entities import PLAYER
 from questless.sim.ledger import Asset
@@ -239,6 +240,18 @@ class Simulation:
     def found(self, institution_id: str, charter: dict[str, Any]) -> str:
         """Start a bank, court, university or mixture of them (docs/INSTITUTIONS.md)."""
         return self.act("found", institution_id=institution_id, charter=charter)
+
+    def found_guild(self, guild_id: str, charter: dict[str, Any]) -> str:
+        """Start a guild of your own (docs/GUILDS.md). ``guild(guild_id)`` shows how it's doing."""
+        return self.act("found_guild", guild_id=guild_id, charter=charter)
+
+    def run_guild(self, guild_id: str, **terms: Any) -> str:
+        """Change your guild's ``dues_rate`` or what it offers, from today."""
+        return self.act("run_guild", guild_id=guild_id, **terms)
+
+    def close_guild(self, guild_id: str) -> str:
+        """Close your guild. You get back at most what you put in."""
+        return self.act("close_guild", guild_id=guild_id)
 
     def support(self, institution_id: str, coin: int) -> str:
         return self.act("support", institution_id=institution_id, coin=coin)
@@ -648,6 +661,15 @@ class Simulation:
             "members": len(g.members),
             "treasury": self.world.ledger.balance(g.account, Asset.COIN),
             "reserve": g.policy.reserve,
+            "founder": g.founder,
+            "is_open": g.is_open,
+            "professions": [str(p) for p in founded.trades(self.world, g)],
+            "terms": {
+                "dues_rate": g.dues_rate,
+                **{k: getattr(g.policy, k) for k in GUILD_TERMS},
+            },
+            "joined": g.joined,
+            "left": g.left,
             "reputation": dict(g.reputation),
         }
 
