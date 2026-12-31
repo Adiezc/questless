@@ -13,7 +13,7 @@ from questless import Realm, Simulation, cli
 from questless.api import UnknownIdError
 from questless.bundled import realms
 from questless.config import ConfigError, load_scenario, to_dict
-from questless.contracts.causes import _imports_fell, _Walk
+from questless.contracts.causes import _imports_fell, _in_full, _Walk
 from questless.contracts.model import Status
 from questless.contracts.provenance import measure
 from questless.metrics import timeseries
@@ -1210,13 +1210,13 @@ def test_a_refused_join_changes_nothing(data):
     assert Realm.from_save(realm.to_save()).state_hash() == before
 
 
-def test_a_town_whose_mine_has_been_shut_all_along_waits_to_fall_quiet(data):
+def test_a_town_hit_by_trouble_waits_to_fall_quiet(data):
     realm = quiet_realm(data)
     args = {"effect": "site_output", "site": "mine", "factor": 0.0, "duration": 45, "name": "Flood"}
     realm.town("stonepit")._apply(None, "shock", args)
-    realm.step(50)
+    realm.step(74)
     assert asleep(realm) == {"anvil"}
-    realm.step(30)
+    realm.step(1)
     town = realm.town("stonepit").world
     assert town.quiet is not None and town.quiet.habits.makes["mine"]
 
@@ -1242,6 +1242,25 @@ def test_quests_after_waking_compare_with_days_in_full(data):
     assert baselines and all(tick < 30 for _, tick in baselines)
     assert "Flood" in str([s.name for s in town.world.modifiers.shocks])
     assert not any(town.audit().values())
+
+
+def test_normal_is_never_a_time_of_older_trouble(data):
+    realm = quiet_realm(data, after=500)
+    realm.step(50)
+    town = realm.town("stonepit")
+    args = {"effect": "site_output", "site": "mine", "factor": 0.0, "duration": 10, "name": "Flood"}
+    town._apply(None, "shock", args)
+    realm.step(41)
+    town._apply(None, "fall_quiet", {})
+    realm.step(20)
+    town._apply(None, "wake", {})
+    realm.step(3)
+    assert _in_full(town.world, 40) == 40
+    assert _in_full(town.world, 90) == 90  # as for a town that never was quiet
+    assert _in_full(town.world, 100) == 90
+    shocks = town.world.modifiers.shocks
+    shocks[-1] = dataclasses.replace(shocks[-1], end=70)
+    assert _in_full(town.world, 100) == 49
 
 
 def test_a_withdrawn_quest_and_the_figures_say_the_town_is_quiet(data):

@@ -28,6 +28,7 @@ from questless.sim.alloc import split
 from questless.sim.entities import TOWN, Profession, Site
 from questless.sim.ledger import Asset
 from questless.sim.market import MarketReport, in_yards, price_signal
+from questless.sim.shocks import ShockEffect
 
 if TYPE_CHECKING:
     from questless.sim.world import TickStats, World
@@ -87,10 +88,12 @@ def why_not(world: World) -> str | None:
         return "what a finished job changed there is still being measured"
     if len(world.stats) < DAYS or any(s.quiet for s in world.stats[-DAYS:]):
         return f"it needs {DAYS} days in full first"
-    days = _last_full(world)
-    for site in sorted({npc.site for npc in world.npcs_in_order()}):
-        if sum(world.modifiers.site_output(site, d.tick) for d in days) < DAYS / 3:
-            return f"the {site} has hardly worked lately, so what it usually makes isn't known"
+    since = world.tick - DAYS
+    if any(
+        s.effect is ShockEffect.SITE_OUTPUT and s.start <= world.tick and s.end > since
+        for s in world.modifiers.shocks
+    ):
+        return f"trouble hit one of its sites in the last {DAYS} days"
     return None
 
 

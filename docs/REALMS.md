@@ -149,13 +149,14 @@ A quiet town keeps everything people own in one account and repeats an average d
 full. Its output still follows prices and shocks that hit its sites, crafters still need their inputs, people eat only what
 there is, and trading houses go on buying and selling there. Nobody's own story goes on: open quests are withdrawn,
 no new ones are posted, and no one changes trade.
-Rumours and trouble on the roads inside the town change nothing there until it wakes.
+Rumours and trouble on the roads inside the town change nothing there until it wakes, though a
+storyteller still pays for them.
 
 It **wakes** before the player gets there. Everyone gets back the share of each thing they had, so no unit is
 gained or lost, and quests start again once people have waited long enough for something.
 
-- A town needs 30 days in full first, also after waking. One whose mine or fields have hardly worked in the
-  last 120 days waits until it is known what they usually make.
+- A town needs 30 days in full first, also after waking. One whose mine, fields or other sites were
+  hit by trouble waits until that has been over for 30 days, or it would go on as poor as it was then.
 - A quest posted after waking compares with the town's last days in full, never with quiet ones.
 - It stays in full while a player holds a job from it or runs a guild there, or if it has institutions,
   claims, legitimacy or a `[steering]` table, which need every person.
@@ -249,8 +250,9 @@ other towns quiet from day 120, for 480 days. Figures: [quiet_towns.md](../exper
   down. The earlier it falls quiet, the bigger the gap: after 60 days instead of 120, tools in the
   two valley realms cost about half what they should. So `after` is 120 unless you say otherwise.
 - **After waking:** expect more quests for a while. In Three Valleys, two towns that had been quiet for about 80
-  days posted 82 between them in the next 60 days over 8 seeds, against 27 in the same towns never quiet. One
-  seed made up almost half of the 82. The likely reason is that a quiet town makes too many tools and then drops back.
+  days posted 90 between them in the next 60 days over 8 seeds, against 28 in the same towns never quiet. Two
+  seeds made up two thirds of the 90. The likely reason is that a quiet town makes too many tools and then drops back. Trouble not
+  long before it goes quiet makes this worse: after a flooded mine, Stonepit posted 103 against 20 over 6 seeds.
 
 Use quiet towns for the background of a big world, and don't draw conclusions about tools or trade from one.
 

@@ -3,11 +3,14 @@
 """How close do quiet towns stay to towns run in full, and how much time do they save?
 
     uv run python experiments/quiet_towns.py close --seeds 8     # about 5 minutes on 4 cores
+    uv run python experiments/quiet_towns.py after --seeds 8     # about a minute
     uv run python experiments/quiet_towns.py speed --towns 300
 
 ``close`` runs each realm twice from the same seeds: once in full, once with every town but the
 player's quiet from ``--after`` on. It prints means over the days after that, beside how much the
 full runs differ from seed to seed, because a quiet town can't be closer than chance.
+``after`` counts the quests posted in the 60 days after a player reaches a town of Three Valleys
+that has been quiet for about 80 days, and in the same town never quiet.
 ``speed`` times a ring of towns with one player, in full and with quiet towns.
 """
 
@@ -77,6 +80,27 @@ def close(seeds: int, after: int, days: int) -> None:
                 )
 
 
+def visit(job: tuple[str, int, bool]) -> int:
+    town_id, seed, quiet = job
+    cfg = load_realm(realms()["three_valleys"])
+    rules = QuietConfig(120, near=0) if quiet else None
+    realm = Realm.from_file(dataclasses.replace(cfg, quiet=rules), seed=seed)
+    realm.step(200)
+    arrives = realm.travel(town_id)
+    realm.step(arrives - 200 + 60)
+    return sum(c.created_tick >= arrives for c in realm.town(town_id).contracts())
+
+
+def after(seeds: int) -> None:
+    jobs = [(t, s, q) for t in ("stonepit", "anvil") for q in (0, 1) for s in range(1, seeds + 1)]
+    with ProcessPoolExecutor() as pool:
+        found = dict(zip(jobs, pool.map(visit, jobs), strict=True))
+    for town_id in ("stonepit", "anvil"):
+        for quiet, label in ((0, "never quiet"), (1, "was quiet")):
+            counts = [found[town_id, s, quiet] for s in range(1, seeds + 1)]
+            print(f"{town_id}, {label}: {sum(counts)} quests, by seed {counts}")
+
+
 def ring(towns: int, quiet: bool) -> Realm:
     data = realm_dict(load_realm(realms()["three_valleys"]))
     kinds = list(data["towns"].values())
@@ -104,7 +128,7 @@ def speed(towns: int) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("what", choices=("close", "speed"))
+    parser.add_argument("what", choices=("close", "after", "speed"))
     parser.add_argument("--seeds", type=int, default=8)
     parser.add_argument("--after", type=int, default=120)
     parser.add_argument("--days", type=int, default=480)
@@ -112,5 +136,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.what == "close":
         close(args.seeds, args.after, args.days)
+    elif args.what == "after":
+        after(args.seeds)
     else:
         speed(args.towns)

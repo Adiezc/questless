@@ -249,3 +249,12 @@ two_stations, cryos:            in full     quiet  seed to seed
   shield_cells price            67.73     43.75     ± 21.60
   coin                       22312.50  26380.75     ± 1813.94
 ```
+
+## Quests in the 60 days after a player arrives (`after`)
+
+```
+stonepit, never quiet: 12 quests, by seed [0, 0, 0, 0, 9, 3, 0, 0]
+stonepit, was quiet: 54 quests, by seed [0, 7, 0, 2, 37, 0, 4, 4]
+anvil, never quiet: 16 quests, by seed [1, 7, 0, 2, 3, 0, 2, 1]
+anvil, was quiet: 36 quests, by seed [2, 23, 0, 7, 3, 0, 1, 0]
+```
