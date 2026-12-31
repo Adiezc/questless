@@ -29,12 +29,13 @@ from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guil
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import appeals, founded, institutions, players, posts
+from questless.sim import appeals, founded, institutions, players, posts, roads
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, TOWN, Guild, Site
 from questless.sim.institutions import Decision
 from questless.sim.ledger import Asset
-from questless.sim.market import _worth_buying, budget, stock_target
+from questless.sim.market import asks as _asks
+from questless.sim.market import bids as _bids
 from questless.sim.shocks import Shock
 
 if TYPE_CHECKING:
@@ -49,7 +50,7 @@ class ActionError(ValueError):
 
 
 # In a shared world: what the host does, and what a player does under their own id (``by``).
-HOST_ONLY = frozenset({"join", "shock", "change_rule"})
+HOST_ONLY = frozenset({"join", "shock", "change_rule", *roads.ROAD_ACTIONS})
 IN_A_NAME = frozenset({"press", "propose", "propose_rule", "vote"})
 
 
@@ -278,6 +279,37 @@ def caravan(world: World, good: str, qty: int) -> int:
     arrival = world.tick + world.config.contracts.caravan_days
     world.pending_caravans.append((arrival, str(asset), qty, world.actor))
     return arrival
+
+
+def wagon_in(world: World, house: str, load: dict[str, int]) -> int:
+    """A trading house unloads what came by road and offers its goods for sale. Only the realm this
+    town belongs to does this (``questless.realm``)."""
+    _check_house(world, house)
+    return sum(roads.unload(world, house, load).values())
+
+
+def wagon_out(
+    world: World, house: str, buy: dict[str, int], coin: int = 0, pay: int = 0
+) -> dict[str, int]:
+    """A trading house buys up to ``buy`` of each good, pays ``pay`` coin to the people who haul,
+    and sends off what it bought with up to ``coin`` coin. Returns the load."""
+    _check_house(world, house)
+    return roads.load_up(world, house, buy, coin, pay)
+
+
+def fund(world: World, coin: int) -> int:
+    """The realm's common fund pays the town ``coin``, or takes it if below 0."""
+    if world.config.traders is None:
+        raise ActionError("this world isn't a town in a realm")
+    if world.ledger.balance(TOWN, Asset.COIN) < -coin:
+        raise ActionError(f"the town has less than {-coin} coin")
+    roads.settle_fund(world, coin)
+    return coin
+
+
+def _check_house(world: World, house: str) -> None:
+    if house not in (world.config.traders or {}):
+        raise ActionError(f"no trading house {house!r} works in this town")
 
 
 def deliver(world: World, contract_id: str) -> str:
@@ -658,6 +690,9 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "take_post": take_post,
     "leave_post": leave_post,
     "decide": decide,
+    "wagon_in": wagon_in,
+    "wagon_out": wagon_out,
+    "fund": fund,
 }
 
 
@@ -730,30 +765,6 @@ def _contract(world: World, contract_id: str):
     if world.tick >= c.deadline_tick:
         raise ActionError(f"{contract_id} has passed its deadline")
     return c
-
-
-def _asks(world: World, asset: Asset) -> list[tuple[str, int]]:
-    """NPCs holding more ``asset`` than they want, with how many they would sell."""
-    asks = []
-    for npc in world.npcs_in_order():
-        surplus = world.ledger.balance(npc.account, asset) - stock_target(world, npc, asset)
-        if surplus > 0:
-            asks.append((npc.id, surplus))
-    return asks
-
-
-def _bids(world: World, asset: Asset, price: int) -> list[tuple[str, int]]:
-    """NPCs below their stock target who would buy ``asset`` at ``price`` in today's market, with
-    how many units they can afford. Mirrors the market's bids, so the player can't sell anyone
-    something they wouldn't buy from another NPC."""
-    bids = []
-    for npc in world.npcs_in_order():
-        want = stock_target(world, npc, asset) - world.ledger.balance(npc.account, asset)
-        if want > 0 and _worth_buying(world, npc, asset):
-            bid = min(want, budget(world, npc, asset) // price)
-            if bid > 0:
-                bids.append((npc.id, bid))
-    return bids
 
 
 def _buy_allowance(world: World, asset: Asset, asks: list[tuple[str, int]]) -> int:

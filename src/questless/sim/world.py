@@ -41,6 +41,7 @@ from questless.sim.entities import (
     Role,
     Site,
     Traits,
+    trader_account,
 )
 from questless.sim.guilds import (
     GuildReport,
@@ -94,6 +95,8 @@ class TickStats:
     coin_gini: float = 0.0  # over NPC wallets after the market clears (M58)
     coin_top10_share: float = 0.0  # share of NPC coin held by the richest 10%
     wealth_gini: float | None = None  # NPC coin plus claims at their price (M60); None while off
+    came_in: Counter[Asset] = field(default_factory=Counter)  # bought from other towns' traders
+    went_out: Counter[Asset] = field(default_factory=Counter)  # and sold to them
     moves: list = field(default_factory=list)  # job switches today (mobility.Move); empty if off
 
 
@@ -115,6 +118,9 @@ class World:
     players: dict[str, players.Player] = field(default_factory=dict)  # empty in a solo world
     # What each player has bought from people today, by day and good. The actions rebuild it.
     bought: dict[tuple[int, Asset], Counter[str]] = field(default_factory=dict)
+    # Units people bought from and sold to trading houses since the last day ended (sim/roads.py).
+    came_in: Counter[Asset] = field(default_factory=Counter)
+    went_out: Counter[Asset] = field(default_factory=Counter)
     actor: str = PLAYER  # whose turn it is while an action runs (questless.player)
     tick: int = 0
     legitimacy: float = 1.0  # the town's authority, 0-1; only moves when enabled (M48)
@@ -147,7 +153,9 @@ class World:
 
         if self.config.steering is not None:
             steering.take_turn(self)
-        stats = TickStats(tick=self.tick)
+        stats = TickStats(
+            tick=self.tick, came_in=Counter(self.came_in), went_out=Counter(self.went_out)
+        )
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
         founded.step(self)
@@ -183,6 +191,8 @@ class World:
         if self.institutions:
             paid_out.update(institutions.lend(self))
         stats.market = clear_market(self, stats.produced, stats.consumed)
+        self.came_in.clear()
+        self.went_out.clear()
         stats.prices = dict(self.prices)
         if self.config.claims.enabled:
             stats.claims = claims.step(self, records)
@@ -382,7 +392,12 @@ class World:
             **({"rules": [_stated(c) for c in self.rule_changes]} if self.rule_changes else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
             **({"players": players.state(self)} if self.shared else {}),
+            **({"road": self._road_state()} if self.config.traders is not None else {}),
         }
+
+    def _road_state(self) -> dict:
+        crossed = {**self.ledger.crossings(), "came_in": self.came_in, "went_out": self.went_out}
+        return {k: {str(a): q for a, q in sorted(v.items())} for k, v in crossed.items()}
 
     def state_hash(self) -> str:
         blob = json.dumps(self.state_dict(), sort_keys=True, separators=(",", ":"))
@@ -455,6 +470,8 @@ def build_world(config: ScenarioConfig) -> World:
     ledger.open_account(MARKET)
     ledger.open_account(IN_TRANSIT)
     ledger.open_account(OUTSIDE, dict(config.outside))
+    for house, coin in sorted((config.traders or {}).items()):
+        ledger.open_account(trader_account(house), {Asset.COIN: coin})
     ledger.seal()
 
     world = World(

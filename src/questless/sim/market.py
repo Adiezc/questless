@@ -106,6 +106,30 @@ def _worth_buying(world: World, npc: NPC, good: Asset) -> bool:
     )
 
 
+def asks(world: World, asset: Asset) -> list[tuple[str, int]]:
+    """NPCs holding more ``asset`` than they want, with how many they would sell."""
+    offers = []
+    for npc in world.npcs_in_order():
+        surplus = world.ledger.balance(npc.account, asset) - stock_target(world, npc, asset)
+        if surplus > 0:
+            offers.append((npc.id, surplus))
+    return offers
+
+
+def bids(world: World, asset: Asset, price: int) -> list[tuple[str, int]]:
+    """NPCs below their stock target who would buy ``asset`` at ``price`` in today's market, with
+    how many units they can afford. Mirrors the market's bids, so the player can't sell anyone
+    something they wouldn't buy from another NPC."""
+    wants = []
+    for npc in world.npcs_in_order():
+        want = stock_target(world, npc, asset) - world.ledger.balance(npc.account, asset)
+        if want > 0 and _worth_buying(world, npc, asset):
+            bid = min(want, budget(world, npc, asset) // price)
+            if bid > 0:
+                wants.append((npc.id, bid))
+    return wants
+
+
 def clear(
     world: World, produced: Mapping[Asset, int], consumed: Mapping[Asset, int]
 ) -> dict[Asset, MarketReport]:
@@ -250,8 +274,10 @@ def _update_prices(
         signal = price_signal(
             r.supply,
             r.demand,
-            produced.get(good, 0),
-            consumed.get(good, 0),
+            # What came or went by road counts like making or using it, so a town fed by its
+            # neighbours isn't priced as if it were starving.
+            produced.get(good, 0) + world.came_in[good],
+            consumed.get(good, 0) + world.went_out[good],
             mc.target_cover_days,
             mc.stock_weight,
         )

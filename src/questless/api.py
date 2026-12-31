@@ -47,6 +47,7 @@ from questless.sim import institutions as inst_kit
 from questless.sim.appeals import Appeal, AppealStatus
 from questless.sim.entities import NEWCOMERS, PLAYER
 from questless.sim.ledger import Asset
+from questless.sim.roads import ROAD_ACTIONS
 from questless.sim.world import World, build_world
 from questless.tales import Tale, tales
 
@@ -251,6 +252,11 @@ class Simulation:
     def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
         if "player" in args:  # or somebody could act as another player
             raise ActionError("an action has no argument called 'player'")
+        if action in ROAD_ACTIONS:  # or goods could arrive that no town had sent
+            raise ActionError("only the realm this town belongs to moves its wagons")
+        return self._apply(player, action, args)
+
+    def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
         log = self._following()
         result = apply_action(self.world, action, player=player, **args)
         if log is not None:

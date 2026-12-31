@@ -1,0 +1,43 @@
+# Two space stations that keep each other alive: one has the ice that air is made from, the other
+# has the ore that machines are made from. See docs/REALMS.md.
+# SPDX-License-Identifier: MIT
+
+[realm]
+name = "Two Stations"
+description = "An ice station and a mining station, three days apart by shuttle."
+seed = 42
+days = 120
+start = "meridian"        # where the player lives
+
+[towns.meridian]
+name = "Meridian Station"
+world = "../station.toml"
+
+[towns.meridian.change.professions]
+ice_miner = { count = 22 }                  # not enough for the air everyone breathes
+life_support_technician = { count = 7 }
+prospector = { count = 18 }
+engineer = { count = 11 }
+
+[towns.meridian.change.mobility]
+enabled = true            # people without work can learn a trade their station needs
+
+[towns.cryos]
+name = "Cryos Station"
+world = "../station.toml"
+
+[towns.cryos.change.professions]
+ice_miner = { count = 34 }                  # ice and air to spare
+life_support_technician = { count = 11 }
+prospector = { count = 10 }                 # too little ore for its machines
+engineer = { count = 5 }
+
+[towns.cryos.change.mobility]
+enabled = true
+
+[[routes]]
+between = ["meridian", "cryos"]
+days = 3
+carries = 90
+
+[common_fund]

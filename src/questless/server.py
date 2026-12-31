@@ -37,8 +37,13 @@ from questless.api import Simulation, UnknownIdError
 from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
 from questless.events import FORMAT as EVENTS_FORMAT
-from questless.player import ACTIONS, ActionError, quote_buy, quote_caravan
+from questless.player import ACTIONS as ALL_ACTIONS
+from questless.player import ActionError, quote_buy, quote_caravan
 from questless.sim.players import id_of
+from questless.sim.roads import ROAD_ACTIONS
+
+# A game can take every action but the realm's own (questless.sim.roads).
+ACTIONS = {k: v for k, v in ALL_ACTIONS.items() if k not in ROAD_ACTIONS}
 
 FORMAT = "questless-api/1"
 KEYS_FORMAT = "questless-keys/1"

@@ -3,16 +3,19 @@
 """The ledger: single source of truth for every coin and good in the world.
 
 Every holding (NPC wallets and inventories, guild treasuries, site stockpiles, escrow, the player,
-the world outside the map) is a balance on an account here. State changes only through four
+the world outside the map) is a balance on an account here. State changes only through these
 operations, each of which is journalled:
 
 - ``open_account``: genesis balances, allowed only before the ledger is sealed.
 - ``transfer``: moves an asset between accounts; totals unchanged.
 - ``produce``: creates goods (never coin) from a recipe.
 - ``consume``: destroys goods (never coin) through eating, wear or recipe inputs.
+- ``arrive`` and ``leave``: goods or coin come from or go to another town of the same realm
+  (``questless.realm``), whose own ledger records the other side. Worlds on their own never do.
 
 Conservation therefore reduces to: for every asset,
-``sum(balances) == genesis + produced - consumed``, and for coin ``produced == consumed == 0``.
+``sum(balances) == genesis + produced - consumed + arrived - left``, and for coin
+``produced == consumed == 0``.
 """
 
 from __future__ import annotations
@@ -52,6 +55,8 @@ class EntryKind(StrEnum):
     TRANSFER = "transfer"
     PRODUCE = "produce"
     CONSUME = "consume"
+    ARRIVE = "arrive"
+    LEAVE = "leave"
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +92,8 @@ class Ledger:
         self._genesis: Counter[Asset] = Counter()
         self._produced: Counter[Asset] = Counter()
         self._consumed: Counter[Asset] = Counter()
+        self._arrived: Counter[Asset] = Counter()  # by road, in a realm
+        self._left: Counter[Asset] = Counter()
         self._sealed = False
         # Bounded so long runs stay cheap; totals above are exact regardless of the limit.
         self.journal: deque[Entry] = deque(maxlen=journal_limit)
@@ -144,7 +151,9 @@ class Ledger:
     def totals(self) -> dict[Asset, int]:
         """Units of every asset that exists or ever has, in name order."""
         held = self._held()
-        return {a: held[a] for a in sorted({*held, *self._genesis, *self._produced})}
+        return {
+            a: held[a] for a in sorted({*held, *self._genesis, *self._produced, *self._arrived})
+        }
 
     def flows(self) -> dict[str, dict[Asset, int]]:
         return {
@@ -152,6 +161,10 @@ class Ledger:
             "produced": dict(self._produced),
             "consumed": dict(self._consumed),
         }
+
+    def crossings(self) -> dict[str, dict[Asset, int]]:
+        """What has come from and gone to other towns, ever. Empty for a world on its own."""
+        return {"arrived": dict(self._arrived), "left": dict(self._left)}
 
     # --- operations -----------------------------------------------------------------------------
 
@@ -197,14 +210,38 @@ class Ledger:
         self._consumed[asset] += qty
         self.journal.append(Entry(tick, EntryKind.CONSUME, asset, qty, account, None, reason))
 
+    def arrive(self, account: str, asset: Asset, qty: int, *, tick: int, reason: str) -> None:
+        """Take in what another town's ledger has recorded as having left."""
+        _check_qty(qty)
+        if qty == 0:
+            return
+        self._account(account)[asset] += qty
+        self._arrived[asset] += qty
+        self.journal.append(Entry(tick, EntryKind.ARRIVE, asset, qty, None, account, reason))
+
+    def leave(self, account: str, asset: Asset, qty: int, *, tick: int, reason: str) -> None:
+        _check_qty(qty)
+        if qty == 0:
+            return
+        holder = self._account(account)
+        if holder[asset] < qty:
+            raise InsufficientBalance(
+                f"{account} has {holder[asset]} {asset}, cannot send {qty} ({reason})"
+            )
+        holder[asset] -= qty
+        self._left[asset] += qty
+        self.journal.append(Entry(tick, EntryKind.LEAVE, asset, qty, account, None, reason))
+
     # --- invariants -----------------------------------------------------------------------------
 
     def check_conservation(self) -> None:
         """Raise ConservationError if any asset was created or destroyed outside the rules."""
         problems: list[str] = []
         held = self._held()
-        for asset in sorted({*held, *self._genesis, *self._produced, *self._consumed}):
+        crossed = {*self._arrived, *self._left}
+        for asset in sorted({*held, *self._genesis, *self._produced, *self._consumed, *crossed}):
             expected = self._genesis[asset] + self._produced[asset] - self._consumed[asset]
+            expected += self._arrived[asset] - self._left[asset]
             actual = held[asset]
             if actual != expected:
                 problems.append(f"{asset}: expected {expected}, found {actual}")

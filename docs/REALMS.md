@@ -1,0 +1,145 @@
+# Realms: worlds of several towns
+
+Status: towns, roads and trade work. A quest can't yet say that its cause lies in another town, the
+player can't travel, and one realm has one player (section 6).
+
+```python
+from questless import Realm
+
+realm = Realm.from_file("three_valleys")       # a built-in realm, or a path to yours
+realm.step(60)
+realm.prices()                                 # what each good costs in each town
+realm.town("stonepit").contracts("open")       # a town has a simulation's methods
+realm.town("harrow").buy("food", 5)            # you act in the town where you live
+realm.save("our-realm.json")
+```
+
+```bash
+uv run questless run three_valleys --brief     # each town, and what they sent each other
+uv run questless run two_stations              # the same idea in space
+```
+
+This is for the inside of one world, where every town has the same owner. Joining worlds that belong
+to different people is another matter: [LINKED_WORLDS.md](LINKED_WORLDS.md).
+
+## 1. The realm file
+
+```toml
+[realm]
+name = "Three Valleys"
+seed = 42
+days = 120
+start = "harrow"             # where the player lives; the first town unless you say
+
+[towns.harrow]
+name = "Harrow"
+world = "../baseline.toml"   # any world file, from this file's folder
+
+[towns.harrow.change.professions]   # merged over that world, like a file that extends it
+farmer = { count = 50 }
+
+[[routes]]
+between = ["harrow", "stonepit"]
+days = 2                     # how long a wagon takes
+carries = 60                 # most units that can set off each way in a day
+
+[trade]                      # optional; these are the defaults
+coin = 400                   # what a trading house keeps in each of its two towns
+margin = 0.1                 # least gain worth a journey, as a share of what the good costs
+buy_share = 0.5              # most of what people can spare that a house buys in a day
+stock_days = 5               # it stops sending once a town has this many days' use waiting or coming
+
+[common_fund]                # optional, and worth having (section 4)
+every = 7                    # days
+share = 0.25                 # how far each town moves towards an equal treasury for each person
+
+[[shocks]]                   # optional: something that slows or closes a road
+name = "Snow on the pass"
+between = ["harrow", "stonepit"]
+start = 40
+duration = 20
+factor = 0.0                 # share of `carries` that can still set off
+```
+
+Towns can come from different world files, with different goods and laws. They trade the goods that both know
+by the same id. A shared world, one with `[players]`, can't be a town yet.
+
+## 2. How trade works
+
+Each road has one **trading house**, with coin and a yard in both towns. Every morning, after all the towns
+have finished their day:
+
+1. Wagons that are due unload. The house offers its goods to people who are short, at the day's price.
+2. For each good, best gain first, the house compares what it costs here with what it sells for there after
+   tax. If the gain is worth the journey, it buys from people who have more than they need, and sends it.
+3. The house keeps its starting coin in each town. Coin above that tops up its other yard if that's low, and the
+   rest is paid to the people who haul goods in the town where it is.
+
+Houses pay the market tax like anyone. Goods that come or go by road count when prices move, so a town that is
+fed by its neighbours isn't priced as if it were starving. Which house goes first changes daily.
+
+A house deals only between its own two towns. A good passes through a town to a third only if people in
+the middle also use it.
+
+## 3. What stays true
+
+- **Nothing appears or vanishes.** Each town's ledger records what left and what arrived. After every
+  day the realm checks that whatever left one town reached another or is on the road.
+- **It replays exactly.** A save holds the rules and what the player did. Loading plays it again and
+  compares the result.
+- **Towns don't disturb each other's dice.** Each town's seed comes from the realm's seed and the town's id.
+  Adding a town changes the others only through trade.
+- **Every quest can still be checked.** Wagons are entries in each town's own log, so
+  `realm.town("anvil").verify("C-0001")` replays that town alone.
+- **Players can't forge a wagon.** Only the realm can take those actions.
+
+Replays that ask "what if this hadn't happened?" are refused for a town in a realm. They would keep the
+neighbours' trade as it was, and it would have been different.
+
+## 4. What the tests show
+
+[`experiments/towns.py`](../experiments/towns.py) runs both realms for two years on 10 seeds: with the
+towns cut off, with roads, and with roads and a common fund. These are medians, and
+[the full results](../experiments/results/towns.md) have every town.
+
+| | Cut off | Roads | Roads and fund |
+|---|---|---|---|
+| Stonepit (mines): hungry days, first 120 days | 1,302.5 | 364 | 367.5 |
+| Stonepit: hungry days, last 120 days | 1,892.5 | 558.5 | 269.5 |
+| Stonepit: coin left after two years | 100% | 52% | 74% |
+| Meridian (short of air): hungry days, first 120 days | 2,601.5 | 1,594 | 1,594 |
+| Meridian: hungry days, last 120 days | 4,177 | **4,793** | 1,751 |
+| Meridian: coin left after two years | 100% | 21% | 77% |
+
+- **Trade feeds towns that can't feed themselves.** Early on, hunger falls by about 70% in Stonepit and 40%
+  in Meridian.
+- **Roads alone can ruin a town in the long run.** A town that buys more than it sells runs out of coin. Then it
+  can't pay its guards, and people can't buy the food that arrives. After two years Meridian was worse
+  off than with no road at all.
+- **Sharing taxes fixes most of that.** With a common fund, wages were paid in full in every median run. The poorer
+  towns still end with less coin than they began with.
+- **Trade means fewer quests.** Quests come from real shortages, and trade prevents them: Stonepit posted 93.5 when cut
+  off and about 16 with roads. A realm that should keep players busy needs trouble in it, such as shocks and closed
+  roads.
+- **It isn't a cure.** Miners in a town with more ore than buyers stay poor, as they do in a town on its
+  own ([RESULTS.md](RESULTS.md)).
+
+These are two example realms, tuned so that no town is comfortable alone, and not a general law.
+
+## 5. Making towns that need each other
+
+1. Give each town plenty of one thing and too little of another. Keep the realm's **totals** close to
+   a balanced town's times the number of towns.
+2. Turn on `[mobility]`, so that people left without work by cheap imports can change trade.
+3. Add `[common_fund]`.
+4. Give roads room: a town of 100 that grows half its food needs about 50 units a day.
+5. Run it for two years, not 120 days. Money problems take longer than that to show.
+
+## 6. What's next
+
+1. **Causes that cross towns.** Anvil's smiths have no ore because Stonepit's mine fell in. Their quest
+   should say so. Today it stops at "ore went unsold to buyers who could pay" (M55.1).
+2. **Travel,** with coin and goods, and then several players across a realm's towns.
+3. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
+   to run in less detail (M34.3 to M34.7).
+4. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.

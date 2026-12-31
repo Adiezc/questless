@@ -38,3 +38,21 @@ def find_scenario(scenario: str | Path) -> Path:
             f"no file or built-in world called {str(scenario)!r}; built in: {', '.join(built_in)}"
         )
     return built_in[str(scenario)]
+
+
+def realms() -> dict[str, Path]:
+    """The built-in realms of several towns by name, such as ``three_valleys``."""
+    return {p.stem: p for p in sorted((root() / "scenarios" / "realms").glob("*.toml"))}
+
+
+def find_realm(realm: str | Path) -> Path:
+    """``find_scenario`` for realms."""
+    path = Path(realm)
+    if path.is_file() or not re.fullmatch(r"[a-z0-9_]+", str(realm)):
+        return path
+    built_in = realms()
+    if str(realm) not in built_in:
+        raise ConfigError(
+            f"no file or built-in realm called {str(realm)!r}; built in: {', '.join(built_in)}"
+        )
+    return built_in[str(realm)]

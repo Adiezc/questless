@@ -1,0 +1,373 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Adrian Diez Cuadrado
+"""Realms: several towns that trade by road (docs/REALMS.md)."""
+
+import copy
+import dataclasses
+import json
+from collections import Counter
+
+import pytest
+
+from questless import Realm, Simulation, cli
+from questless.api import UnknownIdError
+from questless.bundled import realms
+from questless.config import ConfigError, load_scenario, to_dict
+from questless.persistence import ReplayMismatch, replay
+from questless.player import ActionError, apply_action
+from questless.realm import FundConfig, load_realm, parse_realm, realm_dict
+from questless.sim.entities import TOWN, trader_account
+from questless.sim.ledger import Asset, ConservationError
+from tests.conftest import SCENARIOS
+
+THREE = SCENARIOS / "realms" / "three_valleys.toml"
+
+
+@pytest.fixture(scope="module")
+def data():
+    return realm_dict(load_realm(THREE))
+
+
+def changed(data, **tables):
+    """A realm from the example with some of its tables replaced."""
+    out = copy.deepcopy(data) | tables
+    return parse_realm({k: v for k, v in out.items() if v is not None})
+
+
+def road(a="harrow", b="stonepit", days=2, carries=60):
+    return {"between": [a, b], "days": days, "carries": carries}
+
+
+def snow(start=10, duration=20, factor=0.0):
+    return {
+        "name": "Snow",
+        "between": ["stonepit", "harrow"],
+        "start": start,
+        "duration": duration,
+        "factor": factor,
+    }
+
+
+def everything(realm):
+    """All there is of each asset, in the towns and on the road."""
+    held = Counter()
+    for town in realm.towns.values():
+        held.update({str(a): q for a, q in town.world.ledger.totals().items()})
+    for s in realm.on_the_road:
+        held.update(s.load)
+    return held
+
+
+@pytest.mark.parametrize("name", sorted(realms()))
+def test_nothing_appears_or_vanishes_between_towns(name):
+    realm = Realm.from_file(name)
+    before = everything(realm)
+    realm.step(60)
+    after = everything(realm)
+    assert after["coin"] == before["coin"]
+    for good in set(after) - {"coin"}:
+        made = sum(s.produced[Asset(good)] for t in realm.towns.values() for s in t.world.stats)
+        flows = [t.world.ledger.flows() for t in realm.towns.values()]
+        used = sum(f["consumed"].get(Asset(good), 0) for f in flows)
+        assert after[good] == before[good] + made - used
+    assert realm.shipments, "the roads were used"
+
+
+def test_the_check_notices_goods_that_no_town_sent():
+    realm = Realm.from_file(THREE)
+    realm.step(5)
+    ledger = realm.town("anvil").world.ledger
+    ledger.arrive(TOWN, Asset.COIN, 1, tick=5, reason="forged")
+    with pytest.raises(ConservationError, match="coin"):
+        realm.check()
+
+
+def test_the_same_realm_twice_and_from_a_save(tmp_path):
+    first, second = Realm.from_file(THREE), Realm.from_file(THREE)
+    for realm in (first, second):
+        realm.step(8)
+        realm.town("harrow").buy("food", 5)
+        realm.step(20)
+        realm.town("harrow").caravan("food", 2)
+        realm.town("harrow").shock("site_output", 0.5, 10, "Blight", site="farms")
+        realm.step(12)
+    assert first.state_hash() == second.state_hash()
+    again = Realm.load(first.save(tmp_path / "realm.json"))
+    assert again.state_hash() == first.state_hash()
+    assert again.actions == first.actions and len(again.actions) == 3
+    again.step(5)
+    first.step(5)
+    assert again.state_hash() == first.state_hash()
+
+
+def test_a_changed_save_is_noticed():
+    realm = Realm.from_file(THREE)
+    realm.step(5)
+    save = json.loads(json.dumps(realm.to_save()))
+    save["realm"]["trade"]["coin"] = 500
+    with pytest.raises(ReplayMismatch):
+        Realm.from_save(save)
+    with pytest.raises(ValueError, match="not a questless-realm"):
+        Realm.from_save({"format": "questless-save/1"})
+
+
+def test_seed_changes_every_town_and_survives_a_save(data):
+    a, b = Realm.from_file(THREE), Realm.from_file(THREE, seed=7)
+    names = [{n.name for n in r.town("anvil").world.npcs.values()} for r in (a, b)]
+    assert names[0] != names[1]
+    assert Realm.from_save(b.to_save()).state_hash() == b.state_hash()
+
+
+def test_what_the_file_says_survives_a_round_trip(data):
+    cfg = changed(data, shocks=[snow()], trade={"coin": 100, "margin": 0.3})
+    assert parse_realm(json.loads(json.dumps(realm_dict(cfg)))) == cfg
+
+
+def test_a_town_rolls_the_same_dice_whatever_its_neighbours(data):
+    two = copy.deepcopy(data["towns"])
+    del two["stonepit"]
+    alone = changed(data, routes=[], common_fund=None)
+    fewer = changed(data, towns=two, routes=[], common_fund=None)
+    a, b = Realm(alone), Realm(fewer)
+    a.step(10)
+    b.step(10)
+    assert a.town("anvil").world.state_hash() == b.town("anvil").world.state_hash()
+
+
+def test_trade_brings_prices_together_and_feeds_the_mining_town(data):
+    trading, apart = Realm(changed(data)), Realm(changed(data, routes=[], common_fund=None))
+    trading.step(120)
+    apart.step(120)
+
+    def hungry(realm):
+        return sum(s.hungry_npcs for s in realm.town("stonepit").world.stats)
+
+    def gap(realm):
+        ore = [p["iron_ore"] for p in realm.prices().values()]
+        return max(ore) - min(ore)
+
+    assert hungry(trading) < hungry(apart) / 2
+    assert gap(trading) < gap(apart)
+
+
+def test_wagons_take_their_time_and_carry_no_more_than_the_road_allows(data):
+    realm = Realm(changed(data, routes=[road(days=3, carries=25)], common_fund=None))
+    realm.step(40)
+    sent = Counter()
+    for s in realm.shipments:
+        assert s.arrives == s.left + 3
+        units = sum(q for a, q in s.load.items() if a != "coin")
+        assert units <= 25
+        sent[s.origin, s.left] += 1
+    assert set(sent.values()) == {1}, "one wagon each way a day"
+    assert max(sum(q for a, q in s.load.items() if a != "coin") for s in realm.shipments) == 25
+
+
+def test_a_closed_road_sends_nothing_but_wagons_on_it_arrive(data):
+    realm = Realm(changed(data, routes=[road()], shocks=[snow(10, 20)], common_fund=None))
+    realm.step(10)
+    assert any(s.arrives > 10 for s in realm.on_the_road)
+    realm.step(5)
+    assert not realm.on_the_road
+    realm.step(25)
+    days = {s.left for s in realm.shipments}
+    assert not days & set(range(10, 30))
+    assert days & set(range(30, 40)), "it opens again"
+
+
+def test_a_house_buys_only_a_share_of_what_people_can_spare(data):
+    realm = Realm(changed(data, trade={"buy_share": 0.0}))
+    realm.step(20)
+    assert not [s for s in realm.shipments if set(s.load) != {"coin"}]
+
+
+def test_towns_trade_only_goods_both_know(data):
+    towns = copy.deepcopy(data["towns"])
+    towns["stonepit"] = {"world": to_dict(load_scenario(SCENARIOS / "station.toml"))}
+    realm = Realm(changed(data, towns=towns, routes=[road()], common_fund=None))
+    realm.step(15)
+    assert not realm.shipments
+
+
+def test_quests_in_a_trading_town_are_still_checked_from_its_own_log():
+    realm = Realm.from_file(THREE)
+    realm.step(80)
+    checked = [p for town in realm.towns.values() for p in town.audit().values()]
+    assert checked and not any(checked)
+    for town in realm.towns.values():
+        twin = replay(town.world.original, town.world.actions, town.world.tick)
+        assert twin.state_hash() == town.world.state_hash()
+
+
+def test_events_follow_a_town_from_the_start_or_later():
+    early, late = Realm.from_file(THREE), Realm.from_file(THREE)
+    early.town("harrow").events()
+    for realm in (early, late):
+        realm.step(12)
+        realm.town("harrow").buy("food", 3)
+        realm.step(3)
+    events = early.town("harrow").events()
+    assert events == late.town("harrow").events()
+    assert sum(e["type"] == "day.ended" for e in events) == 15
+    assert sum(e["type"] == "player.bought" for e in events) == 1
+
+
+def test_the_player_lives_in_one_town_and_cannot_move_wagons():
+    realm = Realm.from_file(THREE)
+    realm.step(3)
+    home, away = realm.town("harrow"), realm.town("anvil")
+    assert home.player()["coin"] > 0 and away.player()["coin"] == 0
+    with pytest.raises(ActionError, match="you live in harrow"):
+        away.buy("food", 1)
+    for action, args in (
+        ("wagon_in", {"house": "harrow-anvil", "load": {"food": 9}}),
+        ("wagon_out", {"house": "harrow-anvil", "buy": {"food": 9}}),
+        ("fund", {"coin": 100}),
+    ):
+        with pytest.raises(ActionError, match="only the realm"):
+            home.act(action, **args)
+    assert not realm.actions
+    with pytest.raises(UnknownIdError):
+        realm.town("nowhere")
+
+
+def test_a_town_does_not_move_or_save_without_its_realm(tmp_path):
+    realm = Realm.from_file(THREE)
+    town = realm.town("harrow")
+    for call in (
+        town.step,
+        lambda: town.save(tmp_path / "x.json"),
+        lambda: town.bug_report("x"),
+        lambda: town.but_for("C-0001"),
+        town.story_effect,
+    ):
+        with pytest.raises(ActionError):
+            call()
+    with pytest.raises(ConfigError, match="save or export the whole realm"):
+        to_dict(town.world.original)
+
+
+def test_goods_cannot_arrive_in_a_world_on_its_own():
+    sim = Simulation.from_scenario("baseline")
+    with pytest.raises(ActionError):
+        sim.act("fund", coin=100)
+    for action, args in (
+        ("wagon_in", {"house": "a-b", "load": {"coin": 9}}),
+        ("wagon_out", {"house": "a-b", "buy": {}}),
+        ("fund", {"coin": 9}),
+    ):
+        with pytest.raises(ActionError):
+            apply_action(sim.world, action, **args)
+
+
+def test_the_fund_evens_out_treasuries_a_little_each_week(data):
+    towns = copy.deepcopy(data["towns"])
+    towns["harrow"]["world"]["town"]["treasury"] = 20_000
+    even = Realm(changed(data, towns=towns, routes=[], common_fund={"every": 7, "share": 0.5}))
+    apart = Realm(changed(data, towns=towns, routes=[], common_fund=None))
+    before = everything(even)["coin"]
+    for realm in (even, apart):
+        realm.step(7)
+
+    def treasury(realm, town_id):
+        return realm.town(town_id).world.ledger.balance(TOWN, Asset.COIN)
+
+    assert treasury(even, "harrow") < treasury(apart, "harrow")
+    assert treasury(even, "stonepit") > treasury(apart, "stonepit")
+    assert everything(even)["coin"] == before
+    assert all(t.audit() is not None for t in even.towns.values())
+
+
+def test_a_house_that_makes_a_profit_pays_the_haulers(data):
+    realm = Realm(changed(data, common_fund=None))
+    realm.step(60)
+    paid = sum(
+        e.qty
+        for town in realm.towns.values()
+        for e in town.world.ledger.journal
+        if e.reason == "road wages"
+    )
+    assert paid > 0
+    for town in realm.towns.values():
+        for house in town.world.config.traders:
+            assert town.world.ledger.balance(trader_account(house), Asset.COIN) >= 0
+
+
+@pytest.mark.parametrize(
+    ("tables", "message"),
+    [
+        ({"routes": [road(b="harrow")]}, "two different towns"),
+        ({"routes": [road(b="atlantis")]}, "is not one of"),
+        ({"routes": [road(), road("stonepit", "harrow")]}, "already have a road"),
+        ({"routes": [road(days=0)]}, "must be > 0"),
+        ({"routes": [road(carries=-1)]}, "must be >= 0"),
+        ({"routes": {}}, "expected a list"),
+        ({"routes": [road()], "shocks": [snow() | {"between": ["anvil", "harrow"]}]}, "no road"),
+        ({"shocks": [snow(factor=1.5)]}, "between 0 and 1"),
+        ({"trade": {"speed": 1}}, "unknown keys"),
+        ({"common_fund": {"share": 2}}, "between 0 and 1"),
+        ({"towns": {}}, "at least two"),
+        ({"realm": {"name": "x", "seed": 1, "days": 1, "start": "atlantis"}}, "is not one of"),
+        ({"realm": {"name": 3, "seed": 1, "days": 1}}, "some text"),
+    ],
+)
+def test_mistakes_in_a_realm_file_are_explained(data, tables, message):
+    with pytest.raises(ConfigError, match=message):
+        changed(data, **tables)
+
+
+def test_a_shared_world_cannot_be_a_town_yet(data):
+    towns = copy.deepcopy(data["towns"])
+    towns["anvil"]["world"] = to_dict(load_scenario(SCENARIOS / "shared_town.toml"))
+    with pytest.raises(ConfigError, match=r"\[players\] can't be a town"):
+        changed(data, towns=towns)
+
+
+def test_a_town_can_change_its_world_but_not_who_made_it(tmp_path):
+    base = SCENARIOS / "baseline.toml"
+    text = f"""
+[realm]
+name = "Pair"
+seed = 1
+days = 5
+[towns.a]
+world = "{base}"
+[towns.b]
+name = "Bee"
+world = "{base}"
+[towns.b.change.town]
+guard_wage = 9
+[[routes]]
+between = ["a", "b"]
+days = 1
+carries = 10
+"""
+    path = tmp_path / "pair.toml"
+    path.write_text(text)
+    cfg = load_realm(path)
+    assert cfg.start == "a" and cfg.fund is None
+    assert (cfg.towns["b"].name, cfg.towns["b"].town.guard_wage) == ("Bee", 9)
+    assert cfg.towns["a"].town.guard_wage != 9
+    path.write_text(text + "[towns.a.change]\ncredits = []\n")
+    with pytest.raises(ConfigError, match="credits"):
+        load_realm(path)
+
+
+def test_the_command_line_runs_and_replays_a_realm(tmp_path, capsys):
+    save = tmp_path / "r.json"
+    assert cli.main(["run", "two_stations", "--days", "20", "--save", str(save)]) == 0
+    out = capsys.readouterr().out
+    assert "Cryos Station sent Meridian Station" in out and "without oxygen" in out
+    assert cli.main(["replay", str(save)]) == 0
+    assert "2 towns" in capsys.readouterr().out
+    assert cli.main(["run", str(THREE), "--days", "3", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["day"] == 3
+    assert cli.main(["run", "two_stations", "--tales"]) == 2
+    assert cli.main(["check", str(THREE)]) == 2
+    assert "realm of several towns" in capsys.readouterr().err
+
+
+def test_a_fund_with_nothing_to_even_out_does_nothing(data):
+    realm = Realm(dataclasses.replace(changed(data), fund=FundConfig(every=1, share=0.0)))
+    realm.step(3)
+    assert not any(a["action"] == "fund" for t in realm.towns.values() for a in t.world.actions)

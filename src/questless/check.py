@@ -25,6 +25,7 @@ from questless.config import (
     merge_raw,
     one_line,
     parse_scenario,
+    refuse_realm,
 )
 from questless.config import read_toml as _read
 from questless.pieces import take_credit
@@ -66,7 +67,9 @@ class Report:
 
 
 def is_piece(path: str | Path) -> bool:
-    return "scenario" not in _read(Path(path))
+    data = _read(Path(path))
+    refuse_realm(data, Path(path))
+    return "scenario" not in data
 
 
 def load_piece(path: str | Path) -> tuple[ScenarioConfig, ScenarioConfig]:
