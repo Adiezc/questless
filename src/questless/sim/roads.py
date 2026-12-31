@@ -24,7 +24,7 @@ from questless.sim.market import asks, bids
 if TYPE_CHECKING:
     from questless.sim.world import World
 
-ROAD_ACTIONS = frozenset({"wagon_in", "wagon_out", "fund", "set_off", "arrive"})
+ROAD_ACTIONS = frozenset({"wagon_in", "wagon_out", "fund", "set_off", "arrive", "job_news"})
 
 
 def unload(world: World, house: str, load: Mapping[str, int]) -> dict[Asset, int]:

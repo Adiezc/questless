@@ -28,11 +28,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from questless import __version__
-from questless.api import Simulation, UnknownIdError
+from questless import __version__, steering
+from questless.api import Seat, Simulation, UnknownIdError
 from questless.bundled import find_realm
 from questless.config import (
     ConfigError,
+    PlayersConfig,
     ScenarioConfig,
     _at_least,
     _deep_merge,
@@ -42,6 +43,7 @@ from questless.config import (
     _name,
     _nonneg_int,
     _one_of,
+    _players,
     _pos_int,
     load_raw,
     parse_scenario,
@@ -59,9 +61,10 @@ from questless.contracts.causes import (
 from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence
 from questless.persistence import ReplayMismatch
-from questless.player import ActionError
+from questless.player import IN_A_NAME, ActionError
+from questless.sim import players
 from questless.sim.alloc import split
-from questless.sim.entities import TOWN, trader_account
+from questless.sim.entities import PLAYER, TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
 from questless.sim.market import asks, in_yards
 from questless.sim.world import build_world
@@ -145,6 +148,7 @@ class RealmConfig:
     shocks: tuple[RouteShock, ...] = ()
     fund: FundConfig | None = None  # ``None``: each town keeps what it collects
     travel: TravelConfig = field(default_factory=TravelConfig)
+    players: PlayersConfig | None = None  # ``None``: one player
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,7 +224,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
         data,
         "realm file",
         required={"realm", "towns", "routes"},
-        optional={"trade", "travel", "shocks", "common_fund"},
+        optional={"trade", "travel", "shocks", "common_fund", "players"},
     )
     top = data["realm"]
     _keys(top, "realm", required={"name", "seed", "days"}, optional={"description", "start"})
@@ -246,6 +250,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
             shocks=_shocks(data.get("shocks", []), routes, towns),
             fund=_fund(data["common_fund"]) if "common_fund" in data else None,
             travel=_travel(data.get("travel", {})),
+            players=_shared(data["players"], towns) if "players" in data else None,
         ),
         seed,
     )
@@ -257,7 +262,7 @@ def _town(town_id: str, table: Any) -> ScenarioConfig:
     cfg = parse_scenario(table["world"], source=where)
     if cfg.players is not None:
         raise ConfigError(
-            f"{where}: a world with [players] can't be a town in a realm yet (docs/REALMS.md)"
+            f"{where}: [players] belongs in the realm file, not in a town's world (docs/REALMS.md)"
         )
     if "name" not in table:
         return cfg
@@ -316,6 +321,16 @@ def _trade(table: Any) -> TradeConfig:
             "trade.stock_days",
         ),
     )
+
+
+def _shared(table: Any, towns: Mapping[str, ScenarioConfig]) -> PlayersConfig:
+    for town_id, cfg in towns.items():
+        if cfg.max_buy_share >= 1:
+            raise ConfigError(
+                f"towns.{town_id}: with [players], player.max_buy_share must be below 1. "
+                "It is the most of a day's stock that all of them may buy together"
+            )
+    return _players(table)
 
 
 def _travel(table: Any) -> TravelConfig:
@@ -396,13 +411,29 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
             for s in config.shocks
         ],
         "travel": dataclasses.asdict(config.travel),
+        **({"players": dataclasses.asdict(config.players)} if config.players else {}),
         **({"common_fund": dataclasses.asdict(config.fund)} if config.fund else {}),
     }
 
 
-class Town(Simulation):
+class _NoWhatIf:
+    def _no_what_if(self, *args: Any, **kwargs: Any) -> Any:
+        """These replay one town with something left out. Its neighbours would have traded
+        differently, so the answer would be wrong."""
+        raise ActionError("what-if replays don't work for a town in a realm yet")
+
+    but_for = tested_causes = story_effect = law_effect = _no_what_if
+    without_help = post_record = _no_what_if
+
+
+class TownSeat(_NoWhatIf, Seat):
+    """One town as one of several players sees it (``PlayerInRealm.town``)."""
+
+
+class Town(_NoWhatIf, Simulation):
     """One town of a realm. It has a simulation's methods, except that only the realm moves time
-    and saves. The player acts in the town where they are."""
+    and saves. A player acts in the town where they are. In a realm that several share, whoever
+    runs it can act in any town."""
 
     def __init__(self, realm: Realm, town_id: str, config: ScenarioConfig) -> None:
         super().__init__(build_world(config))
@@ -411,16 +442,28 @@ class Town(Simulation):
     def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
         if self.realm.moving:  # votes and dice acting by themselves; a replay does them again
             return super()._act(player, action, args)
-        here = self.realm.here
-        if self.id != here:
-            trip = self.realm.journey
-            at = f"on the road to {trip.to}" if trip else f"in {here}"
+        if action == "join":
+            raise ActionError("players join the whole realm: realm.join(player_id)")
+        who = player
+        if who is None and action in IN_A_NAME and isinstance(args.get("by"), str):
+            who = args["by"]  # the host says what somebody did, so they must be here to do it
+        if (person := self.realm.people.get(who)) is not None and person.here != self.id:
+            at = f"on the road to {person.trip.to}" if person.trip else f"in {person.here}"
             raise ActionError(f"you are {at}, so you can't do this in {self.id}")
         entry = {"tick": self.day, "town": self.id, "action": action, "args": args}
+        if player is not None:
+            entry["player"] = player
         kept = json.loads(json.dumps(entry))  # the log must not change if the caller's table does
         result = super()._act(player, action, args)
         self.realm.actions.append(kept)
         return result
+
+    def join(self, player_id: str, *, with_role: bool = False) -> Seat:
+        raise ActionError("players join the whole realm: realm.join(player_id)")
+
+    def seat(self, player_id: str) -> Seat:
+        super().seat(player_id)  # says so if they've never been here
+        return TownSeat(self, player_id)
 
     def step(self, days: int = 1) -> list[str]:
         raise ActionError("the towns of a realm move together: realm.step(days)")
@@ -434,13 +477,41 @@ class Town(Simulation):
     def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ActionError("a town can't be reported without its realm: realm.save(path)")
 
-    def _no_what_if(self, *args: Any, **kwargs: Any) -> Any:
-        """These replay one town with something left out. Its neighbours would have traded
-        differently, so the answer would be wrong."""
-        raise ActionError("what-if replays don't work for a town in a realm yet")
 
-    but_for = tested_causes = story_effect = law_effect = _no_what_if
-    without_help = post_record = _no_what_if
+@dataclass
+class Person:
+    """Where a player is. In a realm with one player, there is one, under the key ``None``."""
+
+    here: str | None  # ``None`` on the road
+    trip: Shipment | None = None
+    standing: dict[str, Any] = field(default_factory=dict)  # their right to jobs, on the road
+    told: int = 0  # jobs that ran out while they were away and that they have paid for
+
+
+class PlayerInRealm:
+    """A realm as one of several players sees it (``Realm.join``)."""
+
+    def __init__(self, realm: Realm, player_id: str) -> None:
+        self._realm, self.id = realm, player_id
+
+    @property
+    def here(self) -> str | None:
+        return self._realm.people[self.id].here
+
+    def town(self, town_id: str | None = None) -> Seat:
+        """Their seat in the town where they are, or in one where they have been."""
+        town_id = self.here if town_id is None else town_id
+        if town_id is None:
+            raise ActionError("you are on the road")
+        return self._realm.town(town_id).seat(self.id)
+
+    def travel(
+        self, to: str, goods: Mapping[str, int] | None = None, coin: int | None = None
+    ) -> int:
+        return self._realm.travel(to, goods, coin, player=self.id)
+
+    def player(self) -> dict[str, Any]:
+        return self._realm.player(self.id)
 
 
 @dataclass
@@ -450,19 +521,26 @@ class Realm:
     on_the_road: list[Shipment] = field(default_factory=list, init=False)
     shipments: list[Shipment] = field(default_factory=list, init=False)  # every one ever sent
     actions: list[dict[str, Any]] = field(default_factory=list, init=False)  # the player's
-    here: str | None = field(default=None, init=False)  # the player's town; ``None`` on the road
-    journey: Shipment | None = field(default=None, init=False)  # the player's, while on the road
+    people: dict[str | None, Person] = field(default_factory=dict, init=False)
     moving: bool = field(default=False, init=False)  # true while a day is being simulated
     day: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
         self.config = with_seed(self.config, self.config.seed)  # it may have been replaced
         self.towns = {}
-        self.here = self.config.start
+        start, rules = self.config.start, self.config.players
+        wallet = self.config.towns[start].player_wallet
+        if rules is None:
+            self.people[None] = Person(start)
         for town_id, cfg in sorted(self.config.towns.items()):
             houses = {r.id: self.config.trade.coin for r in self._routes_of(town_id)}
-            wallet = cfg.player_wallet if town_id == self.config.start else 0
-            local = dataclasses.replace(cfg, traders=houses, player_wallet=wallet)
+            local = dataclasses.replace(
+                cfg,
+                traders=houses,
+                player_wallet=wallet if rules is not None or town_id == start else 0,
+                players=rules,
+                newcomers=town_id == start,
+            )
             self.towns[town_id] = Town(self, town_id, local)
 
     @classmethod
@@ -493,26 +571,82 @@ class Realm:
             self.check()
         return posted
 
+    # --- players --------------------------------------------------------------------------------
+
+    @property
+    def shared(self) -> bool:
+        return self.config.players is not None
+
+    @property
+    def here(self) -> str | None:
+        """The player's town, or ``None`` on the road. In a shared realm: ``seat(id).here``."""
+        return self._person(None).here
+
+    @property
+    def journey(self) -> Shipment | None:
+        return self._person(None).trip
+
+    def join(self, player_id: str, *, with_role: bool = False) -> PlayerInRealm:
+        """Add a player to a realm with ``[players]``. They begin in the realm's ``start`` town with
+        its starting coin, once. ``with_role`` allows an id that any town's ``[steering]`` gives a
+        part to."""
+        if not self.shared:
+            raise ActionError("this realm has one player (it has no [players] table)")
+        if not isinstance(player_id, str):
+            raise ActionError(f"player_id: expected a name, got {player_id!r}")
+        for town_id, town in self.towns.items():
+            if player_id in steering.named(town.world.config.steering) and with_role is not True:
+                raise ActionError(
+                    f"{player_id!r} has a part in steering {town_id}. To give it to this player, "
+                    "set with_role"
+                )
+        start = self.config.start
+        args = {"player_id": player_id, **({"with_role": True} if with_role is True else {})}
+        self.towns[start]._apply(None, "join", args)
+        self.actions.append({"tick": self.day, "town": start, "action": "join", "args": args})
+        self.people[player_id] = Person(start)
+        return PlayerInRealm(self, player_id)
+
+    def seat(self, player_id: str) -> PlayerInRealm:
+        """The seat of somebody who has joined."""
+        if player_id is None or player_id not in self.people:
+            raise UnknownIdError(f"unknown player {player_id!r}")
+        return PlayerInRealm(self, player_id)
+
+    def _person(self, player: str | None) -> Person:
+        if player in self.people:
+            return self.people[player]
+        if player is not None:
+            raise ActionError(f"no player {player!r}")
+        raise ActionError("several people share this realm, so say who: realm.seat(player_id)")
+
     def travel(
-        self, to: str, goods: Mapping[str, int] | None = None, coin: int | None = None
+        self,
+        to: str,
+        goods: Mapping[str, int] | None = None,
+        coin: int | None = None,
+        *,
+        player: str | None = None,
     ) -> int:
         """The player sets off by road for the town ``to``, with ``goods`` and with ``coin`` (all
         they have unless you say). The rest stays theirs in the town they leave, and so do the jobs
         they took on there, with their deadlines. Returns the day they arrive.
         Raises ``UnknownIdError`` for a town the realm doesn't have."""
-        if self.here is None or self.journey is not None:
+        person = self._person(player)
+        if person.here is None:
             raise ActionError("you are already on the road")
+        origin = person.here
         if not isinstance(to, str):
             raise ActionError(f"to: expected a town's id, got {to!r}")
         if goods is not None and not isinstance(goods, Mapping):
             raise ActionError(f"goods: expected units by good, got {goods!r}")
-        here = self.town(self.here)
+        here = self.town(origin)
         self.town(to)
-        route = next((r for r in self._routes_of(self.here) if to in r.between), None)
-        if route is None or to == self.here:
-            raise ActionError(f"no road leads from {self.here} to {to}")
+        route = next((r for r in self._routes_of(origin) if to in r.between), None)
+        if route is None or to == origin:
+            raise ActionError(f"no road leads from {origin} to {to}")
         if not self.road_factor(route.id):
-            raise ActionError(f"the road from {self.here} to {to} is closed")
+            raise ActionError(f"the road from {origin} to {to} is closed")
         load = dict(goods or {})
         for good, qty in load.items():
             if (
@@ -525,26 +659,53 @@ class Realm:
                 raise ActionError(f"goods: expected a whole number above 0 of {good}, got {qty!r}")
         if sum(load.values()) > (most := self.config.travel.carries):
             raise ActionError(f"you can carry at most {most} units of goods")
-        purse = here.world.ledger.balance(here._me, Asset.COIN)
+        purse = here.world.ledger.balance(_account(player), Asset.COIN)
         if coin is not None and (type(coin) is not int or not 0 <= coin <= purse):
             raise ActionError(f"can't take {coin!r} coin: you have {purse}")
         load = dict(sorted(load.items()))
         args = {"to": to, "goods": dict(load), "coin": coin}
         if taken := purse if coin is None else coin:
             load[str(Asset.COIN)] = taken
-        here._apply(None, "set_off", {"to": to, "load": load})
+        who = {} if player is None else {"who": player}
+        here._apply(None, "set_off", {"to": to, "load": load, **who})
         arrives = self.day + route.days
-        self.journey = Shipment(route.id, self.here, to, self.day, arrives, load)
-        self.actions.append({"tick": self.day, "town": self.here, "action": "travel", "args": args})
-        self.here = None
+        person.here = None
+        person.trip = Shipment(route.id, origin, to, self.day, arrives, load)
+        entry = {"tick": self.day, "town": origin, "action": "travel", "args": args}
+        if player is not None:
+            person.standing = players.standing(here.world.players[player])
+            entry["player"] = player
+        self.actions.append(entry)
         return arrives
 
     def _arrive(self) -> None:
-        if (trip := self.journey) is not None and trip.arrives <= self.day:
-            self.here, self.journey = trip.to, None
-            self.towns[trip.to]._apply(
-                None, "arrive", {"origin": trip.origin, "load": dict(trip.load)}
-            )
+        """Whoever is due comes into town, and each town hears what became of the jobs that people
+        there hold in other towns."""
+        for player, person in self.people.items():
+            trip = person.trip
+            if trip is not None and trip.arrives <= self.day:
+                args: dict[str, Any] = {"origin": trip.origin, "load": dict(trip.load)}
+                if player is not None:
+                    args |= {"who": player, "standing": person.standing}
+                self.towns[trip.to]._apply(None, "arrive", args)
+                person.here, person.trip, person.standing = trip.to, None, {}
+            if player is not None and person.here is not None:
+                self._job_news(player, person, person.here)
+
+    def _job_news(self, player: str, person: Person, here: str) -> None:
+        me, worlds = players.account(player), {t: town.world for t, town in self.towns.items()}
+        held = sum(
+            c.accepted_by == me
+            for town_id, world in worlds.items()
+            if town_id != here and player in world.players
+            for c in world.contracts.live()
+        )
+        ran_out = sum(w.players[player].ran_out for w in worlds.values() if player in w.players)
+        news = ran_out - person.told
+        if news or held != worlds[here].players[player].elsewhere:
+            args = {"who": player, "ran_out": news, "elsewhere": held}
+            self.towns[here]._apply(None, "job_news", args)
+            person.told = ran_out
 
     def _trade(self) -> None:
         """The morning's trade: wagons unload everywhere, then set off. Which house goes first
@@ -814,13 +975,19 @@ class Realm:
             out[s.origin, s.to].update(s.load)
         return dict(out)
 
-    def player(self) -> dict[str, Any]:
-        """Where the player is, what they have with them, and what they left in other towns."""
-        trip = self.journey
-        owns = {t: _belongings(town) for t, town in self.towns.items()}
+    def player(self, player: str | None = None) -> dict[str, Any]:
+        """Where the player is, what they have with them, and what they left in other towns.
+        ``player`` says which, in a realm that several share."""
+        person = self._person(player)
+        trip = person.trip
+        owns = {
+            t: _belongings(town, _account(player))
+            for t, town in self.towns.items()
+            if player is None or player in town.world.players
+        }
         return {
-            "town": self.here,
-            "with_you": dict(trip.load) if trip else owns.pop(self.here or "", {}),
+            "town": person.here,
+            "with_you": dict(trip.load) if trip else owns.pop(person.here or "", {}),
             "elsewhere": {t: held for t, held in owns.items() if held},
             **({"to": trip.to, "arrives": trip.arrives} if trip else {}),
         }
@@ -828,7 +995,11 @@ class Realm:
     def summary(self) -> dict[str, Any]:
         return {
             "day": self.day,
-            "player": self.player(),
+            **(
+                {"players": {p: self.player(p) for p in self.people if p is not None}}
+                if self.shared
+                else {"player": self.player()}
+            ),
             "towns": {
                 t: {"name": self.config.towns[t].name, **town.summary()}
                 for t, town in self.towns.items()
@@ -849,11 +1020,23 @@ class Realm:
             "towns": {t: town.world.state_hash() for t, town in self.towns.items()},
             "road": [_on_road(s) for s in self.on_the_road],
             "actions": len(self.actions),
-            # Only for a player who has moved, so that older saves still match.
+            **self._whereabouts(),
+        }
+        return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+    def _whereabouts(self) -> dict[str, Any]:
+        """For the state hash. With one player, only if they have moved, so older saves match."""
+        if self.shared:
+            return {
+                "people": [
+                    [name, p.here, _on_road(p.trip) if p.trip else None, p.standing, p.told]
+                    for name, p in self.people.items()
+                ]
+            }
+        return {
             **({"here": self.here} if self.here != self.config.start else {}),
             **({"journey": _on_road(self.journey)} if self.journey else {}),
         }
-        return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
     def check(self) -> None:
         """Whatever left a town has arrived in another or is on the road. Each town's ledger checks
@@ -864,7 +1047,7 @@ class Realm:
             crossed = town.world.ledger.crossings()
             balance.update({str(a): q for a, q in crossed["left"].items()})
             balance.subtract({str(a): q for a, q in crossed["arrived"].items()})
-        for s in [*self.on_the_road, *([self.journey] if self.journey else [])]:
+        for s in [*self.on_the_road, *(p.trip for p in self.people.values() if p.trip)]:
             balance.subtract(s.load)
         if wrong := {a: q for a, q in sorted(balance.items()) if q}:
             raise ConservationError(f"left one town without reaching another: {wrong}")
@@ -906,10 +1089,13 @@ class Realm:
             by_day[entry["tick"]].append(entry)
         for day in range(data["tick"] + 1):
             for entry in by_day[day]:
-                if entry["action"] == "travel":
-                    realm.travel(**entry["args"])
+                action, args, player = entry["action"], entry["args"], entry.get("player")
+                if action == "travel":
+                    realm.travel(**args, player=player)
+                elif action == "join":
+                    realm.join(**args)
                 else:
-                    realm.town(entry["town"]).act(entry["action"], **entry["args"])
+                    realm.town(entry["town"])._act(player, action, args)
             if day < data["tick"]:
                 realm.step()
         if realm.state_hash() != data["state_hash"]:
@@ -924,6 +1110,10 @@ def _on_road(s: Shipment) -> list[Any]:
     return [s.route, s.to, s.arrives, sorted(s.load.items())]
 
 
-def _belongings(town: Town) -> dict[str, int]:
-    held = town.world.ledger.holdings(town._me)
+def _account(player: str | None) -> str:
+    return PLAYER if player is None else players.account(player)
+
+
+def _belongings(town: Town, account: str) -> dict[str, int]:
+    held = town.world.ledger.holdings(account)
     return {str(asset): qty for asset, qty in sorted(held.items()) if qty}

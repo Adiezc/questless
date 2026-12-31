@@ -14,6 +14,7 @@ from questless.api import UnknownIdError
 from questless.bundled import realms
 from questless.config import ConfigError, load_scenario, to_dict
 from questless.contracts.causes import _imports_fell, _Walk
+from questless.contracts.model import Status
 from questless.contracts.provenance import measure
 from questless.persistence import ReplayMismatch, replay
 from questless.player import ActionError, apply_action
@@ -371,7 +372,7 @@ def test_mistakes_in_a_realm_file_are_explained(data, tables, message):
 def test_a_shared_world_cannot_be_a_town_yet(data):
     towns = copy.deepcopy(data["towns"])
     towns["anvil"]["world"] = to_dict(load_scenario(SCENARIOS / "shared_town.toml"))
-    with pytest.raises(ConfigError, match=r"\[players\] can't be a town"):
+    with pytest.raises(ConfigError, match=r"\[players\] belongs in the realm file"):
         changed(data, towns=towns)
 
 
@@ -739,9 +740,9 @@ def test_goods_that_the_other_town_does_not_know_stay_home(data):
 def test_where_the_player_is_counts_in_the_hash():
     realm = Realm.from_file(THREE)
     home = realm.state_hash()
-    realm.here = "anvil"
+    realm.people[None].here = "anvil"
     away = realm.state_hash()
-    realm.journey = Shipment("harrow-anvil", "harrow", "anvil", 0, 3, {"coin": 1})
+    realm.people[None].trip = Shipment("harrow-anvil", "harrow", "anvil", 0, 3, {"coin": 1})
     assert len({home, away, realm.state_hash()}) == 3
 
 
@@ -774,3 +775,176 @@ def test_a_realm_plays_as_it_did_when_saves_were_first_made():
     realm.town("harrow").buy("food", 1)
     realm.step(30)
     assert realm.state_hash()[:16] == SAVED
+
+
+# --- several players ------------------------------------------------------------------------------
+
+
+def shared(data, **players):
+    return Realm(changed(data, players={"places": 4, "buy_share_each": 0.1, **players}))
+
+
+def test_players_join_once_and_travel_with_what_is_theirs(data, tmp_path):
+    realm = shared(data)
+    ada, ben = realm.join("ada"), realm.join("ben")
+    wallet = ada.player()["with_you"]["coin"]
+    before = everything(realm)
+    with pytest.raises(ActionError, match="already joined"):
+        realm.join("ada")
+    ada.town().buy("food", 2)
+    ada.travel("stonepit", {"food": 2})
+    with pytest.raises(ActionError, match="on the road"):
+        ada.town("harrow").buy("food", 1)
+    with pytest.raises(ActionError, match="you are on the road"):
+        ada.town()
+    ben.town().buy("food", 1)  # nobody else is held up
+    halfway = Realm.load(realm.save(tmp_path / "halfway.json"))
+    assert halfway.seat("ada").player() == ada.player()
+    realm.step(2)
+    assert (ada.here, ben.here) == ("stonepit", "harrow")
+    here = ada.town().player()
+    assert here["goods"] == {"food": 2} and here["coin"] < wallet, "no second starting coin"
+    with pytest.raises(ActionError, match="you are in stonepit"):
+        ada.town("harrow").buy("food", 1)
+    with pytest.raises(UnknownIdError):
+        ben.town("stonepit")
+    assert everything(realm)["coin"] == before["coin"]
+    again = Realm.load(realm.save(tmp_path / "there.json"))
+    assert again.state_hash() == realm.state_hash()
+    halfway.step(2)
+    assert halfway.state_hash() == realm.state_hash()
+    for town in realm.towns.values():
+        assert not any(town.audit().values())
+
+
+def test_only_the_host_acts_without_a_name(data):
+    realm = shared(data)
+    ada = realm.join("ada")
+    with pytest.raises(ActionError, match="say which player"):
+        realm.town("harrow").buy("food", 1)
+    with pytest.raises(ActionError, match="say who"):
+        realm.travel("stonepit")
+    with pytest.raises(ActionError, match="join the whole realm"):
+        realm.town("stonepit").join("ben")
+    with pytest.raises(ActionError, match="join the whole realm"):
+        realm.town("stonepit").act("join", player_id="ben")
+    with pytest.raises(ActionError, match="only whoever runs"):
+        ada.town().act(
+            "shock", effect="site_output", site="farms", factor=0.5, duration=5, name="x"
+        )
+    with pytest.raises(ActionError, match="what-if"):
+        ada.town().but_for("C-0001")
+    for player_id in ("cy", None, 3, "harrow"):
+        with pytest.raises(UnknownIdError):
+            realm.seat(player_id)
+    for bad in (["x"], None, "Not An Id", "chance"):
+        with pytest.raises(ActionError):
+            realm.join(bad)
+    realm.town("anvil").act(  # whoever runs it isn't anywhere
+        "shock", effect="site_output", site="farms", factor=0.5, duration=5, name="Rain"
+    )
+    with pytest.raises(ActionError, match="one player"):
+        Realm(changed(data)).join("ada")
+
+
+def test_a_full_realm_takes_nobody_else(data):
+    realm = shared(data, places=1)
+    realm.join("ada").travel("stonepit")
+    with pytest.raises(ActionError, match="full"):
+        realm.join("ben")
+
+
+def with_jobs(realm, *town_ids):
+    """Step until each of these towns has a job open that lasts a while."""
+    for _ in range(150):
+        realm.step(1)
+        jobs = {
+            t: [c for c in realm.town(t).contracts("open") if c.deadline_tick - realm.day > 6]
+            for t in town_ids
+        }
+        if all(jobs.values()):
+            return {t: found[0] for t, found in jobs.items()}
+    raise AssertionError("no jobs")
+
+
+def test_another_town_is_no_way_around_the_limit_on_jobs(data):
+    realm = shared(data, turn_days=0)
+    ada = realm.join("ada")
+    job = with_jobs(realm, "harrow")["harrow"]
+    ada.town().accept(job.id)
+    ada.travel("stonepit")
+    realm.step(2)
+    record = realm.town("stonepit").world.players["ada"]
+    assert (record.jobs, record.elsewhere, record.took) == (1, 1, realm.day - 2)
+    mine = with_jobs(realm, "stonepit")["stonepit"]
+    assert job.status is Status.ACCEPTED
+    with pytest.raises(ActionError, match="1 of them in other towns"):
+        ada.town().accept(mine.id)
+    while job.status is Status.ACCEPTED:
+        realm.step(1)
+    realm.step(1)
+    assert (record.jobs, record.elsewhere) == (0, 0)
+    next_job = with_jobs(realm, "stonepit")["stonepit"]
+    assert record.second_chance > realm.day
+    with pytest.raises(ActionError, match="too many jobs down"):
+        ada.town().accept(next_job.id)
+    ada.travel("harrow")
+    realm.step(2)
+    back = realm.town("harrow").world.players["ada"]
+    assert back.jobs == 0 and back.second_chance == record.second_chance, "paid for once"
+
+
+def test_a_job_that_runs_out_on_the_road_counts_on_arrival(data):
+    realm = shared(data, turn_days=0)
+    ada = realm.join("ada")
+    job = with_jobs(realm, "harrow")["harrow"]
+    ada.town().accept(job.id)
+    realm.step(job.deadline_tick - realm.day)
+    assert job.status is Status.ACCEPTED
+    ada.travel("anvil")
+    realm.step(3)
+    assert job.status is Status.EXPIRED
+    record = realm.town("anvil").world.players["ada"]
+    assert (record.jobs, record.elsewhere) == (0, 0)
+
+
+def test_starting_coin_cannot_be_passed_on_in_another_town(data):
+    realm = shared(data, may_give=True)
+    ada, ben, cy = (realm.join(p) for p in ("ada", "ben", "cy"))
+    ada.travel("stonepit")
+    ben.travel("stonepit")
+    realm.step(2)
+    with pytest.raises(ActionError, match="only give away what you've gained"):
+        ada.town().give("ben", "coin", 1)
+    ben.travel("harrow")
+    with pytest.raises(ActionError, match="isn't in town"):
+        ada.town().give("ben", "coin", 1)
+    with pytest.raises(ActionError, match="no player"):
+        ada.town().give("cy", "coin", 1)
+    assert cy.here == "harrow"
+
+
+def test_journeys_are_private(data):
+    realm = shared(data)
+    ada, ben = realm.join("ada"), realm.join("ben")
+    ben_saw = len(ben.town().events())
+    ada.town().events()
+    ada.travel("stonepit")
+    ben.travel("stonepit")
+    realm.step(2)
+    assert [e["type"] for e in ada.town("harrow").events() if e["type"] == "player.left"]
+    told = ben.town("harrow").events()[ben_saw:]
+    assert [e["player"] for e in told if e["type"] == "player.left"] == ["ben"]
+    in_town = {p["id"]: p["in_town"] for p in ben.town("harrow").players()}
+    assert in_town == {"ada": False, "ben": False}
+
+
+def test_a_shared_realm_file(data):
+    realm = Realm.from_file("shared_valleys")
+    assert parse_realm(realm_dict(realm.config)) == realm.config
+    out = copy.deepcopy(data) | {"players": {"places": 2, "buy_share_each": 0.1}}
+    out["towns"]["anvil"]["world"]["player"].pop("max_buy_share")
+    with pytest.raises(ConfigError, match="towns.anvil.*max_buy_share"):
+        parse_realm(out)
+    with pytest.raises(ConfigError, match="players"):
+        changed(data, players={"places": 0, "buy_share_each": 0.1})

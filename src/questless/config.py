@@ -313,6 +313,9 @@ class ScenarioConfig:
     # belongs to (questless.realm), never by a scenario file: goods that cross need the other town.
     # ``None``: not in a realm.
     traders: Mapping[str, int] | None = None
+    # Whether players start here. A shared realm turns it off in every town but one, so that nobody
+    # gets starting coin twice.
+    newcomers: bool = True
 
     @property
     def law(self) -> CharteringConfig:

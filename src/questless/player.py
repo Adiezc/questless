@@ -151,7 +151,9 @@ def _check_jobs(world: World) -> None:
     limit = players.job_limit(world, world.actor)
     if limit is None:
         return
-    held = sum(c.accepted_by == world.actor for c in world.contracts.live())
+    here = sum(c.accepted_by == world.actor for c in world.contracts.live())
+    elsewhere = world.players[players.id_of(world.actor) or ""].elsewhere
+    held = here + elsewhere
     if held < limit:
         return
     if limit == 0:
@@ -160,7 +162,8 @@ def _check_jobs(world: World) -> None:
     assert world.config.players is not None
     most = world.config.players.max_jobs
     more = " Deliver one and you may hold more." if limit < most else ""
-    raise ActionError(f"you hold {held} of the {limit} jobs you may have at once.{more}")
+    where = f" ({elsewhere} of them in other towns)" if elsewhere else ""
+    raise ActionError(f"you hold {held} of the {limit} jobs you may have at once{where}.{more}")
 
 
 def buy(world: World, good: str, qty: int) -> int:
@@ -247,6 +250,8 @@ def give(world: World, to: str, what: str, qty: int) -> int:
         raise ActionError("this world doesn't let players give each other things")
     if not isinstance(to, str) or to not in world.players:
         raise ActionError(f"no player {to!r}")
+    if world.players[to].away:
+        raise ActionError(f"{to} isn't in town")
     receiver = players.account(to)
     if receiver == world.actor:
         raise ActionError("that's you")
@@ -306,22 +311,50 @@ def fund(world: World, coin: int) -> int:
     return coin
 
 
-def set_off(world: World, to: str, load: dict[str, int]) -> dict[str, int]:
-    """The player leaves for another town of the realm with ``load``, coin included."""
+def set_off(world: World, to: str, load: dict[str, int], who: str | None = None) -> dict[str, int]:
+    """The player leaves for another town of the realm with ``load``, coin included. ``who`` says
+    which, where several share it."""
     _check_town(world)
+    account = _traveller(world, who)
     for name, qty in load.items():
-        have = world.ledger.balance(world.actor, Asset(name))
+        have = world.ledger.balance(account, Asset(name))
         if type(qty) is not int or qty < 1 or qty > have:
             raise ActionError(f"can't take {qty!r} {name}: you have {have}")
-    roads.set_off(world, world.actor, load)
+    roads.set_off(world, account, load)
+    if who is not None:
+        world.players[who].away = True
     return load
 
 
-def arrive(world: World, origin: str, load: dict[str, int]) -> dict[str, int]:
-    """The player comes into town with the ``load`` they left another with."""
+def arrive(
+    world: World,
+    origin: str,
+    load: dict[str, int],
+    who: str | None = None,
+    standing: dict[str, Any] | None = None,
+) -> dict[str, int]:
+    """The player comes into town with the ``load`` they left another with. Where several share the
+    realm, ``who`` says which and ``standing`` is what they've earned the right to elsewhere."""
     _check_town(world)
-    roads.arrive(world, world.actor, load)
+    if who is not None and standing is not None:
+        players.arrive(world, who, standing)
+    roads.arrive(world, _traveller(world, who), load)
     return load
+
+
+def job_news(world: World, who: str, ran_out: int, elsewhere: int) -> None:
+    """The realm tells the town a player is in what became of their jobs in other towns."""
+    _check_town(world)
+    _traveller(world, who)
+    players.hear(world, who, ran_out, elsewhere)
+
+
+def _traveller(world: World, who: str | None) -> str:
+    if who is None:
+        return world.actor
+    if who not in world.players:
+        raise ActionError(f"no player {who!r}")
+    return players.account(who)
 
 
 def _check_town(world: World) -> None:
@@ -717,6 +750,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "fund": fund,
     "set_off": set_off,
     "arrive": arrive,
+    "job_news": job_news,
 }
 
 

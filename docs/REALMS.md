@@ -1,7 +1,7 @@
 # Realms: worlds of several towns
 
-Status: towns, roads, trade, causes that cross towns and travel work. For now, one realm
-has one player (section 6).
+Status: towns, roads, trade, causes that cross towns and travel and several players
+work. Not over HTTP yet (section 6).
 
 ```python
 from questless import Realm
@@ -55,6 +55,10 @@ stock_days = 5               # it stops sending once this many days' use is wait
 [travel]                     # optional; this is the default
 carries = 20                 # units of goods the player can take from town to town
 
+[players]                    # optional: several people share the realm. The same table as in a
+places = 8                   # shared world (SHARED_WORLDS.md)
+buy_share_each = 0.1
+
 [common_fund]                # optional, and worth having (section 4)
 every = 7                    # days
 share = 0.25                 # how far each town moves towards an equal treasury for each person
@@ -71,7 +75,8 @@ factor = 0.0                 # share of `carries` that can still set off
 A list in the child, such as `[[routes]]` or `[[shocks]]`, replaces the parent's.
 
 Towns can come from different world files, with different goods and laws. They trade the goods that both know
-by the same id. A shared world, one with `[players]`, can't be a town yet.
+by the same id. For several players, put `[players]` in the realm
+file and not in a town's world (section 2).
 
 ## 2. How trade works
 
@@ -106,6 +111,27 @@ Coin weighs nothing, and you take all of it unless you say how much.
 
 `realm.player()` says where you are, what you have with you and what you left elsewhere. For jobs
 and for goods still on order, ask each town: `realm.town(id).player()`.
+
+### Several players
+
+```python
+realm = Realm.from_file("shared_valleys")      # up to eight players
+ada = realm.join("ada")
+ada.town().buy("food", 5)                      # their seat in the town where they are
+ada.travel("stonepit", {"food": 5})
+```
+
+Each town follows the rules of a [shared world](SHARED_WORLDS.md). What is different in a realm:
+
+- **Starting coin is given once,** in the `start` town, where everyone joins. Every town asks a player to keep that much
+  before they give anything away.
+- **The right to hold jobs goes with the player.** Jobs held in every town count towards one limit, and a job
+  that runs out in one town counts against them in the next. So moving is no way around the limit.
+- **Buying limits are each town's own.** A road takes a day or more, so nobody can use two in one day.
+- **You can only give to somebody who is in town.** Who comes and goes isn't in other players' events, but a town's
+  list of players says who is there.
+- A post goes back to the deputy after `idle_post_days` away, as usual.
+- Whoever runs the realm isn't in any town, and can act in all of them.
 
 ### Causes that cross towns
 
@@ -187,7 +213,6 @@ These are two example realms, tuned so that no town is comfortable alone, and no
 
 ## 6. What's next
 
-1. **Several players** across a realm's towns.
-2. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
+1. **Regions.** Every town is simulated in full, person by person. Hundreds of towns need the quiet ones
    to run in less detail (M34.3 to M34.7).
-3. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.
+2. `questless serve`, `check`, `export`, the dashboard and `--tales` only know single worlds.

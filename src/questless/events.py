@@ -43,6 +43,7 @@ _CONTRACT = {
 
 # What only the player it happened to may see, in a shared world.
 PRIVATE = frozenset({"player.bought", "player.sold", "caravan.ordered", "caravan.arrived"})
+PRIVATE |= {"player.left", "player.arrived"}
 
 
 def visible(events: list[dict[str, Any]], player: str) -> list[dict[str, Any]]:
@@ -82,9 +83,10 @@ class EventLog:
         if len(world.actions) > self.actions:
             actor = _actor(world)
             self._joined(world)
-            if actor in purses and actor in self._purses:
+            came = world.actions[-1]["action"] == "arrive"
+            if actor in purses and (came or actor in self._purses):
                 self._player_trade(world, actor, purses[actor])
-                earned = purses[actor]["coin"] - self._purses[actor]["coin"]
+                earned = purses[actor]["coin"] - self._purses.get(actor, purses[actor])["coin"]
         self._contracts(world, earned)
         self._institutions(world)
         self._rule_changes(world)
@@ -98,7 +100,8 @@ class EventLog:
         self.tick, self.actions = world.tick, len(world.actions)
 
     def _joined(self, world: World) -> None:
-        for player_id in list(world.players)[self._here :]:
+        came = world.actions[-1]["action"] == "arrive"  # by road, having joined in another town
+        for player_id in [] if came else list(world.players)[self._here :]:
             text = f"{player_id} joined."
             self._add(world.tick, "player.joined", player_id, text, _by=players.account(player_id))
         self._here = len(world.players)
@@ -273,7 +276,10 @@ class EventLog:
 
 def _actor(world: World) -> str:
     """The account behind the latest action."""
-    who = world.actions[-1].get("player")
+    latest = world.actions[-1]
+    who = latest.get("player")
+    if latest["action"] in ("set_off", "arrive"):  # the realm moves whoever travels
+        who = latest["args"].get("who")
     return PLAYER if who is None else players.account(who)
 
 

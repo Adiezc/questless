@@ -240,6 +240,7 @@ class Simulation:
                     "reputation": {g.id: g.reputation.get(me, 0) for g in world.guilds.values()},
                     "may_hold": players.job_limit(world, me),
                     "accepted": self._accepted(me),
+                    **({"in_town": not p.away} if world.config.traders is not None else {}),
                     "post": post.id if post else None,
                     "institutions": [i.id for i in world.institutions.values() if i.founder == me],
                     "guilds": [g.id for g in world.guilds.values() if g.founder == me],
