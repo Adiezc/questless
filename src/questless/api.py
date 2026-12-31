@@ -256,6 +256,10 @@ class Simulation:
             log.observe(self.world)
         return result
 
+    def ready(self) -> None:
+        """In a shared world: this player is done for today. It counts as being there."""
+        self.act("ready")
+
     def accept(self, contract_id: str) -> str:
         return self.act("accept", contract_id=contract_id)
 

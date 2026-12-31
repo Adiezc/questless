@@ -123,6 +123,13 @@ def join(world: World, player_id: str, with_role: bool = False) -> str:
     return player_id
 
 
+def ready(world: World) -> None:
+    """In a shared world: "I'm done for today". It changes nothing but the day they were last seen,
+    so somebody with nothing to decide keeps their post."""
+    if not world.shared:
+        raise ActionError("this world has one player, so nobody is waiting")
+
+
 def accept(world: World, contract_id: str) -> str:
     c = _contract(world, contract_id)
     if c.status is not Status.OPEN:
@@ -592,6 +599,7 @@ def _institution(world: World, institution_id: str) -> institutions.Institution:
 
 ACTIONS: dict[str, Callable[..., Any]] = {
     "join": join,
+    "ready": ready,
     "accept": accept,
     "buy": buy,
     "sell": sell,

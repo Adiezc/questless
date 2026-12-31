@@ -19,7 +19,8 @@ Questless has two halves:
 | **The engine** | A small, tested Python engine (one settlement, 100 NPCs, 4 goods) with a dashboard, API and CLI. Coin and goods are conserved every simulated day, every quest is funded and carries a checkable explanation, and every run replays exactly. | **Working today** (v0.3.0, 500+ tests) |
 | **The blueprint** | A public [roadmap](docs/ROADMAP.md) and [build guide](docs/BUILD_GUIDE.md) for the systems a 2030s megaserver MMO would need: futures and central banks, courts, elections, diplomacy, ecology, fair automation instead of bots, privacy by design, AI steward NPCs, and real-world skills taught through play. | **Planned and open for contributors** (v0.2 to v0.6, about 70 milestones) |
 
-It is **not a game**: there's no 3D client, no combat and no multiplayer server. It's the
+It is **not a game**: there's no 3D client, no combat, and its small server is for
+friends on one network, not an online game. It's the
 groundwork: working proofs of the hard systems at small scale, and a detailed plan for the rest.
 Built as a systems-design study by one person with AI-assisted development; MIT licensed.
 
@@ -278,8 +279,9 @@ reports each scenario against its targets across 10 seeds.
 **What it is:** one settlement, 100 NPCs, a handful of goods, rule-based agents, a Streamlit dashboard and a
 Python API.
 
-**What it is not:** a finished game, multiplayer, an LLM agent system, or a production-ready game
-server. The starter game and the web interface are for one player.
+**What it is not:** a finished game, an online multiplayer service, an LLM agent system, or a production-ready game
+server. The starter game and the web interface are for one player; [several can share a world](docs/SHARED_WORLDS.md)
+through Python or `questless serve`.
 
 **What's next:** the [roadmap](docs/ROADMAP.md) runs from v0.2 to v0.6:
 - **v0.2:** relief and loan quests, futures, smuggling, a central bank, run reports, a clearer

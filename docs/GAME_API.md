@@ -11,9 +11,10 @@ questless serve                          # http://localhost:8777
 The starter's [`game.js`](../src/questless/starter/game/game.js) is a complete example in about 300
 lines. It is a trading game: you take jobs, find the goods and get paid.
 
-**What it's for:** a prototype, a jam game, or a single-player game. There is one player account.
-Whoever can call the server controls the world, time included, so it isn't something to put on the
-internet for players to call. In an online game, your own server would sit in between.
+**What it's for:** a prototype, a jam game, a single-player game, or [several players](#several-players)
+on a network you trust. In a solo world, whoever can call the server controls it, time included. Neither
+kind is something to put on the internet for players to call. In an online game, your own server would sit in
+between.
 
 ## Five requests make a game
 
@@ -96,6 +97,36 @@ output, and the shortage and the jobs follow:
 | `POST /v1/step` with `{"days": 1}` | Lets days pass, up to 365 at once. Answers with the new `day` and the ids of jobs `posted` |
 | `POST /v1/restart` with `{}` | Starts the same world again from day 0. With `--save`, the old save is kept beside it, ending in `.old` |
 
+## Several players
+
+A [shared world](SHARED_WORLDS.md) such as `shared_town` has a host and players, and every request needs a
+key, sent as `Authorization: Bearer ...`. The host's key is `QUESTLESS_TOKEN`, or one the server makes
+and prints. The host adds each player and passes them their key:
+
+```bash
+H='Authorization: Bearer pick-something-long'
+curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", "key": "..."}
+```
+
+| Address | Whose key | What it does |
+|---|---|---|
+| `POST /v1/players` with `{"id": "ada"}` | host | Adds a player. Their key is in the answer and can't be read again. Add `"with_role": true` if `[steering]` gives that id a part |
+| `POST /v1/players/ada/key` with `{}` | host | A new key for them. The old one stops working |
+| `GET /v1/players` | any | Everyone: jobs, reputation, post, what they founded, and whether they're `ready`. Never their coin or goods |
+| `POST /v1/ready` with `{}` | player | "I'm done for today". Answers with the `day` and, with `--when-ready`, who it's `waiting_for` |
+
+- **With a player's key**, every other address answers for that player, and actions are theirs. `by` is
+  filled in. `/v1/step`, `/v1/restart` and anything as somebody else answer 403.
+- **With the host's key**, add `?as=ada` to ask or act for a player. That is the way for a game with its own
+  server: keep the host's key there and never send it to players.
+- **`/v1/world`** also has `you` (the player, or `null` for the host), how many `players` have joined and how
+  many `places` there are.
+- **A job** also has `taken_by`. An event about somebody's action has a `player`, and `player.joined`
+  announces each new one. Other people's trades and caravans are left out of a player's events, which are
+  numbered on their own.
+- **Keys are kept beside the save**, scrambled, in a file ending in `.keys`. Without `--save` they last until
+  the server stops. After `/v1/restart` everyone joins again.
+
 ## When something is refused
 
 The answer has a 4xx status and says why, in words you can show a player (except a refused `press`, which can say how
@@ -109,7 +140,7 @@ many points the storyteller has left):
 |---|---|---|
 | 409 | `not_allowed` | The world's rules say no. Nothing changed. |
 | 400, 411, 413, 415 | `bad_request` | The request is malformed. A POST needs `Content-Type: application/json`. |
-| 401, 403 | `unauthorized`, `forbidden` | Wrong token, or a wrong host name |
+| 401, 403 | `unauthorized`, `forbidden` | Wrong token or key, or a wrong host name, or something only the host may do |
 | 404 | `not_found` | No such address, job, person or good |
 | 501 | none | Only GET and POST are understood |
 | 500 | `internal` | A bug in Questless. The terminal running it says more; please report it. |
@@ -149,9 +180,7 @@ and ask for what came after it:
 When people are `hoarding`, the shock's `data` also has a `good`.
 
 In Python, `Simulation.events()` gives the same list without a server. In a
-[shared world](SHARED_WORLDS.md), which the server doesn't run yet, an event about somebody's action also
-has a `player`, `player.joined` announces each new one, and `sim.seat("ada").events()` leaves out other
-people's trades.
+[shared world](SHARED_WORLDS.md), `sim.seat("ada").events()` leaves out other people's trades.
 
 **What stays the same.** Within `questless-events/1` and `questless-api/1`, fields and event types
 may be added but not removed, renamed or given another meaning. So ignore what you don't recognise.
@@ -164,6 +193,7 @@ A change that breaks this gets a new number.
 | `questless serve station` | A built-in world by name, or a path. The default is `world.toml` in this folder. |
 | `--save my-save.json` | Writes the world after every change and resumes from it. A save keeps the rules it started with, so later changes to the world file don't reach it. Saves load by replaying from day 0, so a very long game takes a while to open: about 2 seconds for each simulated year. |
 | `--day-every 60` | A day passes every 60 seconds, and `/v1/step` is refused. |
+| `--when-ready 10` | In a [shared world](#several-players): the day ends once everyone who did something in the last 10 minutes says they're done. Only looking doesn't count. Not together with `--day-every`. |
 | `--game folder` | Serves a web game from that folder. The default is `game/` beside the world file. |
 | `--allow-origin http://localhost:5173` | Lets a web game served from another address connect, such as a development server. |
 | `--port`, `--host` | Where to listen. The default is port 8777 on this computer only. |

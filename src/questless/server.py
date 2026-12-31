@@ -5,13 +5,15 @@
 Any engine that can make a web request can use it. docs/GAME_API.md lists every address. It uses
 only the standard library, and nothing in the simulation knows it exists.
 
-Whoever can call it controls the world: they can move time and cause disasters as well as play.
-So it listens only to this computer unless a token is set, and it's meant for your game or your
-game's own server, not for players to call directly.
+Whoever has the host's key, or can call a solo world that has none, controls the world: they can
+move time and cause disasters as well as play. So it listens only to this computer unless a token
+is set. In a shared world (docs/SHARED_WORLDS.md) each player has a key too, which only lets them
+act as themselves and read what they may see.
 """
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import inspect
 import ipaddress
@@ -21,6 +23,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,10 +37,14 @@ from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
 from questless.events import FORMAT as EVENTS_FORMAT
 from questless.player import ACTIONS, ActionError, quote_buy, quote_caravan
+from questless.sim.players import id_of
 
 FORMAT = "questless-api/1"
+KEYS_FORMAT = "questless-keys/1"
 MAX_BODY = 64 * 1024
 MAX_DAYS = 365  # per request, so one call can't hold the world for minutes
+# Actions of a shared world that also change what the engine doesn't keep: keys, and who's done.
+ELSEWHERE = {"join": "/v1/players", "ready": "/v1/ready"}
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 # Fixed, because on Windows other programs can change what the system calls a script, and a browser
 # won't run one that arrives as plain text.
@@ -62,9 +69,18 @@ def _bad(message: str) -> ApiError:
     return ApiError(HTTPStatus.BAD_REQUEST, "bad_request", message)
 
 
+def _host_only(what: str) -> ApiError:
+    return ApiError(HTTPStatus.FORBIDDEN, "forbidden", f"only whoever runs this world can {what}")
+
+
+def _hashed(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()  # a key is random, so it needs no salt
+
+
 class Game:
     """One world and everything a client may ask of it. Every method takes the lock, so requests
-    from several clients, and the clock, happen one after another."""
+    from several clients, and the clock, happen one after another. ``who`` is the player asking in a
+    shared world, or ``None`` for whoever runs it. A solo world has nobody to name."""
 
     def __init__(
         self,
@@ -72,6 +88,8 @@ class Game:
         *,
         save: str | Path | None = None,
         clock: float | None = None,
+        when_ready: float | None = None,
+        now: Callable[[], float] = time.monotonic,
     ) -> None:
         self.save = Path(save) if save else None
         self.clock = clock  # seconds per day, or None when the game decides when a day passes
@@ -83,19 +101,132 @@ class Game:
         else:
             self.sim = Simulation.from_scenario(config)
             self.config = config
-        if self.sim.world.shared:
-            raise ConfigError(
-                "this world is for several players, and questless serve is for one so far. Use "
-                "Simulation.join in Python (docs/SHARED_WORLDS.md)"
-            )
+        self.shared = self.sim.world.shared
+        if when_ready is not None and not self.shared:
+            raise ConfigError("this world has one player, so there is nobody to wait for")
+        if when_ready is not None and clock is not None:
+            raise ConfigError("days pass either on the clock or when everyone is ready, not both")
+        self.when_ready = when_ready  # seconds after which somebody quiet holds nobody up
+        self.now = now
+        self.active: dict[str, float] = {}  # when each player last did something
+        self.ready: set[str] = set()  # done for today
+        self.keys = self._read_keys()  # player id -> hash of their key
         self.sim.events()  # start following now, so later calls never need a replay
         self.run = secrets.token_hex(4)  # changes when event numbers start again
 
+    # --- players --------------------------------------------------------------------------------
+
+    def _view(self, who: str | None) -> Simulation:
+        return self.sim if who is None else self.sim.seat(who)
+
+    def _seat(self, who: str | None) -> Simulation:
+        if self.shared and who is None:
+            raise _bad("several people share this world, so say who: add ?as= and a player's id")
+        return self._view(who)
+
+    def owner(self, key: str) -> str | None:
+        """Whose key this is."""
+        given = _hashed(key)
+        with self.lock:
+            found = [p for p, h in self.keys.items() if hmac.compare_digest(h, given)]
+            return found[0] if found else None
+
+    def join(self, player_id: Any, with_role: Any = False) -> dict[str, Any]:
+        """Add a player, and give their key: the only time it can be read."""
+        with self.lock:
+            try:
+                self.sim.join(player_id, with_role=with_role)
+            except ActionError as exc:
+                raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+            self._changed()
+            return self.new_key(player_id)
+
+    def new_key(self, player_id: str) -> dict[str, Any]:
+        """A fresh key for somebody who has joined. Their old one stops working."""
+        with self.lock:
+            self.sim.seat(player_id)
+            key = secrets.token_urlsafe(24)
+            self.keys[player_id] = _hashed(key)
+            self._write_keys()
+            return {"id": player_id, "key": key}
+
+    def players(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return [{**p, "ready": p["id"] in self.ready} for p in self.sim.players()]
+
+    def done(self, who: str | None) -> dict[str, Any]:
+        """``who`` is done for today. With ``when_ready``, that can end the day."""
+        with self.lock:
+            seat = self._seat(who)
+            if who is None:
+                raise ApiError(
+                    HTTPStatus.CONFLICT, "not_allowed", "this world has one player: use /v1/step"
+                )
+            if self.sim.world.players[who].last_seen != self.sim.day:  # once a day is enough
+                seat.ready()
+                self._changed()
+            self.active[who] = self.now()
+            self.ready.add(who)
+            self.end_day_if_done()
+            return {"day": self.sim.day, "waiting_for": sorted(self._here() - self.ready)}
+
+    def _here(self) -> set[str]:
+        """Who has done something lately, so the day waits for them."""
+        if self.when_ready is None:
+            return set()
+        now = self.now()
+        return {p for p, at in self.active.items() if now - at < self.when_ready}
+
+    def end_day_if_done(self) -> None:
+        """End the day once somebody is done and nobody who is here isn't. With nobody there, the
+        world waits."""
+        with self.lock:
+            if self.when_ready is not None and self.ready and self._here() <= self.ready:
+                self.advance()
+
+    def _keys_file(self) -> Path | None:
+        return self.save.with_name(self.save.name + ".keys") if self.save else None
+
+    def _read_keys(self) -> dict[str, str]:
+        """Keys live beside the save, never in it, because saves are shared in bug reports."""
+        file = self._keys_file()
+        if not self.shared or file is None or not self.resumed or not file.exists():
+            return {}
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+            keys = data["players"]
+            if data["format"] != KEYS_FORMAT or not all(isinstance(h, str) for h in keys.values()):
+                raise ValueError
+            return {p: h for p, h in keys.items() if p in self.sim.world.players}
+        except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            raise ConfigError(
+                f"{file} can't be read. Delete it to start, then give each player a new key"
+            ) from None
+
+    def _write_keys(self) -> None:
+        file = self._keys_file()
+        if file is None:
+            return
+        part = file.with_name(file.name + ".part")
+        try:
+            part.unlink(missing_ok=True)
+            with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+                json.dump({"format": KEYS_FORMAT, "players": self.keys}, out, indent=2)
+            os.replace(part, file)
+        except OSError as exc:  # it still works until the server stops
+            print(f"could not save to {file}: {exc}", file=sys.stderr)
+
     # --- reading --------------------------------------------------------------------------------
 
-    def world(self) -> dict[str, Any]:
+    def world(self, who: str | None = None) -> dict[str, Any]:
         with self.lock:
-            sim, cfg = self.sim, self.sim.config
+            sim, cfg = self._view(who), self.sim.config
+            everyone = {
+                "you": who,
+                "players": len(sim.world.players),
+                "places": cfg.players.places if cfg.players else 1,
+                "seconds_until_away": self.when_ready,
+            }
             return {
                 "format": FORMAT,
                 "questless": __version__,
@@ -125,6 +256,7 @@ class Game:
                 "hungry": sim.world.stats[-1].hungry_npcs if sim.world.stats else 0,
                 "credits": sim.credits(),
                 "caravan_days": cfg.contracts.caravan_days,
+                **(everyone if self.shared else {}),
             }
 
     def appeals(self) -> list[dict[str, Any]]:
@@ -146,32 +278,34 @@ class Game:
                 for a in sim.appeals()
             ]
 
-    def agenda(self) -> list[dict[str, Any]]:
+    def agenda(self, who: str | None = None) -> list[dict[str, Any]]:
         with self.lock:
-            return self.sim.agenda()
+            return self._seat(who).agenda()
 
-    def player(self) -> dict[str, Any]:
+    def player(self, who: str | None = None) -> dict[str, Any]:
         with self.lock:
-            return {**self.sim.player(), "started_with": self.sim.config.player_wallet}
+            return {**self._seat(who).player(), "started_with": self.sim.config.player_wallet}
 
-    def contracts(self, status: str | None = None) -> list[dict[str, Any]]:
+    def contracts(self, status: str | None = None, who: str | None = None) -> list[dict[str, Any]]:
         with self.lock:
             if status is not None and status not in list(Status):
                 raise _bad(f"status must be one of: {', '.join(Status)}")
-            return [self._contract(c) for c in self.sim.contracts(status)]
+            view = self._view(who)
+            return [self._contract(c, view) for c in self.sim.contracts(status)]
 
-    def contract(self, contract_id: str) -> dict[str, Any]:
+    def contract(self, contract_id: str, who: str | None = None) -> dict[str, Any]:
         with self.lock:
             c = self.sim.contract(contract_id)
             return {
-                **self._contract(c),
+                **self._contract(c, self._view(who)),
                 "summary": self.sim.summarise(c.id),
                 "why": self.sim.explain(c.id),
                 **self.sim.lineage(c.id),
             }
 
-    def _contract(self, c: Contract) -> dict[str, Any]:
-        quote = self.sim.quote(c.id) if c.live else None
+    def _contract(self, c: Contract, view: Simulation) -> dict[str, Any]:
+        quote = view.quote(c.id) if c.live else None
+        taken = {"taken_by": id_of(c.accepted_by) if c.accepted_by else None}
         return {
             "id": c.id,
             "kind": str(c.kind),
@@ -189,6 +323,7 @@ class Game:
             "quote": {"source": quote.source, "cost": quote.cost, "profit": quote.profit}
             if quote
             else None,
+            **(taken if self.shared else {}),
         }
 
     def _name(self, account: str) -> str:
@@ -225,26 +360,36 @@ class Game:
                 "caravan": quote_caravan(self.sim.world, asset, qty),
             }
 
-    def events(self, since: int = 0) -> dict[str, Any]:
+    def events(self, since: int = 0, who: str | None = None) -> dict[str, Any]:
         with self.lock:
-            return {"format": EVENTS_FORMAT, "run": self.run, "events": self.sim.events(since)}
+            events = self._view(who).events(since)
+            return {"format": EVENTS_FORMAT, "run": self.run, "events": events}
 
     # --- changing -------------------------------------------------------------------------------
 
-    def act(self, action: Any, args: Any) -> dict[str, Any]:
+    def act(self, action: Any, args: Any, who: str | None = None) -> dict[str, Any]:
         handler = ACTIONS.get(action) if isinstance(action, str) else None
         if handler is None:
             raise _bad(f"action must be one of: {', '.join(ACTIONS)}")
         if not isinstance(args, dict):
             raise _bad("args must be an object")
+        if self.shared and action in ELSEWHERE:
+            raise _bad(f"{action!r} has its own address: POST {ELSEWHERE[action]}")
+        if who is not None and "by" in inspect.signature(handler).parameters:
+            args = {"by": who, **args}  # the engine refuses anybody else's name
         _check_args(handler, args)
         with self.lock:
+            view = self._view(who)
             try:
-                result = self.sim.act(action, **args)
+                result = view.act(action, **args)
             except ActionError as exc:
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
             self._changed()
-            return {"result": result, "day": self.sim.day, "player": self.player()}
+            if who is not None:  # busy again, so not done for today
+                self.active[who] = self.now()
+                self.ready.discard(who)
+            seen = None if self.shared and who is None else self.player(who)
+            return {"result": result, "day": self.sim.day, "player": seen}
 
     def step(self, days: Any = 1) -> dict[str, Any]:
         if self.clock is not None:
@@ -258,17 +403,22 @@ class Game:
     def advance(self, days: int = 1) -> dict[str, Any]:
         with self.lock:
             posted = self.sim.step(days)
+            self.ready.clear()
             self._changed()
             return {"day": self.sim.day, "posted": posted}
 
     def restart(self) -> dict[str, Any]:
-        """Begin the same world again from day 0. A save file is kept beside it as ``.old``."""
+        """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
+        shared world everybody joins again, with a new key."""
         with self.lock:
             if self.save and self.save.exists():
                 os.replace(self.save, self.save.with_name(self.save.name + ".old"))
             self.sim = Simulation.from_scenario(self.config)
             self.sim.events()
             self.run = secrets.token_hex(4)
+            if self.shared:
+                self.keys, self.active, self.ready = {}, {}, set()
+                self._write_keys()
             return {"day": 0, "run": self.run}
 
     def write_save(self) -> None:
@@ -305,10 +455,16 @@ def _no_such(target: str) -> ApiError:
     return ApiError(HTTPStatus.NOT_FOUND, "not_found", f"no such address: {target[:200]}")
 
 
-def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = None) -> Any:
+def respond(
+    game: Game,
+    method: str,
+    target: str,
+    body: dict[str, Any] | None = None,
+    who: str | None = None,
+) -> Any:
     """The answer to one request under ``/v1/``, ready for JSON. Raises ``ApiError`` or
-    ``UnknownIdError``. It knows nothing about connections, so a page can use it too
-    (``questless.web``)."""
+    ``UnknownIdError``. ``who`` is the player whose key came with it, or ``None`` for the host's. It
+    knows nothing about connections, so a page can use it too (``questless.web``)."""
     url = urlsplit(target)
     path = [unquote(p) for p in url.path.split("/") if p]
     query = parse_qs(url.query)
@@ -319,16 +475,37 @@ def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = 
             raise _bad(f"{name} must be a whole number")
         return int(text)
 
+    host = who is None
+    if game.shared and "as" in query:
+        named = query["as"][-1]
+        if who not in (None, named):
+            raise _host_only("act or look as somebody else")
+        who = named
+
     body = body or {}
+    if game.shared:
+        match [method, *path]:
+            case ["GET", "v1", "players"]:
+                return {"players": game.players()}
+            case ["POST", "v1", "ready"]:
+                return game.done(who)
+            case ["POST", "v1", "players", *_] if not host:
+                raise _host_only("add players or give out keys")
+            case ["POST", "v1", "players"]:
+                return game.join(body.get("id"), body.get("with_role", False))
+            case ["POST", "v1", "players", player_id, "key"]:
+                return game.new_key(player_id)
+            case ["POST", "v1", "step" | "restart"] if not host:
+                raise _host_only("move time or start it again")
     match [method, *path]:
         case ["GET", "v1", "world"]:
-            return game.world()
+            return game.world(who)
         case ["GET", "v1", "player"]:
-            return game.player()
+            return game.player(who)
         case ["GET", "v1", "contracts"]:
-            return {"contracts": game.contracts(query.get("status", [None])[-1])}
+            return {"contracts": game.contracts(query.get("status", [None])[-1], who)}
         case ["GET", "v1", "contracts", contract_id]:
-            return game.contract(contract_id)
+            return game.contract(contract_id, who)
         case ["GET", "v1", "people"]:
             return {"people": game.people()}
         case ["GET", "v1", "people", npc_id]:
@@ -336,7 +513,7 @@ def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = 
         case ["GET", "v1", "appeals"]:
             return {"appeals": game.appeals()}
         case ["GET", "v1", "agenda"]:
-            return {"agenda": game.agenda()}
+            return {"agenda": game.agenda(who)}
         case ["GET", "v1", "story"]:
             return {"story": game.story()}
         case ["GET", "v1", "steering"]:
@@ -344,9 +521,9 @@ def respond(game: Game, method: str, target: str, body: dict[str, Any] | None = 
         case ["GET", "v1", "quote"]:
             return game.quote(query.get("good", [""])[-1], number("qty", 1))
         case ["GET", "v1", "events"]:
-            return game.events(number("since", 0))
+            return game.events(number("since", 0), who)
         case ["POST", "v1", "actions"]:
-            return game.act(body.get("action"), body.get("args", {}))
+            return game.act(body.get("action"), body.get("args", {}), who)
         case ["POST", "v1", "step"]:
             return game.step(body.get("days", 1))
         case ["POST", "v1", "restart"]:
@@ -397,12 +574,12 @@ class Handler(BaseHTTPRequestHandler):
         if path.split("/")[1:2] != ["v1"]:
             self._file(path)
             return
-        self._check_token()
-        self._json(respond(self.server.game, "GET", self.path))
+        who = self._who()
+        self._json(respond(self.server.game, "GET", self.path, who=who))
 
     def _post(self) -> None:
-        self._check_token()
-        self._json(respond(self.server.game, "POST", self.path, self._body()))
+        who = self._who()
+        self._json(respond(self.server.game, "POST", self.path, self._body(), who))
 
     def _preflight(self) -> None:
         self.send_response(HTTPStatus.NO_CONTENT)
@@ -449,13 +626,18 @@ class Handler(BaseHTTPRequestHandler):
         if name not in LOCAL_HOSTS:
             raise ApiError(HTTPStatus.FORBIDDEN, "forbidden", "use http://localhost")
 
-    def _check_token(self) -> None:
+    def _who(self) -> str | None:
+        """The player whose key came with this request, or ``None`` for whoever runs the world."""
         token = self.server.token
         if token is None:
-            return
+            return None
         given = self.headers.get("Authorization", "").removeprefix("Bearer ")
-        if not hmac.compare_digest(given.encode(), token.encode()):
+        if hmac.compare_digest(given.encode(), token.encode()):
+            return None
+        player = self.server.game.owner(given) if self.server.game.shared else None
+        if player is None:
             raise ApiError(HTTPStatus.UNAUTHORIZED, "unauthorized", "missing or wrong token")
+        return player
 
     def _body(self) -> dict[str, Any]:
         # Requiring JSON makes browsers ask first (_preflight) before another site can post here.
@@ -539,12 +721,16 @@ class Server(ThreadingHTTPServer):
             )
         self.game = game
         self.game_dir = Path(game_dir).resolve() if game_dir else None
-        self.token = token or None
+        # A shared world always has a host's key, or leaving yours out would make you the host.
+        self.made_key = game.shared and not token
+        self.token = secrets.token_urlsafe(24) if self.made_key else token or None
         self.origins = tuple(o.rstrip("/") for o in origins)
         self._stop = threading.Event()
         super().__init__((host, port), Handler)
         if game.clock is not None:
             threading.Thread(target=self._tick, args=(game.clock,), daemon=True).start()
+        if game.when_ready is not None:  # somebody going quiet can end the day too
+            threading.Thread(target=self._watch, daemon=True).start()
 
     @property
     def url(self) -> str:
@@ -556,6 +742,10 @@ class Server(ThreadingHTTPServer):
     def _tick(self, seconds: float) -> None:
         while not self._stop.wait(seconds):
             self.game.advance()
+
+    def _watch(self) -> None:
+        while not self._stop.wait(1):
+            self.game.end_day_if_done()
 
     def server_close(self) -> None:
         self._stop.set()

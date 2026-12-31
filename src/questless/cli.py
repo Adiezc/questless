@@ -63,6 +63,12 @@ def _seconds(text: str) -> float:
     return seconds
 
 
+def _minutes(text: str) -> float:
+    if not 0.1 <= (minutes := float(text)) <= 60 * 24 * 7:
+        raise argparse.ArgumentTypeError("must be from 0.1 minutes to a week")
+    return minutes
+
+
 def _count(text: str) -> int:
     if (n := int(text)) < 1:
         raise argparse.ArgumentTypeError("must be >= 1")
@@ -182,6 +188,13 @@ def build_parser() -> argparse.ArgumentParser:
         type=_seconds,
         metavar="SECONDS",
         help="let a day pass every SECONDS (default: days pass when the game says so)",
+    )
+    srv.add_argument(
+        "--when-ready",
+        type=_minutes,
+        metavar="MINUTES",
+        help="in a world for several players, end the day once everyone who did something in the "
+        "last MINUTES says they're done",
     )
     srv.add_argument("--port", type=int, default=8777, help="default 8777")
     srv.add_argument(
@@ -581,7 +594,8 @@ def _serve(args: argparse.Namespace) -> int:
             return 2
         game_dir = None
     try:
-        game = Game(config, save=args.save, clock=args.day_every)
+        wait = args.when_ready * 60 if args.when_ready else None
+        game = Game(config, save=args.save, clock=args.day_every, when_ready=wait)
     except ReplayMismatch as exc:
         print(f"could not resume {args.save}: {exc}", file=sys.stderr)
         return 2
@@ -611,6 +625,10 @@ def _serve(args: argparse.Namespace) -> int:
     if game_dir:
         print(f"  Play:     {server.url}")
     print(f"  For code: {server.url}/v1/world")
+    if game.shared:
+        if server.made_key:
+            print(f"  Host's key, new each time unless you set QUESTLESS_TOKEN: {server.token}")
+        print(f"  Add players with POST {server.url}/v1/players (docs/GAME_API.md).")
     print("Press Ctrl+C to stop." + ("" if args.save else " Nothing is saved without --save FILE."))
     sys.stdout.flush()
     try:

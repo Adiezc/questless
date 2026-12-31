@@ -1,7 +1,7 @@
 # A town for several players: up to twelve, among three hundred people.
 # Expect: quiet for two weeks, then a cave-in with work for several people at once, and later a
 # drought.
-# Joining needs Python for now: Simulation.join("ada"). See docs/SHARED_WORLDS.md.
+# Join from Python, or with `questless serve shared_town`. See docs/SHARED_WORLDS.md.
 # SPDX-License-Identifier: MIT
 
 [scenario]
