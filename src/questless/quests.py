@@ -32,15 +32,27 @@ class InvestigateTerms:
 
 
 @dataclass(frozen=True)
+class TruceTerms:
+    """Get robbers and the robbed to agree on a toll (``questless.contracts.truces``)."""
+
+    days: int = 14  # how long a truce lasts, if nothing breaks it
+    coin: int = 250  # most that a go-between is paid
+    share: float = 0.5  # of what the truce saved the owners, up to that
+    sure: float = 0.6  # share of what it makes by robbing that a crew would take without a fight
+    rounds: int = 4  # proposals before the talks fail
+
+
+@dataclass(frozen=True)
 class QuestsConfig:
     guard: GuardTerms | None = None
     investigate: InvestigateTerms | None = None
+    truce: TruceTerms | None = None
 
 
 def parse_quests(table: Any) -> QuestsConfig:
     from questless.config import ConfigError, _keys
 
-    kinds = {"guard": _guard, "investigate": _investigate}
+    kinds = {"guard": _guard, "investigate": _investigate, "truce": _truce}
     _keys(table, "quests", required=set(), optional=set(kinds))
     if not table:
         raise ConfigError("quests: say which kinds this world has, such as [quests.guard]")
@@ -69,6 +81,18 @@ def _investigate(table: Any) -> InvestigateTerms:
     if counts["suspects"] < 2:
         raise ConfigError("quests.investigate.suspects: must be at least 2")
     return InvestigateTerms(fade=fade, **counts)
+
+
+def _truce(table: Any) -> TruceTerms:
+    from questless.config import ConfigError, _fraction
+
+    v = _filled(table, "quests.truce", TruceTerms())
+    shares = {k: _fraction(v[k], f"quests.truce.{k}") for k in ("share", "sure")}
+    for key, value in shares.items():
+        if not value:
+            raise ConfigError(f"quests.truce.{key}: must be above 0")
+    counts = _counts(v, "quests.truce", days=100, coin=1_000_000, rounds=10)
+    return TruceTerms(share=shares["share"], sure=shares["sure"], **counts)
 
 
 def _counts(values: Mapping[str, Any], where: str, **most: int) -> dict[str, int]:

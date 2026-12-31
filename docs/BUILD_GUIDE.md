@@ -118,6 +118,7 @@ src/questless/
     causes.py          the bounded causal walk back to root causes
     guarding.py        guard jobs: when one is posted, a day on the road, the pay
     cases.py           investigations: suspects, leads, naming the thief
+    truces.py          truce jobs: what each side would accept, the talks, a day of peace
     paying.py          who pays for such jobs, and paying them out
   player.py            player actions (ACTIONS registry), ActionError
   persistence.py       save = scenario + action log + state hash; load = replay + hash check

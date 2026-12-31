@@ -30,7 +30,7 @@ from questless.contracts.paying import decision, pay_out, payer
 from questless.contracts.provenance import measure
 from questless.sim import players
 from questless.sim.alloc import allocate
-from questless.sim.entities import TOWN, Role, guild_account
+from questless.sim.entities import NPC, TOWN, Guild, Role, guild_account
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
@@ -64,11 +64,7 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
         world, ("produced", str(good), RECENT_DAYS), world.tick
     ):
         return None
-    owners = [
-        n
-        for n in world.npcs_in_order()
-        if n.site_account != n.account and good in world.config.professions[n.profession].output
-    ]
+    owners = owners_of(world, good)
     if not owners:
         return None
     # No more than one player's hands could keep safe in time.
@@ -76,19 +72,16 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     wanted = max(min(round(a_day * terms.days), in_time), 1)
     each = world.unit_price(good) * terms.pay
 
-    guild_ids = {n.guild_id for n in owners}
-    guild = world.guilds.get(guild_ids.pop() or "") if len(guild_ids) == 1 else None
-    if guild is not None and not guild.is_open:
-        guild = None
+    guild = only_guild(world, owners)
     funder, cap = payer(world, guild, wanted * each)
     qty = min(wanted, int(cap // each))
     reward = min(round(qty * each), cap)
     requester = guild_account(guild.id) if guild is not None else TOWN
-    since = _since(world, good, crews)
+    first = since(world, good, crews)
     chain = []
     if qty > 0:
         paid = decision(world, funder, cap, reward)
-        chain = raid_chain(world, good, since, crews, paid)
+        chain = raid_chain(world, good, first, crews, paid)
     return Offer(
         kind=ContractKind.GUARD,
         requester=requester,
@@ -103,7 +96,23 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     )
 
 
-def _crews(world: World) -> list[str]:
+def owners_of(world: World, good: Asset) -> list[NPC]:
+    """Whoever makes it away from the market, and so sends it by road."""
+    return [
+        n
+        for n in world.npcs_in_order()
+        if n.site_account != n.account and good in world.config.professions[n.profession].output
+    ]
+
+
+def only_guild(world: World, people: list[NPC]) -> Guild | None:
+    """The open guild that all of them are in, if there is one."""
+    ids = {n.guild_id for n in people}
+    guild = world.guilds.get(ids.pop() or "") if len(ids) == 1 else None
+    return guild if guild is not None and guild.is_open else None
+
+
+def town_crews(world: World) -> list[str]:
     """Crews nobody here founded. Guarding against one a player founded is never paid for, or two
     friends could rob the road and be paid to guard it."""
     insts = sorted(world.institutions.items())
@@ -113,21 +122,21 @@ def _crews(world: World) -> list[str]:
 def _busy_crews(world: World, good: Asset) -> list[str]:
     """Those still about that got hold of some of the good lately."""
     days = world.stats[-RECENT_DAYS:]
-    crews = [c for c in _crews(world) if world.institutions[c].is_open]
-    return [c for c in crews if any(_held_up(s, good, [c]) for s in days)]
+    crews = [c for c in town_crews(world) if world.institutions[c].is_open]
+    return [c for c in crews if any(held_up(s, good, [c]) for s in days)]
 
 
-def _held_up(day: TickStats, good: Asset, crews: list[str]) -> int:
+def held_up(day: TickStats, good: Asset, crews: list[str]) -> int:
     if day.transport is None:
         return 0
     return sum(day.transport.held_up.get(c, {}).get(good, 0) for c in crews)
 
 
-def _since(world: World, good: Asset, crews: list[str]) -> int:
+def since(world: World, good: Asset, crews: list[str]) -> int:
     """The first day of the robberies, allowing for a day without."""
     first = calm = 0
     for s in reversed(world.stats):
-        if _held_up(s, good, crews):
+        if held_up(s, good, crews):
             first, calm = s.tick, 0
         elif calm:
             break
@@ -274,7 +283,7 @@ def evening(world: World, c: Contract) -> Status | None:
     been paid; the board gives the coin back for any other."""
     p = c.progress
     if c.status is Status.ACCEPTED:
-        p["lost"] = p.get("lost", 0) + _held_up(world.stats[-1], c.good, _crews(world))
+        p["lost"] = p.get("lost", 0) + held_up(world.stats[-1], c.good, town_crews(world))
     kept, over, calm = p.get("kept", 0), world.tick >= c.deadline_tick, _calm(world, c.good)
     if c.status is Status.ACCEPTED and kept and (kept >= c.qty or over or calm):
         finish(world, c)
@@ -293,7 +302,7 @@ def evening(world: World, c: Contract) -> Status | None:
 def _calm(world: World, good: Asset) -> bool:
     days = world.stats[-world.config.contracts.resolve_days :]
     kept = any(s.transport.kept.get(good, 0) for s in days if s.transport)
-    return not kept and not any(_held_up(s, good, _crews(world)) for s in days)
+    return not kept and not any(held_up(s, good, town_crews(world)) for s in days)
 
 
 def finish(world: World, c: Contract) -> int:

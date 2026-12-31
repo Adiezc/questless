@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Truce jobs, for worlds with pirates that ask for them with `[quests.truce]`. When a crew has robbed the road every day
+  for a week, a player can look for a toll that it and the owners can both live with. The truce holds while it is worth
+  it to the crew, and the player is paid a share of what it saves. New action `propose_toll`, scenario
+  `uneasy_truce.toml`. Existing state hashes are unchanged. Guide: [docs/QUESTS.md](docs/QUESTS.md#broker-a-truce).
 - Investigations, for worlds that ask for them. With `[theft]`, people who go hungry may steal food at night. With
   `[quests.investigate]`, a guild whose members keep being robbed pays a player to find out who did it. They follow
   leads, each of which rules out suspects and takes a share off the pay, and then name somebody. New actions

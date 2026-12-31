@@ -327,6 +327,11 @@ class Simulation:
         """End an investigation by naming one of its ``suspects``. Returns whether it was them."""
         return self.act("accuse", contract_id=contract_id, npc_id=npc_id)
 
+    def propose_toll(self, contract_id: str, toll: int) -> dict[str, bool]:
+        """On a truce job, name a toll in coin a day, once a day. Returns whether the ``crew`` and
+        the ``owners`` would live with it. If both would, the truce begins."""
+        return self.act("propose_toll", contract_id=contract_id, toll=toll)
+
     def suspects(self, contract_id: str) -> list[dict[str, Any]]:
         """Whom an investigation hasn't ruled out yet, with what each lead would say of them. Empty
         once it's closed, and for other jobs."""

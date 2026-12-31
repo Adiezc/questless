@@ -183,6 +183,17 @@ def test_a_player_can_lead_guards_from_the_dashboard():
     assert sim.contract(cid).progress["hands"] == 2
 
 
+def test_a_player_can_broker_a_truce_from_the_dashboard():
+    app, sim, cid = _on_the_job("uneasy_truce", "truce")
+    for toll in (500, sim.world.talks[cid].least):
+        app.number_input(key=f"toll-{cid}").set_value(toll).run()
+        next(b for b in app.button if b.label == "Propose it to both sides").click().run()
+        assert not app.exception
+        sim.step()
+        app.run()
+    assert any("They agreed on" in m.value for m in app.markdown)
+
+
 def test_the_map_does_not_show_how_people_are_where_they_steal():
     app, sim, _ = _on_the_job("hungry_thieves", "investigate")
     assert sim.world.stats[-1].hungry_npcs

@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 from questless import promise, steering, story
 from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guild, parse_terms
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
-from questless.contracts import cases, guarding
+from questless.contracts import cases, guarding, truces
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
 from questless.sim import appeals, founded, institutions, players, posts, quiet, roads
@@ -143,7 +143,8 @@ def accept(world: World, contract_id: str) -> str:
     c = _contract(world, contract_id)
     if c.status is not Status.OPEN:
         raise ActionError(f"{contract_id} is {c.status}, not open")
-    if c.kind is ContractKind.GUARD and guarding.takes_part_in_raids(world, world.actor):
+    with_them = c.kind in (ContractKind.GUARD, ContractKind.TRUCE)
+    if with_them and guarding.takes_part_in_raids(world, world.actor):
         raise ActionError("you're with the raiders, so nobody will pay you to stop them")
     _check_jobs(world)
     if players.must_wait(world, world.actor, c):
@@ -161,7 +162,9 @@ def _check_jobs(world: World) -> None:
     limit = players.job_limit(world, world.actor)
     if limit is None:
         return
-    here = sum(c.accepted_by == world.actor for c in world.contracts.live())
+    # A truce that holds needs nobody, so it doesn't keep anyone from other work.
+    live = (c for c in world.contracts.live() if "agreed" not in c.progress)
+    here = sum(c.accepted_by == world.actor for c in live)
     elsewhere = world.players[players.id_of(world.actor) or ""].elsewhere
     held = here + elsewhere
     if held < limit:
@@ -409,6 +412,8 @@ def deliver(world: World, contract_id: str) -> str:
         return contract_id
     if c.kind is ContractKind.INVESTIGATE:
         raise ActionError(f"{contract_id} ends when you name who did it (accuse)")
+    if c.kind is ContractKind.TRUCE:
+        raise ActionError(f"{contract_id} is paid by itself when the truce ends")
     if c.kind.value != "transport" and world.ledger.balance(world.actor, c.good) < c.qty:
         have = world.ledger.balance(world.actor, c.good)
         raise ActionError(f"{contract_id} needs {c.qty} {c.good}; you have {have}")
@@ -430,11 +435,14 @@ def abandon(world: World, contract_id: str) -> str:
         raise ActionError(f"{contract_id} is not accepted")
     if c.accepted_by != world.actor:
         raise ActionError(f"{contract_id} is somebody else's job")
+    if "agreed" in c.progress:
+        raise ActionError("the truce is agreed, and you'll be paid when it ends")
     adjust_reputation(world, c, -c.rep_reward)  # needs accepted_by, so before clearing it
     players.let_down(world, world.actor)
     c.status = Status.OPEN
     c.accepted_by = None
-    if c.kind is not ContractKind.INVESTIGATE:  # what was found out stays known, and paid for
+    # What was found out stays known, and what was proposed stays said.
+    if c.kind not in (ContractKind.INVESTIGATE, ContractKind.TRUCE):
         c.progress = {}
     return contract_id
 
@@ -487,6 +495,22 @@ def accuse(world: World, contract_id: str, npc_id: str) -> bool:
         raise ActionError("npc_id must be text")
     try:
         return cases.accuse(world, c, npc_id)
+    except ValueError as exc:
+        raise ActionError(str(exc)) from exc
+
+
+def propose_toll(world: World, contract_id: str, toll: int) -> dict[str, bool]:
+    """On a truce job, name a toll in coin a day, at most once a day. Returns whether the ``crew``
+    and the ``owners`` would live with it. If both would, the truce begins."""
+    c = _contract(world, contract_id)
+    if c.kind is not ContractKind.TRUCE:
+        raise ActionError(f"{contract_id} isn't a truce to broker")
+    if c.status is not Status.ACCEPTED or c.accepted_by != world.actor:
+        raise ActionError(f"{contract_id} isn't your job: accept it first")
+    if guarding.takes_part_in_raids(world, world.actor):
+        raise ActionError("the owners don't trust a go-between who is with the raiders")
+    try:
+        return truces.propose(world, c, _positive(toll))
     except ValueError as exc:
         raise ActionError(str(exc)) from exc
 
@@ -879,6 +903,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "guard": guard,
     "look_into": look_into,
     "accuse": accuse,
+    "propose_toll": propose_toll,
     "shock": shock,
     "press": press,
     "propose": propose,
@@ -916,7 +941,7 @@ class Quote:
     """What a contract would earn the player if sourced the cheapest feasible way today."""
 
     source: str  # "market", "caravan", "in hand" (holding enough), "haul" (transport), "guard" or
-    # "investigate" (naming the right person today)
+    # "investigate" (naming the right person today) or "truce" (the most it can pay)
     cost: int
     profit: int  # reward - cost; can be negative
 
@@ -956,6 +981,8 @@ def quote_contract(world: World, contract: Contract, holder: str) -> Quote | Non
         return Quote("guard", spend, contract.reward - spend)
     if contract.kind is ContractKind.INVESTIGATE:
         return Quote("investigate", 0, cases.pay_now(world, contract))
+    if contract.kind is ContractKind.TRUCE:
+        return Quote("truce", 0, contract.reward)
     missing = max(contract.qty - world.ledger.balance(holder, contract.good), 0)
     if not missing:
         return Quote("in hand", 0, contract.reward)
