@@ -47,7 +47,9 @@ MOST_FILES = 20_000
 # A stranger's ark mustn't fill the memory or run for days, so past these it takes ``large``.
 MOST_WORLD = 64 * 1024**2  # bytes of a world or its keys: about 400,000 actions
 MOST_DAYS = 100_000  # of history
-MOST_TOWNS, MOST_PEOPLE = 1_000, 100_000  # of a realm, before anything happens in it
+MOST_TOWNS, MOST_ROADS, MOST_PEOPLE = 1_000, 10_000, 100_000
+MOST_THINGS = 1_000_000  # kinds of goods that people start with, counted once for each person
+MOST_RECORDS = 5_000_000  # days times kinds of goods, in every town: each day's figures are kept
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -236,7 +238,7 @@ def make(save: str | Path, out: str | Path, *, game: str | Path | None = None) -
         os.replace(part, out)
     finally:
         part.unlink(missing_ok=True)
-    large = is_large(len(contents.world), world.tick) or _crowded(data)
+    large = is_large(len(contents.world), world.tick) or _crowded(data) is not None
     return replace(made, path=out, large=large)
 
 
@@ -245,21 +247,38 @@ def is_large(world: int, days: int) -> bool:
     return world > MOST_WORLD or days > MOST_DAYS
 
 
-def _crowded(save: dict[str, Any]) -> bool:
-    """Whether a save is of a realm with so many towns or people that building it takes ``large``.
-    A few kilobytes are enough to ask for a thousand people. This only reads, and whatever has the
-    wrong form is left for the realm to refuse."""
-    realm = save.get("realm")
-    towns = realm.get("towns") if isinstance(realm, dict) else None
-    if not isinstance(towns, dict):
-        return False
-    people = 0
-    for town in towns.values():
-        with contextlib.suppress(AttributeError, KeyError, TypeError):
-            for trade in town["world"]["professions"].values():
-                if type(trade["count"]) is int:
-                    people += max(trade["count"], 0)
-    return len(towns) > MOST_TOWNS or people > MOST_PEOPLE
+def _crowded(save: dict[str, Any]) -> str | None:
+    """What a save asks for so much of that building it takes ``large``. A few kilobytes are enough
+    to ask for a thousand people with a thousand things each. This only reads, and leaves whatever
+    has the wrong form for the world or the realm to refuse."""
+    realm, worlds, roads = save.get("realm"), [save.get("scenario")], 0
+    if isinstance(realm, dict):
+        towns, routes = realm.get("towns"), realm.get("routes")
+        if isinstance(towns, dict):
+            worlds = [t.get("world") for t in towns.values() if isinstance(t, dict)]
+        roads = len(routes) if isinstance(routes, list) else 0
+    people = things = records = 0
+    for world in worlds:
+        if not isinstance(world, dict):
+            continue
+        goods, trades = world.get("goods"), world.get("professions")
+        records += len(goods) * save["tick"] if isinstance(goods, dict) else 0
+        for trade in trades.values() if isinstance(trades, dict) else ():
+            count = trade.get("count") if isinstance(trade, dict) else None
+            if type(count) is int and count > 0:
+                people += count
+                has = trade.get("inventory")
+                things += count * len(has) if isinstance(has, dict) else 0
+    for much, most, what in (
+        (len(worlds), MOST_TOWNS, "towns"),
+        (roads, MOST_ROADS, "roads"),
+        (people, MOST_PEOPLE, "people"),
+        (things, MOST_THINGS, "things that people start with"),
+        (records, MOST_RECORDS, "daily records of goods"),
+    ):
+        if much > most:
+            return f"over {most:,} {what}"
+    return None
 
 
 _LARGE = "If you trust whoever made it, and have the time and memory, add --large"
@@ -557,10 +576,8 @@ def _plausible(save: dict[str, Any], large: bool) -> None:
         raise ArkError(f"{WORLD} says it reached day {until!r}")
     if until > MOST_DAYS and not large:
         raise ArkError(f"{WORLD} says it reached day {until}, which would take long. {_LARGE}")
-    if _crowded(save) and not large:
-        raise ArkError(
-            f"{WORLD} has over {MOST_TOWNS:,} towns or {MOST_PEOPLE:,} people in it. {_LARGE}"
-        )
+    if (much := _crowded(save)) and not large:
+        raise ArkError(f"{WORLD} asks for {much}. {_LARGE}")
     before = 0
     for action in actions:
         day = action["tick"]

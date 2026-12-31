@@ -308,12 +308,14 @@ def _ends(value: Any, towns: Mapping[str, Any], where: str) -> tuple[str, str]:
 
 def _routes(value: Any, towns: Mapping[str, Any]) -> tuple[RouteConfig, ...]:
     out: list[RouteConfig] = []
+    joined: set[frozenset[str]] = set()
     for i, r in enumerate(_list(value, "routes")):
         where = f"routes[{i}]"
         _keys(r, where, required={"between", "days", "carries"})
         ends = _ends(r["between"], towns, f"{where}.between")
-        if any(set(ends) == set(o.between) for o in out):
+        if frozenset(ends) in joined:
             raise ConfigError(f"{where}: {ends[0]} and {ends[1]} already have a road")
+        joined.add(frozenset(ends))
         out.append(
             RouteConfig(
                 between=ends,

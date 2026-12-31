@@ -333,6 +333,20 @@ def test_a_huge_world_is_refused_before_it_is_read(one, monkeypatch):
         ark.read(one)
 
 
+def test_a_small_file_cannot_ask_for_a_great_deal(tmp_path):
+    """Everybody in a trade gets their own copy of what the save lists once."""
+    save = persistence.to_save(Simulation.from_scenario("baseline").world)
+    ark._plausible(save, large=False)
+    farmer = save["scenario"]["professions"]["farmer"]
+    farmer |= {"count": 1000, "inventory": {f"g{i}": 1 for i in range(1001)}}
+    with pytest.raises(ark.ArkError, match="things that people start with.*--large"):
+        ark._plausible(save, large=False)
+    ark._plausible(save, large=True)
+    for odd in (None, [], {"farmer": 3}, {"farmer": {"count": "x", "inventory": 2}}):
+        save["scenario"]["professions"] = odd  # left for the world to refuse
+        ark._plausible(save, large=False)
+
+
 def test_a_file_and_a_folder_of_one_name_are_refused(one):
     rewrite(one, {"game/a": b"x", "game/A/b": b"x"})
     with pytest.raises(ark.ArkError, match="folder of the same name"):
