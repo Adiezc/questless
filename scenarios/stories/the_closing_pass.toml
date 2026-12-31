@@ -1,0 +1,25 @@
+# A campaign for scenarios/campaign_town.toml, in three chapters. Each check is one roll of a d20.
+# SPDX-License-Identifier: MIT
+name = "The Closing Pass"
+by = "maren"
+
+[[press]]
+day = 15
+pressure = "hard_winter"
+days = 20
+strength = 0.8
+why = "Chapter one. The first snow comes a month early."
+check = { attempt = "The players help bring the harvest in overnight.", difficulty = 12, modifier = 3 }
+
+[[press]]
+day = 40
+pressure = "snowed_in"
+days = 6
+why = "Chapter two. The pass closes with the last carts still on it."
+check = { attempt = "The players dig a path through the drifts.", difficulty = 14, modifier = 5 }
+
+[[press]]
+day = 70
+pressure = "good_harvest"
+days = 20
+why = "Chapter three. The thaw, and whoever is left to enjoy it."

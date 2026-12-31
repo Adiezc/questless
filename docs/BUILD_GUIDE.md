@@ -86,6 +86,7 @@ src/questless/
   check.py             `questless check`: does a world hold up, in plain words
   charter.py           what an institution is, as data, and the world's limits on it
   story.py             the story desk: pressures, their budget, and story plans
+  steering.py          who decides on pressures: studio, campaign dice, votes, anyone, chance
   tales.py             the most dramatic true stories in a run, told from quest records
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)

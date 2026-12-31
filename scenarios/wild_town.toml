@@ -1,0 +1,17 @@
+# A town nobody is in charge of. Anyone may start a pressure and then waits their turn, and the
+# world rolls its own dice as well.
+# Expect: a few troubles nobody chose, and different ones for every seed.
+# See docs/STEERING.md for what each line does.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "storytellers_town.toml"
+name = "The Wild Town"
+description = "The baseline town, steered by anyone who turns up and by chance."
+
+[steering.anyone]
+wait_days = 20              # from one person's pressure to their next
+
+[steering.chance]
+a_day = 0.05                # how likely a pressure is each day
+first_day = 10

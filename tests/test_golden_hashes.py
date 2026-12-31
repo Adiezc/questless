@@ -23,6 +23,9 @@ GOLDEN = {
     "bandits": "ec6cd83147aa9c9325077be2db75488e15c10f6acc7eecc8dde5f3a83db0cacd",
     "bank_run": "18287aed14f5823a789f3dfd1c127d26aa62da2db2def23a5e4c80b637ad5653",
     "baseline": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
+    # The same as baseline: nobody has steered yet.
+    "campaign_town": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
+    "council_station": "fbd0f243ba08127dcfa3e6acb3f645737470516c00c7035c6f4e87a62af94897",
     "chartered_town": "b95994cf6aa56feeca8b0eb2b975d1d50414f551713a398cc5ea2ba9614e7be0",
     "drought": "cfa901dfc9c8338b44ab4d3a4c6bc263334a3d266230b3c857cb0a52aaeda1bd",
     "iron_shortage": "d16203bcafa38475e29d9898a1d21a05ba8a7246136732fe17f61d26f6f7fea8",
@@ -33,6 +36,7 @@ GOLDEN = {
     # The same as station and baseline: a story desk nobody has used changes nothing.
     "storytellers_station": "fbd0f243ba08127dcfa3e6acb3f645737470516c00c7035c6f4e87a62af94897",
     "storytellers_town": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
+    "wild_town": "435b52810d6b10274376d8163aad89a9fa3f96a522f13e138b6006f3590ee6c0",
 }
 
 

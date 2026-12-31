@@ -1,0 +1,30 @@
+# A station that starts under its studio and passes to its people on day 40. From then on five
+# member groups decide by qualified majority, the way the EU Council does: enough members, speaking
+# for enough people.
+# Expect: nothing, until somebody proposes something and it carries.
+# See docs/STEERING.md for what each line does.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "storytellers_station.toml"
+name = "The Council Station"
+description = "Meridian Station, handed from its studio to a council of its people on day 40."
+
+[steering.studio]
+who = ["studio"]
+last_day = 39
+
+[steering.vote]
+first_day = 40
+voting_days = 3
+majority = 0.55             # of the members
+majority_of_people = 0.65   # that the members voting yes speak for
+block_at_least = 2          # one big member can't block everyone else alone
+
+# How many people each member speaks for.
+[steering.vote.members]
+ice_miners = 40
+reactor_crew = 25
+dockers = 15
+hydroponics = 12
+security = 8

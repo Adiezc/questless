@@ -12,7 +12,19 @@ from questless.config import ShockConfig, ShockEffect
 from questless.sim.entities import Site
 from questless.sim.ledger import Asset
 
-STORYTELLER = "storyteller"  # the source of a shock started from the story desk
+# The source of a shock started from the story desk, by who decided on it (questless.steering).
+STORYTELLER = "storyteller"
+VOTE = "vote"
+ANYONE = "anyone"
+CHANCE = "chance"
+# What a quest's evidence calls each.
+PRESSURE_KINDS = {
+    STORYTELLER: "pressure",
+    VOTE: "pressure_vote",
+    ANYONE: "pressure_anyone",
+    CHANCE: "pressure_chance",
+}
+ROOT_KINDS = frozenset({"shock", *PRESSURE_KINDS.values()})
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +35,7 @@ class Shock:
     end: int  # exclusive
     factor: float
     site: Site | None = None
-    source: str = "scenario"  # "scenario" | "user" | STORYTELLER
+    source: str = "scenario"  # "scenario" | "user" | one of PRESSURE_KINDS
     good: Asset | None = None  # what people hoard, for HOARDING
 
     def active(self, tick: int) -> bool:

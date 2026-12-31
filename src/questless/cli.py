@@ -623,13 +623,19 @@ def _serve(args: argparse.Namespace) -> int:
 def _print_story(sim: Simulation) -> None:
     """What a storyteller chose, and which quests can be traced to it."""
     told = sim.story()
+    for who in sim.steering()["who"] if sim.config.steering else ():
+        print(f"Who steers: {who}")
     print(f"Story desk: {len(told)} pressures used, {sim.story_desk()['points']:g} points left")
     for p in told:
         until = f"ended day {p['ended']}, {p['points']:g} points" if p["ended"] else "still running"
         print(f"  Day {p['started']}: {p['name']} ({until}). {p['why']}")
+        if p["how"]:
+            print(f"        decided by {_decided(p)}")
         print(f"        quests that name it: {', '.join(p['quests']) or 'none'}")
     authored = {c for p in told for c in p["quests"]}
-    print(f"  {len(authored)} of {len(sim.contracts())} quests name a storyteller's pressure.")
+    print(
+        f"  {len(authored)} of {len(sim.contracts())} quests name a pressure from the story desk."
+    )
     if told:
         effect = sim.story_effect()
         hungry = sim.config.labels.hungry
@@ -637,6 +643,20 @@ def _print_story(sim: Simulation) -> None:
             seen = effect[key]
             print(f"  {label}: {seen['quests']} quests, {seen['hungry_days']} days spent {hungry}.")
     print()
+
+
+def _decided(p: dict) -> str:
+    text = {
+        "vote": f"a vote on {p['proposal']}, proposed by {p['by']}",
+        "chance": "chance",
+        "anyone": f"{p['by']}, as anyone here may",
+    }.get(p["how"], p["by"])
+    if roll := p["roll"]:
+        text += (
+            f". {roll['attempt']} d20 {roll['die']} {roll['modifier']:+d} against "
+            f"{roll['difficulty']}: {roll['outcome'].replace('_', ' ')}"
+        )
+    return text
 
 
 def _demo(args: argparse.Namespace) -> int:
@@ -710,7 +730,11 @@ def _as_json(
             else {}
         ),
         **(
-            {"story": sim.story(), "story_effect": sim.story_effect()}
+            {
+                "story": sim.story(),
+                "story_effect": sim.story_effect(),
+                "steering": sim.steering(),
+            }
             if sim.world.config.story is not None
             else {}
         ),

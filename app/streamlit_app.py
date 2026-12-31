@@ -69,6 +69,9 @@ KIND_LABEL = {
 EVIDENCE_GROUP = {
     "shock": ("root", "Root cause"),
     "pressure": ("root", "Storyteller"),
+    "pressure_vote": ("root", "Voted for"),
+    "pressure_anyone": ("root", "A player's choice"),
+    "pressure_chance": ("root", "Chance"),
     "shock_aftermath": ("cause", "Aftermath"),
     "production_drop": ("cause", "Effect"),
     "equipment_shortage": ("cause", "Effect"),
