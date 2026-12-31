@@ -136,6 +136,20 @@ def test_a_vote_on_a_tax_over_http():
         assert again["rules_by_vote"][0]["now"] == 0.05 and not again["rule_changes"]
 
 
+def test_a_resumed_world_restarts_under_the_rules_it_was_made_with(tmp_path):
+    save = tmp_path / "town.json"
+    with serving("voting_town", save=save) as c:
+        ask = {"by": "ana", "rule": "town.market_tax", "why": "The guards need paying."}
+        p = c.act("propose_rule", value=0.1, **ask)[1]["result"]
+        for voter in ("ana", "ben", "cy"):
+            c.act("vote", by=voter, proposal=p, yes=True)
+        c.post("/v1/step", {"days": 4})
+    with serving("voting_town", save=save) as c:
+        assert c.get("/v1/steering")[1]["rules_by_vote"][0]["now"] == 0.1
+        c.post("/v1/restart", {})
+        assert c.get("/v1/steering")[1]["rules_by_vote"][0]["now"] == 0.05
+
+
 def test_a_job_and_an_appeal_over_http():
     with serving("bank_run") as c:
         assert c.get("/v1/agenda")[1] == {"agenda": []}

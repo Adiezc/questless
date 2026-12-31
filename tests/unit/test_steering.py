@@ -13,6 +13,8 @@ from questless.check import check
 from questless.cli import main
 from questless.config import ConfigError, load_raw, load_scenario, parse_scenario, to_dict
 from questless.player import ActionError
+from questless.sim.ledger import Asset
+from questless.sim.world import TickStats
 from tests.conftest import SCENARIOS
 
 CAMPAIGN = SCENARIOS / "campaign_town.toml"
@@ -716,13 +718,13 @@ def test_a_new_law_holds_for_new_institutions_and_leaves_old_ones_alone():
 def test_changed_rules_survive_a_save_an_audit_and_a_restart(tmp_path):
     sim = voting()
     sim.events()
-    carry(sim, "town.upkeep_rate", 0.05)
+    carry(sim, "town.upkeep_rate", 0.02)
     sim.step(20)
     path = tmp_path / "save.json"
     sim.save(path)
     again = Simulation.load(path)
     assert again.world.state_hash() == sim.world.state_hash()
-    assert again.config.town.upkeep_rate == 0.05
+    assert again.config.town.upkeep_rate == 0.02
     assert again.world.original == sim.world.original == load_scenario(VOTING)
     assert again.events() == sim.events()
     assert [e["type"] for e in sim.events()].count("rule.changed") == 1
@@ -739,7 +741,7 @@ def test_the_world_itself_carries_votes_out_like_the_api():
     assert a.config.town.guard_wage == 12
 
 
-def test_testing_a_quests_cause_keeps_the_laws_people_voted():
+def test_testing_a_quests_cause_keeps_the_laws_people_voted(monkeypatch):
     """The replays behind ``tested_causes`` have no player in them, but the law was the law."""
     sim = voting({"town.guard_wage": [4, 12]}, base="iron_shortage")
     carry(sim, "town.guard_wage", 12)
@@ -749,16 +751,44 @@ def test_testing_a_quests_cause_keeps_the_laws_people_voted():
     assert twin.config.town.guard_wage == 12
     assert twin.prices == sim.world.prices
     assert len(twin.contracts.contracts) == len(sim.contracts())
-    # A law that came after the quest can't reach back into its verdict.
-    tester = attribution.CauseTester(sim.world)
-    first = sim.contracts()[0]
-    before = tester.test(first)
+    # Votes aren't the player acting, so verdicts still come, under the laws of the quest's day.
     carry(sim, "town.guard_wage", 4)
     sim.step(4)
-    assert attribution.CauseTester(sim.world).test(first) == before
+    first = sim.contracts()[0]
+    used = []
+    real = attribution._replay
+
+    def spy(world, kept, nudge, until, laws):
+        used.append(laws)
+        return real(world, kept, nudge, until, laws)
+
+    monkeypatch.setattr(attribution, "_replay", spy)
+    tester = attribution.CauseTester(sim.world)
+    late = dataclasses.replace(first, created_tick=sim.world.rule_changes[1].tick)
+    early = dataclasses.replace(first, created_tick=sim.world.rule_changes[0].tick - 1)
+    for quest, laws in ((first, 1), (late, 2), (early, 0)):
+        used.clear()
+        verdicts = tester.test(quest)
+        assert all(v.reason != attribution.PLAYER_ACTED for v in verdicts)
+        assert set(used) <= {laws} and (used or not verdicts)
     # And the replay that takes a shock out through the action log keeps the vote in it.
     calm, _, rejected = audit._counterfactual(sim.world, shocks, sim.day)
     assert calm.config.town.guard_wage == 4 and not rejected
+
+
+def test_every_what_if_starts_from_the_rules_the_world_began_with(monkeypatch):
+    sim = voting()
+    carry(sim, "town.market_tax", 0.2)
+    sim.step(5)
+    sim.support("bank", 5)
+    sim.step(2)
+    began = []
+    real = audit.build_world
+    monkeypatch.setattr(audit, "build_world", lambda cfg: began.append(cfg) or real(cfg))
+    audit.without_help(sim.world, "bank")
+    audit.without_decisions(sim.world, "bank")
+    audit.without_story(sim.world)
+    assert [cfg.town.market_tax for cfg in began] == [0.05] * 3
 
 
 def test_two_votes_on_one_rule_ending_together_leave_the_later_proposal():
@@ -768,6 +798,81 @@ def test_two_votes_on_one_rule_ending_together_leave_the_later_proposal():
     sim.step(4)
     assert sim.config.town.market_tax == 0.15
     assert [c["after"] for c in sim.steering()["rule_changes"]] == [0.1, 0.15]
+
+
+def test_nobody_can_pick_which_of_two_votes_stands():
+    sim = voting()
+    first = carry(sim, "town.market_tax", 0.1, by="ana")
+    second = carry(sim, "town.market_tax", 0.15, by="ben")
+    third = carry(sim, "town.market_tax", 0.15, by="cy")
+    sim.step(3)
+    with pytest.raises(ActionError, match=f"{first} was proposed first"):
+        sim.act("change_rule", proposal=second)
+    sim.act("change_rule", proposal=first)
+    sim.step(1)
+    changes = sim.steering()["rule_changes"]
+    assert [c["proposal"] for c in changes] == [first, second, third]
+    assert changes[-1]["text"] == "Tax on sales: stays 15%."
+
+
+def test_nobody_is_ever_levied_past_the_protected_share():
+    """What is collected, not what the setting says: a poor town adds a top-up of its own."""
+    data = load_raw(VOTING)
+    data["town"]["upkeep_rate"] = 0.01
+    data["steering"]["vote"]["rules"] = {
+        "town.upkeep_rate": [0.0, 0.03],
+        "town.guard_wage": [4, 60],
+    }
+    sim = Simulation.from_scenario(parse_scenario(data))
+    carry(sim, "town.guard_wage", 60, by="ana")  # empties the town, so the top-up never stops
+    carry(sim, "town.upkeep_rate", 0.03, by="ben")
+    sim.step(30)
+    world = sim.world
+    assert world.below_reserve() and sim.config.town.upkeep_rate == 0.03
+    held = {n.id: world.ledger.balance(n.account, Asset.COIN) for n in world.npcs_in_order()}
+    owned = dict(zip(held, world._coin_owned(), strict=True))
+    world._collect_upkeep(TickStats(tick=world.tick))
+    shares = [
+        (held[n.id] - world.ledger.balance(n.account, Asset.COIN)) / (owned[n.id] - 60)
+        for n in world.npcs_in_order()
+        if owned[n.id] > 100
+    ]
+    assert 0.04 < max(shares) <= 0.05
+
+
+def test_a_world_that_starts_past_a_limit_keeps_its_own_figure():
+    data = load_raw(VOTING)
+    data["town"].update(upkeep_rate=0.08, reserve_rate=0.02, market_tax=0.4)
+    data["chartering"] = {"players_may_found": False, "max_per_player": 0, "min_treasury": 900}
+    data["steering"]["vote"]["rules"] = {
+        "town.upkeep_rate": [0.0, 0.08],
+        "town.market_tax": [0.0, 0.4],
+        "chartering.players_may_found": [False, True],
+        "chartering.max_per_player": [0, 3],
+        "chartering.min_treasury": [0, 900],
+    }
+    sim = Simulation.from_scenario(parse_scenario(data))
+    carry(sim, "town.market_tax", 0.0)
+    sim.step(4)
+    text = sim.steering()["rights"][0]["text"]  # still about the world as it began
+    assert "levy past 10%," in text and "sales past 40%" in text
+    data["steering"]["vote"]["rules"]["town.market_tax"] = [0.0, 0.41]
+    with pytest.raises(ConfigError, match="keep_property"):
+        parse_scenario(data)
+
+
+def test_votes_on_rules_follow_the_same_voting_rules():
+    data = load_raw(COUNCIL)
+    data["steering"]["vote"]["rules"] = {"town.market_tax": [0.0, 0.2]}
+    sim = Simulation.from_scenario(parse_scenario(data))
+    with pytest.raises(ActionError, match="nothing can be put to a vote today"):
+        sim.propose_rule("dockers", "town.market_tax", 0.1, "Because.")
+    sim.step(40)
+    with pytest.raises(ActionError, match="not one of"):
+        sim.propose_rule("mallory", "town.market_tax", 0.1, "Because.")
+    sim.propose_rule("dockers", "town.market_tax", 0.1, "Because.")
+    with pytest.raises(ActionError, match="already has a proposal open"):
+        sim.propose_rule("dockers", "town.market_tax", 0.2, "Because.")
 
 
 @pytest.mark.parametrize(
@@ -848,7 +953,7 @@ def test_players_can_make_the_laws_while_the_studio_tells_the_story():
     ("rule", "limits", "right"),
     [
         ("town.market_tax", [0.0, 0.5], "keep_property"),
-        ("town.upkeep_rate", [0.0, 0.5], "keep_property"),
+        ("town.upkeep_rate", [0.0, 0.04], "keep_property"),  # 0.02 more while the town is short
         ("town.upkeep_exempt", [0, 100], "enough_to_live"),
         ("chartering.min_protected", [0, 100], "enough_to_live"),
         ("town.guard_wage", [3, 12], "fair_pay"),
@@ -856,6 +961,9 @@ def test_players_can_make_the_laws_while_the_studio_tells_the_story():
         ("chartering.players_may_found", [False, True], "take_part"),
         ("chartering.players_may_work", [False, True], "take_part"),
         ("chartering.max_per_player", [0, 4], "take_part"),
+        ("chartering.min_treasury", [0, 601], "take_part"),  # a new player has 600
+        ("chartering.min_wage", [1, 8], "take_part"),  # guards start at 7
+        ("chartering.min_protected", [20, 601], "take_part"),
     ],
 )
 def test_rights_are_protected_unless_the_creator_leaves_them_out(rule, limits, right):
@@ -865,13 +973,15 @@ def test_rights_are_protected_unless_the_creator_leaves_them_out(rule, limits, r
     sim = voting({rule: limits}, rights=others)
     assert [r["right"] for r in sim.steering()["rights"]] == others
     assert parse_scenario(to_dict(sim.config)) == sim.config
-    sim.propose_rule("ana", rule, limits[0] if right != "keep_property" else limits[1], "Why not.")
+    sim.propose_rule(
+        "ana", rule, limits[limits[0] == steering.rule_now(sim.config, rule)], "Why not."
+    )
 
 
 def test_a_world_protects_every_right_unless_it_says_otherwise():
     rights = voting().steering()["rights"]
     assert [r["right"] for r in rights] == list(steering.RIGHTS)
-    assert "past 5% and 25%" in rights[0]["text"]
+    assert "levy past 5%," in rights[0]["text"] and "sales past 25%" in rights[0]["text"]
     assert not council_run().steering()["rights"]  # its votes can't touch the rules at all
 
 
@@ -888,6 +998,7 @@ def test_a_world_protects_every_right_unless_it_says_otherwise():
         ({"pressures": 1}, "true or false"),
         ({"rights": ["to_party"]}, "not one of"),
         ({"rights": "none"}, "expected a list"),
+        ({"rights": [["fair_pay"]]}, "not one of"),
     ],
 )
 def test_bad_rule_votes_are_refused_when_the_world_loads(vote, problem):

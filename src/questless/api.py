@@ -99,7 +99,8 @@ class Simulation:
         """The scenario's rules as a player sees them: the shock schedule is left out (#93), so a
         player can't buy ahead of a disaster nobody in town could know about. ``shocks()`` lists
         the ones that have started. The full config is ``world.config``, and
-        ``world.original`` is the one it began with, before any votes on its rules."""
+        ``world.original`` is the one it began with, before any votes on its rules. Start another
+        run from that one: a changed one may not load."""
         return dataclasses.replace(self.world.config, shocks=())
 
     def shocks(self) -> list[dict[str, Any]]:
@@ -275,7 +276,7 @@ class Simulation:
     def propose_rule(self, by: str, rule: str, value: Any, why: str) -> str:
         """Ask for one of the world's rules to change, such as ``town.market_tax``, where
         ``[steering.vote.rules]`` allows it; returns the proposal's id. If it carries, it holds from
-        the day voting closes (docs/STEERING.md)."""
+        when the day voting closes runs (docs/STEERING.md)."""
         return self.act("propose_rule", by=by, rule=rule, value=value, why=why)
 
     def vote(self, by: str, proposal: str, yes: bool) -> str:

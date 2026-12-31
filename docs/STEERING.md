@@ -143,8 +143,9 @@ pressures = false           # vote on rules only; leave it out to vote on events
 | `chartering.max_loan_fee`, `chartering.max_court_fee`, `chartering.min_protected` | Highest loan fee at a new bank, highest fee at a new court, and the least coin a new court leaves a borrower |
 | `chartering.untaxed` | How much of its own coin an institution holds before it pays the levy |
 
-The majority is counted the same way as for any other vote. A change that carries holds from the start
-of the day voting closes, and stays until another vote changes it. If two votes on one rule close on
+The majority is counted the same way as for any other vote. A change that carries holds from when the
+day voting closes runs, and stays until another vote changes it. Trades a player makes before that
+day runs still go by the old rule. If two votes on one rule close on
 the same day, the later proposal stands. Institutions that are already open keep the terms they were
 founded with, and only new ones follow a new law on wages, fees or what courts protect.
 
@@ -158,19 +159,20 @@ with these four rights:
 
 | Right | What no vote can do |
 |---|---|
-| `keep_property` | Raise the daily levy above 5%, or the tax on sales above 25% |
+| `keep_property` | Raise the daily levy above 5%, counting the top-up (`reserve_rate`) a town adds while it's short of coin, or the tax on sales above 25% |
 | `enough_to_live` | Lower the coin that is free of the levy, or that a new court must leave a borrower, below where it started |
 | `fair_pay` | Cut the guards' wage, or the least wage at new institutions, below half of where it started |
-| `take_part` | Stop players starting institutions or taking posts, or set the number they can run to zero |
+| `take_part` | Stop players starting institutions or taking posts, or set the number they can run to zero, if the world began by allowing it. Nor ask for more coin to start one than a new player begins with, set the least wage there above what guards began with, or make new courts leave a borrower more coin than a new player begins with |
 
-If the world itself starts with a higher tax or levy than that, its starting figure is the limit instead.
+If the world itself starts past one of these limits, its starting figure is the limit instead.
 
 To protect fewer, list the ones to keep: `rights = ["keep_property", "fair_pay"]` under
 `[steering.vote]`, or `rights = []` for none. If your limits would break a right, the world won't load,
 and the message says which one. Players can read the list in `sim.steering()["rights"]`.
 
-These rights only limit votes. A levy of 5% a day still halves the coin someone holds above
-the free amount in two weeks, if they earn nothing. A high `min_treasury` still keeps poorer players from starting an institution, so choose its limits with care.
+These rights only limit votes. They don't promise anyone a living: a levy of 5% a day still halves the
+coin someone holds above the free amount in two weeks, if they earn nothing. If people vote every tax
+down to nothing, the town can run out of coin to pay its guards.
 
 ## Chance
 

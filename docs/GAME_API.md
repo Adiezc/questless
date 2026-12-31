@@ -69,6 +69,8 @@ day 0, so give a surprise crisis a neutral credit name.
 | `shock` | `effect`, `factor`, `duration`, `name`, `site` for `site_output`, and `good` for `hoarding`. `factor` is from 0 to 1,000,000, or above 1 and at most 10 for `hoarding` | Its name |
 | `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused. In a world that [says who steers it](STEERING.md), add `by`, and for a campaign's d20 roll, `check` |
 | `propose` | `by`, `pressure`, `days`, `why` and optionally `strength` | The proposal's id. For a world [steered by votes](STEERING.md) |
+| `propose_rule` | `by`, `rule`, `value`, `why` | The proposal's id. For a world whose players [vote on taxes and laws](STEERING.md#votes-on-taxes-and-laws) |
+| `change_rule` | `proposal` | The rule. The world does this by itself when the closing day runs, so a game never needs to |
 | `vote` | `by`, `proposal`, `yes` (`true` or `false`) | The proposal's id. Voting again replaces your vote |
 | `found` | `institution_id`, `charter` ([INSTITUTIONS.md](INSTITUTIONS.md)) | Its id |
 | `support` | `institution_id`, `coin` | Its id |

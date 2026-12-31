@@ -119,7 +119,7 @@ class EventLog:
     def _rule_changes(self, world: World) -> None:
         for c in rule_record(world)[self._rules :]:
             data = {k: c[k] for k in ("before", "after", "proposal")}
-            text = f"The rules changed by vote. {c['text']}"
+            text = f"A vote on the rules carried. {c['text']}"
             self._add(c["day"], "rule.changed", c["rule"], text, **data)
         self._rules = len(world.rule_changes)
 

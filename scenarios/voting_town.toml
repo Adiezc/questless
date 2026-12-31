@@ -17,7 +17,8 @@ quorum = 3
 # The rights no vote can remove (docs/STEERING.md) are all on, because this file doesn't list any.
 [steering.vote.rules]
 "town.market_tax" = [0.0, 0.2]            # share of every sale; starts at 0.05
-"town.upkeep_rate" = [0.0, 0.05]          # daily levy on coin above upkeep_exempt; starts at 0.03
+"town.upkeep_rate" = [0.0, 0.03]          # daily levy on coin above upkeep_exempt; starts at 0.03,
+                                          # and the town adds 0.02 while its reserve is low
 "town.upkeep_exempt" = [60, 200]          # coin nobody is taxed on; starts at 60
 "town.guard_wage" = [4, 12]               # starts at 7
 "chartering.max_loan_fee" = [0.05, 0.25]  # for new banks; starts at 0.25

@@ -93,15 +93,17 @@ RULES: dict[str, tuple[str, str]] = {
 # Rights no vote can remove. Every world whose rules can be voted on starts with all of them, and
 # its creator can leave some out (``rights``). ``_right_limits`` says what each one holds back.
 RIGHTS = {
-    "keep_property": "Keep your property: no vote can push the daily levy or the tax on sales past "
-    "{levy} and {tax}.",
+    "keep_property": "Keep your property: no vote can push the daily levy past {levy}, counting "
+    "any top-up while the town is short, or the tax on sales past {tax}.",
     "enough_to_live": "Keep enough to live on: no vote can lower the coin that is free of the "
-    "daily levy, or that a new court must leave a borrower.",
+    "daily levy, or that a new court must leave a borrower, below where it started.",
     "fair_pay": "Fair pay: no vote can cut the daily wage for {guards}, or the least wage at new "
     "institutions, below half of what it was at the start.",
-    "take_part": "Take part: no vote can stop players starting institutions or taking posts.",
+    "take_part": "Take part: where players could start institutions or take posts from the start, "
+    "no vote can stop them. Nor can one ask for more coin to start one than a new player "
+    "begins with, or set wages there above what {guards} began with.",
 }
-MOST_LEVY, MOST_TAX = 0.05, 0.25  # unless the world starts higher
+MOST_LEVY, MOST_TAX = 0.05, 0.25  # a day, and of each sale; unless the world starts higher
 
 
 @dataclass(frozen=True)
@@ -187,7 +189,7 @@ class RuleProposal(Proposal):
 
 @dataclass(frozen=True)
 class RuleChange:
-    """A rule the players changed. It holds from the start of day ``tick``."""
+    """A rule the players changed. It holds from when day ``tick`` runs."""
 
     tick: int
     rule: str
@@ -359,7 +361,7 @@ def _rights(value: Any, where: str) -> tuple[str, ...]:
     if not isinstance(value, list | tuple):
         raise ConfigError(f"{where}: expected a list of rights")
     for right in value:
-        if right not in RIGHTS:
+        if not isinstance(right, str) or right not in RIGHTS:
             raise ConfigError(f"{where}: {right!r} is not one of: {', '.join(RIGHTS)}")
     return tuple(right for right in RIGHTS if right in value)
 
@@ -368,9 +370,10 @@ def _right_limits(cfg: ScenarioConfig) -> dict[str, dict[str, tuple[Any, Any]]]:
     """For each right, how low and how high a vote may take the rules it covers. ``cfg`` is the
     world as it began. A right never forbids what the world started with."""
     town, law = cfg.town, cfg.law
+    most_coin = max(cfg.player_wallet, law.min_treasury)
     return {
         "keep_property": {
-            "town.upkeep_rate": (0.0, max(MOST_LEVY, town.upkeep_rate)),
+            "town.upkeep_rate": (0.0, round(_most_levy(cfg) - _top_up(cfg), 9)),
             "town.market_tax": (0.0, max(MOST_TAX, town.market_tax)),
         },
         "enough_to_live": {
@@ -385,8 +388,21 @@ def _right_limits(cfg: ScenarioConfig) -> dict[str, dict[str, tuple[Any, Any]]]:
             "chartering.players_may_found": (law.players_may_found, True),
             "chartering.players_may_work": (law.players_may_work, True),
             "chartering.max_per_player": (min(1, law.max_per_player), math.inf),
+            # Or a vote could ask so much that nobody could start one at all.
+            "chartering.min_treasury": (0, most_coin),
+            "chartering.min_wage": (0, max(town.guard_wage, law.min_wage)),
+            "chartering.min_protected": (0, max(cfg.player_wallet, law.min_protected)),
         },
     }
+
+
+def _top_up(cfg: ScenarioConfig) -> float:
+    """What the town adds to the levy while its reserve is low. Votes on wages can keep it low."""
+    return cfg.town.reserve_rate if cfg.town.reserve_days else 0.0
+
+
+def _most_levy(cfg: ScenarioConfig) -> float:
+    return max(MOST_LEVY, round(cfg.town.upkeep_rate + _top_up(cfg), 9))
 
 
 def check_rules(cfg: ScenarioConfig) -> None:
@@ -420,7 +436,8 @@ def _with_rule(
     cfg: ScenarioConfig, rule: str, value: Any, where: str
 ) -> tuple[ScenarioConfig, Any]:
     """``cfg`` with one rule changed, and the value as the engine keeps it. The loader's own checks
-    apply, so a vote can't make a world that a file couldn't."""
+    on that value apply. Institutions already open aren't held to a new law, so the result may not
+    load as a file: a world is always rebuilt from its original rules."""
     from questless.charter import parse_chartering
 
     section, key = rule.split(".")
@@ -741,11 +758,22 @@ def passed(world: World, p: Proposal) -> bool:
 
 
 def change_rule(world: World, proposal: str) -> RuleChange:
-    """Put a carried proposal into force. Only on the day it is counted, and only once."""
+    """Put a carried proposal into force. Only on the day it is counted, only once, and in the
+    order they were proposed, so nobody can choose which of two votes stands."""
     p = _proposal(world, proposal)
-    done = any(c.proposal == p.id for c in world.rule_changes)
-    if world.tick != p.closes or done or not isinstance(p, RuleProposal) or not passed(world, p):
+    done = {c.proposal for c in world.rule_changes}
+    waiting = [
+        q
+        for q in world.proposals
+        if isinstance(q, RuleProposal)
+        and q.closes == world.tick
+        and q.id not in done
+        and passed(world, q)
+    ]
+    if not isinstance(p, RuleProposal) or p not in waiting:
         raise ConfigError(f"{p.id} has no rule change to carry out today")
+    if p is not waiting[0]:
+        raise ConfigError(f"{waiting[0].id} was proposed first, so it goes first")
     change = RuleChange(world.tick, p.rule, rule_now(world.config, p.rule), p.value, p.id)
     enact(world, change)
     return change
@@ -901,7 +929,7 @@ def rights(world: World) -> list[dict[str, str]]:
     vote = world.config.steering.vote if world.config.steering else None
     most = _right_limits(world.original)["keep_property"]
     words = {
-        "levy": _percent(most["town.upkeep_rate"][1]),
+        "levy": _percent(_most_levy(world.original)),
         "tax": _percent(most["town.market_tax"][1]),
         "guards": world.config.labels.guards,
     }
@@ -931,7 +959,11 @@ def rule_record(world: World) -> list[dict[str, Any]]:
     out = []
     for c in world.rule_changes:
         p = _proposal(world, c.proposal)
-        text = f"{rule_name(world, c.rule)}: {_said(c.rule, c.before)} to {_said(c.rule, c.after)}."
+        after = _said(c.rule, c.after)
+        change = (
+            f"stays {after}" if c.before == c.after else f"{_said(c.rule, c.before)} to {after}"
+        )
+        text = f"{rule_name(world, c.rule)}: {change}."
         out.append(
             {
                 "day": c.tick,
