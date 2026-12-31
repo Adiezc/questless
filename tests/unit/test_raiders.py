@@ -163,6 +163,19 @@ def test_several_crews_leave_owners_their_reserve_and_share_the_guards():
         assert ledger.balance(n.id, Asset.COIN) >= int(n.traits.thrift * before[n.id])
 
 
+@pytest.mark.parametrize("watch, most", [(0.0, 60), (3.0, 0)])
+def test_more_crews_take_no_more_than_the_law_and_the_guards_allow(watch, most):
+    raw = load_raw(SCENARIOS / "pirate_road.toml")
+    one = raw["institutions"]["crew"]
+    one.update(staff={"title": "pirate", "seats": 1, "wage": 1}, raids={"reach": 60, "ransom": 0.0})
+    raw["institutions"] = {f"crew{i}": {**one, "name": f"Crew {i}"} for i in range(3)}
+    raw["chartering"]["watch"] = watch
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    sim.step(10)
+    taken = [sum(s.transport.robbed.values()) for s in sim.world.stats]
+    assert max(taken) == most
+
+
 def test_sparing_everything_is_not_put_down_to_the_guards():
     sim = road(ransom=0.0)
     sim.step(2)

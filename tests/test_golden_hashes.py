@@ -39,6 +39,7 @@ GOLDEN = {
     # The same as station and baseline: a story desk nobody has used changes nothing.
     "storytellers_station": "fbd0f243ba08127dcfa3e6acb3f645737470516c00c7035c6f4e87a62af94897",
     "storytellers_town": "635bc82de73f11eb2430864005781c71be7c42de87692103156896acfbd66ca3",
+    "voting_town": "b95994cf6aa56feeca8b0eb2b975d1d50414f551713a398cc5ea2ba9614e7be0",
     "wild_town": "435b52810d6b10274376d8163aad89a9fa3f96a522f13e138b6006f3590ee6c0",
 }
 

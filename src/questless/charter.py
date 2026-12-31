@@ -149,7 +149,7 @@ class CharteringConfig:
     players_may_found: bool = True
     players_may_work: bool = True  # hold a post, such as judge
     players_may_raid: bool = False  # found a pirate crew, or work in one
-    max_reach: int = 60  # most units a whole crew may be able to stop a day
+    max_reach: int = 60  # most units a day that crews can stop, all together
     watch: float = 0.5  # units a day one fit, armed guard keeps safe from raids
     max_per_player: int = 3  # institutions one player may have running at once
     min_treasury: int = 100  # least coin a player must put in

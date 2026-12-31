@@ -296,8 +296,9 @@ another's world using only the archive and the instructions in it.
 powers pass to the people who live there: first local rules, then taxes, then the charter itself.
 Each step has a date or a test, published in advance. The operator keeps only what law and safety
 require. *First version:* players vote on one setting, inside limits the creator chose. *Built so far:*
-power over events, not yet over rules. A world can pass from its studio to a vote on a published day
-([STEERING.md](STEERING.md)).
+power over events, and over taxes and laws where the creator allows it, inside published limits and with
+rights no vote can remove. A world can pass from its studio to a vote on a published day
+([STEERING.md](STEERING.md)). The vote itself, and the rest of the charter, can't be voted on yet.
 
 ### Life in the world
 

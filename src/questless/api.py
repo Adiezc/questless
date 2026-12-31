@@ -99,7 +99,9 @@ class Simulation:
     def config(self) -> ScenarioConfig:
         """The scenario's rules as a player sees them: the shock schedule is left out (#93), so a
         player can't buy ahead of a disaster nobody in town could know about. ``shocks()`` lists
-        the ones that have started. The full config is ``world.config``."""
+        the ones that have started. The full config is ``world.config``, and
+        ``world.original`` is the one it began with, before any votes on its rules. Start another
+        run from that one: a changed one may not load."""
         return dataclasses.replace(self.world.config, shocks=())
 
     def shocks(self) -> list[dict[str, Any]]:
@@ -129,9 +131,11 @@ class Simulation:
             raise ValueError("Days must be non-negative")
 
         for _ in range(days):
-            for args in steering.due(self.world):  # here, so events() sees each as an action
+            for action, args in steering.due(
+                self.world
+            ):  # here, so events() sees each as an action
                 with contextlib.suppress(ActionError):  # the budget or the limits say no
-                    self.act("press", **args)
+                    self.act(action, **args)
             log = self._following()
             self.world.step()
             if log is not None:
@@ -282,6 +286,12 @@ class Simulation:
         itself on the day voting closes, as far as the budget allows (docs/STEERING.md)."""
         return self.act("propose", by=by, pressure=pressure, days=days, why=why, strength=strength)
 
+    def propose_rule(self, by: str, rule: str, value: Any, why: str) -> str:
+        """Ask for one of the world's rules to change, such as ``town.market_tax``, where
+        ``[steering.vote.rules]`` allows it; returns the proposal's id. If it carries, it holds from
+        when the day voting closes runs (docs/STEERING.md)."""
+        return self.act("propose_rule", by=by, rule=rule, value=value, why=why)
+
     def vote(self, by: str, proposal: str, yes: bool) -> str:
         return self.act("vote", by=by, proposal=proposal, yes=yes)
 
@@ -294,6 +304,9 @@ class Simulation:
             "who": steering.describe(self.world),
             "rules": steering.steering_dict(rules) if rules else {},
             "proposals": steering.proposals(self.world),
+            "rules_by_vote": steering.rules_by_vote(self.world),
+            "rights": steering.rights(self.world),
+            "rule_changes": steering.rule_record(self.world),
         }
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:

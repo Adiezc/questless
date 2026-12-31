@@ -59,6 +59,9 @@ def raid(world: World, arrived: dict[tuple[str, Asset], int]) -> dict[Asset, int
         return {}
     rng = world.rng.stream("raids")
     strength = {c.id: c.charter.raids.reach * c.working for c in out if c.charter.raids}
+    most = world.config.law.max_reach
+    if sum(strength.values()) > most:  # the road has room for only so many raids
+        strength = allocate(most, sorted(strength.items()), rng)
     watch = allocate(guarded(world), sorted(strength.items()), rng)  # guards face every crew
     keeps = {owner: _reserve(world, owner) for owner in sorted({owner for owner, _ in arrived})}
     left = dict(arrived)
@@ -80,6 +83,11 @@ def raid(world: World, arrived: dict[tuple[str, Asset], int]) -> dict[Asset, int
                 owner, name = key.split("|")
                 left[owner, Asset(name)] -= qty
                 lost[Asset(name)] += _settle(world, crew, owner, Asset(name), qty, keeps[owner])
+        if saved and crew is not out[-1]:  # what the guards saved, the next crew can't have
+            names = {f"{owner}|{good}": (owner, good) for owner, good in marks}
+            safe = [(name, left[key]) for name, key in names.items() if left[key]]
+            for name, qty in sorted(allocate(saved, safe, rng).items()):
+                left[names[name]] -= qty
         _tell(world, crew, beaten=bool(saved) and not spared)
     return {good: qty for good, qty in sorted(lost.items()) if qty}
 

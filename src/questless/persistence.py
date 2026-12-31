@@ -58,7 +58,7 @@ def to_save(world: World) -> dict[str, Any]:
     return {
         "format": FORMAT,
         "questless_version": __version__,
-        "scenario": to_dict(world.config),
+        "scenario": to_dict(world.original),
         "tick": world.tick,
         "actions": world.actions,
         "state_hash": world.state_hash(),

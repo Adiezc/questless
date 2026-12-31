@@ -318,7 +318,7 @@ with their money. Everything has a default, so you can leave it out.
 |---|---|---|
 | `players_may_work` | true | Whether players may hold posts |
 | `players_may_raid` | false | Whether players may found a pirate crew or work in one. A scenario can have crews either way |
-| `max_reach` | 60 | Most units a whole crew may be able to stop a day |
+| `max_reach` | 60 | Most units a day that crews can stop. If several could stop more between them, they share it |
 | `watch` | 0.5 | Units a day one fed, armed guard keeps safe from raids |
 | `players_may_found`, `max_per_player`, `min_treasury` | true, 3, 100 | Who may start one, how many at once, and with how much |
 | `min_wage`, `max_loan_fee` | 1, 0.25 | Least wage and dearest loan |

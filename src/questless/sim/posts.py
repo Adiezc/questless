@@ -244,7 +244,7 @@ def _raids(world: World, inst: Institution) -> list[Question]:
                 "waiting_now": units,
                 "price": world.unit_price(good),
                 "ransom": terms.ransom,
-                "crew_can_stop": terms.reach * inst.working,
+                "crew_can_stop": min(terms.reach * inst.working, world.config.law.max_reach),
                 "guards_can_save": raiders.guarded(world),
             },
         )
