@@ -234,12 +234,14 @@ This serves both ways of using it. A studio's own server keeps the host key and 
 of friends on one network uses player keys directly.
 
 Keys are random. Only their hashes are kept, in a file beside the save and never in it, because
-saves get shared in bug reports. After a restart everyone joins again and gets a new key.
+saves get shared in bug reports. After `/v1/restart` everyone joins again and gets a new key. Stopping and
+starting the server keeps them.
 
 **When a day passes.** Either on the host's clock (`--day-every`), on the host's `step`, or with a new
 `--when-ready 10`: the day ends once everyone who has acted or said they're done in the last 10 minutes of real
 time says they're done. Only reading doesn't count, or a forgotten browser tab would hold everybody up. Acting again takes back being done. Somebody who wanders off stops holding the others up after that. If
-nobody is there, the world waits. The host can always end the day, which also helps when somebody never says they're done. That suits friends taking turns; a world that should
+nobody is there, the world waits. After the server has been stopped, everyone who has joined gets the full 10 minutes to come back. The host can always end the day, which also helps when somebody never says they're done. That suits friends taking turns. It also means one of them can run through many days while the
+others sleep, and their jobs and posts run out as usual. A world that should be fair to people who are away, or
 live on while everybody sleeps uses the clock.
 
 **Who sees what.**
@@ -250,8 +252,10 @@ live on while everybody sleeps uses the clock.
 | Who founded, closed, rescued or gave coin to an institution and how much, and who holds a post | What they bought, sold and ordered |
 | Rulings and proposals | How they voted, except someone voting for a guild or town: those votes are public already |
 
-Private means the server doesn't say it. Prices and stocks move when somebody buys, and everyone can
-see those, so a careful observer can still guess at a big purchase.
+Private means the server doesn't say it. Prices, stocks and the townspeople's purses move when somebody buys, and
+votes are counted in the open, so a careful observer can still see that something was bought or that a vote came
+in. They can't look up who did it. But acting again after saying you're done shows, and in a small group
+who else is awake can be enough to guess.
 
 **Events.** An event about somebody's action gains a `player` field. A player's key gets a list with
 other people's private events left out, **numbered on its own**. So the promise in

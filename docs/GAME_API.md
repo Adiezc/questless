@@ -112,8 +112,8 @@ curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", 
 |---|---|---|
 | `POST /v1/players` with `{"id": "ada"}` | host | Adds a player. Their key is in the answer and can't be read again. Add `"with_role": true` if `[steering]` gives that id a part |
 | `POST /v1/players/ada/key` with `{}` | host | A new key for them. The old one stops working |
-| `GET /v1/players` | any | Everyone: jobs, reputation, post, what they founded, and whether they're `ready`. Never their coin or goods |
-| `POST /v1/ready` with `{}` | player | "I'm done for today". Answers with the `day` and, with `--when-ready`, who it's `waiting_for` |
+| `GET /v1/players` | any | Everyone: jobs, reputation, post, what they founded, and whether they're `ready`. Never their coin or goods. The host also sees the day each was `last_seen` |
+| `POST /v1/ready` with `{"day": 5}` | player | "I'm done for today". `day` is optional, and the answer is 409 if that day has ended, so asking twice can't skip a day. Answers with the `day` and, with `--when-ready`, who it's `waiting_for` |
 
 - **With a player's key**, every other address answers for that player, and actions are theirs. `by` is
   filled in. `/v1/step`, `/v1/restart` and anything as somebody else answer 403.
@@ -125,7 +125,7 @@ curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", 
   announces each new one. Other people's trades and caravans are left out of a player's events, which are
   numbered on their own.
 - **Keys are kept beside the save**, scrambled, in a file ending in `.keys`. Without `--save` they last until
-  the server stops. After `/v1/restart` everyone joins again.
+  the server stops. After `/v1/restart` everyone joins again; stopping and starting the server keeps the keys.
 
 ## When something is refused
 
@@ -193,7 +193,7 @@ A change that breaks this gets a new number.
 | `questless serve station` | A built-in world by name, or a path. The default is `world.toml` in this folder. |
 | `--save my-save.json` | Writes the world after every change and resumes from it. A save keeps the rules it started with, so later changes to the world file don't reach it. Saves load by replaying from day 0, so a very long game takes a while to open: about 2 seconds for each simulated year. |
 | `--day-every 60` | A day passes every 60 seconds, and `/v1/step` is refused. |
-| `--when-ready 10` | In a [shared world](#several-players): the day ends once everyone who did something in the last 10 minutes says they're done. Only looking doesn't count. Not together with `--day-every`. |
+| `--when-ready 10` | In a [shared world](#several-players): the day ends once everyone who did something in the last 10 minutes says they're done. Only looking doesn't count. One person playing while the others are away can end day after day. Not together with `--day-every`. |
 | `--game folder` | Serves a web game from that folder. The default is `game/` beside the world file. |
 | `--allow-origin http://localhost:5173` | Lets a web game served from another address connect, such as a development server. |
 | `--port`, `--host` | Where to listen. The default is port 8777 on this computer only. |

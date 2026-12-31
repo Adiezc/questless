@@ -20,6 +20,7 @@ import ipaddress
 import json
 import mimetypes
 import os
+import re
 import secrets
 import sys
 import threading
@@ -108,7 +109,10 @@ class Game:
             raise ConfigError("days pass either on the clock or when everyone is ready, not both")
         self.when_ready = when_ready  # seconds after which somebody quiet holds nobody up
         self.now = now
-        self.active: dict[str, float] = {}  # when each player last did something
+        # When each player last did something. After a break, everyone gets time to come back.
+        self.active: dict[str, float] = {}
+        if self.resumed:
+            self.active = dict.fromkeys(self.sim.world.players, now())
         self.ready: set[str] = set()  # done for today
         self.keys = self._read_keys()  # player id -> hash of their key
         self.sim.events()  # start following now, so later calls never need a replay
@@ -146,17 +150,23 @@ class Game:
         with self.lock:
             self.sim.seat(player_id)
             key = secrets.token_urlsafe(24)
-            self.keys[player_id] = _hashed(key)
-            self._write_keys()
+            self._set_keys({**self.keys, player_id: _hashed(key)})
             return {"id": player_id, "key": key}
 
-    def players(self) -> list[dict[str, Any]]:
+    def players(self, who: str | None = None) -> list[dict[str, Any]]:
         with self.lock:
-            return [{**p, "ready": p["id"] in self.ready} for p in self.sim.players()]
+            return [{**p, "ready": p["id"] in self.ready} for p in self._view(who).players()]
 
-    def done(self, who: str | None) -> dict[str, Any]:
-        """``who`` is done for today. With ``when_ready``, that can end the day."""
+    def done(self, who: str | None, day: Any = None) -> dict[str, Any]:
+        """``who`` is done for today. With ``when_ready``, that can end the day. ``day`` says which
+        day they mean, so that asking twice can't skip one."""
+        if day is not None and (not isinstance(day, int) or isinstance(day, bool)):
+            raise _bad("day must be a whole number")
         with self.lock:
+            if day not in (None, self.sim.day):
+                raise ApiError(
+                    HTTPStatus.CONFLICT, "not_allowed", f"it's day {self.sim.day}, not day {day}"
+                )
             seat = self._seat(who)
             if who is None:
                 raise ApiError(
@@ -190,12 +200,19 @@ class Game:
     def _read_keys(self) -> dict[str, str]:
         """Keys live beside the save, never in it, because saves are shared in bug reports."""
         file = self._keys_file()
-        if not self.shared or file is None or not self.resumed or not file.exists():
+        if not self.shared or file is None or not file.exists():
+            return {}
+        if not self.resumed:  # they belong to a world that's gone, and could open this one
+            try:
+                file.unlink()
+            except OSError as exc:
+                raise ConfigError(f"{file} belongs to an older world. Delete it: {exc}") from None
             return {}
         try:
             data = json.loads(file.read_text(encoding="utf-8"))
             keys = data["players"]
-            if data["format"] != KEYS_FORMAT or not all(isinstance(h, str) for h in keys.values()):
+            hashes = all(re.fullmatch("[0-9a-f]{64}", h) for h in keys.values())
+            if data["format"] != KEYS_FORMAT or not hashes:
                 raise ValueError
             return {p: h for p, h in keys.items() if p in self.sim.world.players}
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
@@ -203,18 +220,26 @@ class Game:
                 f"{file} can't be read. Delete it to start, then give each player a new key"
             ) from None
 
-    def _write_keys(self) -> None:
+    def _set_keys(self, keys: dict[str, str]) -> None:
+        """Write the keys, then use them. If they can't be written nothing changes, because a key
+        somebody replaced would work again the next time the server starts."""
         file = self._keys_file()
-        if file is None:
-            return
-        part = file.with_name(file.name + ".part")
-        try:
-            part.unlink(missing_ok=True)
-            with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
-                json.dump({"format": KEYS_FORMAT, "players": self.keys}, out, indent=2)
-            os.replace(part, file)
-        except OSError as exc:  # it still works until the server stops
-            print(f"could not save to {file}: {exc}", file=sys.stderr)
+        if file is not None:
+            part = file.with_name(file.name + ".part")
+            try:
+                part.unlink(missing_ok=True)
+                with open(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as out:
+                    json.dump({"format": KEYS_FORMAT, "players": keys}, out, indent=2)
+                os.replace(part, file)
+            except OSError as exc:
+                print(f"could not save to {file}: {exc}", file=sys.stderr)
+                raise ApiError(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "the keys couldn't be saved, so none has changed. Once that's fixed, ask for a "
+                    "new key for each player who needs one",
+                ) from None
+        self.keys = keys
 
     # --- reading --------------------------------------------------------------------------------
 
@@ -411,14 +436,15 @@ class Game:
         """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
         shared world everybody joins again, with a new key."""
         with self.lock:
+            if self.shared:
+                self._set_keys({})
             if self.save and self.save.exists():
                 os.replace(self.save, self.save.with_name(self.save.name + ".old"))
             self.sim = Simulation.from_scenario(self.config)
             self.sim.events()
             self.run = secrets.token_hex(4)
             if self.shared:
-                self.keys, self.active, self.ready = {}, {}, set()
-                self._write_keys()
+                self.active, self.ready = {}, set()
             return {"day": 0, "run": self.run}
 
     def write_save(self) -> None:
@@ -467,7 +493,7 @@ def respond(
     knows nothing about connections, so a page can use it too (``questless.web``)."""
     url = urlsplit(target)
     path = [unquote(p) for p in url.path.split("/") if p]
-    query = parse_qs(url.query)
+    query = parse_qs(url.query, keep_blank_values=game.shared)  # an empty ?as= must not mean host
 
     def number(name: str, default: int) -> int:
         text = query.get(name, [str(default)])[-1]
@@ -480,15 +506,18 @@ def respond(
         named = query["as"][-1]
         if who not in (None, named):
             raise _host_only("act or look as somebody else")
+        if not named:
+            raise _bad("?as= needs a player's id")
+        game.sim.seat(named)  # refuses anybody who hasn't joined
         who = named
 
     body = body or {}
     if game.shared:
         match [method, *path]:
             case ["GET", "v1", "players"]:
-                return {"players": game.players()}
+                return {"players": game.players(who)}
             case ["POST", "v1", "ready"]:
-                return game.done(who)
+                return game.done(who, body.get("day"))
             case ["POST", "v1", "players", *_] if not host:
                 raise _host_only("add players or give out keys")
             case ["POST", "v1", "players"]:
@@ -745,7 +774,10 @@ class Server(ThreadingHTTPServer):
 
     def _watch(self) -> None:
         while not self._stop.wait(1):
-            self.game.end_day_if_done()
+            try:
+                self.game.end_day_if_done()
+            except Exception as exc:  # a bug, but the others shouldn't be left waiting for good
+                print(f"could not end the day: {type(exc).__name__}: {exc}", file=sys.stderr)
 
     def server_close(self) -> None:
         self._stop.set()

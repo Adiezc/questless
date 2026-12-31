@@ -205,7 +205,8 @@ class Simulation:
         return Seat(self, player_id)
 
     def players(self) -> list[dict[str, Any]]:
-        """Everyone who has joined, as anyone may see them. Empty in a solo world."""
+        """Everyone who has joined. Empty in a solo world. A seat's list leaves out when each was
+        ``last_seen``, because it would tell who had just voted or traded."""
         world = self.world
         out = []
         for p in world.players.values():
@@ -806,6 +807,9 @@ class Seat(Simulation):
 
     def tested_causes(self, contract_id: str) -> list[TestedCause]:
         return self._sim.tested_causes(contract_id)
+
+    def players(self) -> list[dict[str, Any]]:
+        return [{k: v for k, v in p.items() if k != "last_seen"} for p in super().players()]
 
     def step(self, days: int = 1) -> list[str]:
         raise ActionError("only whoever runs this world can move time")

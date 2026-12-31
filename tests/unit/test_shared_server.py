@@ -151,14 +151,39 @@ def test_keys_from_a_lost_world_open_nothing(tmp_path):
         assert table.get("ada", "/v1/world")[0] == 401
 
 
-@pytest.mark.parametrize("text", ["", "[]", "{}", '{"format": "questless-keys/1", "players": 3}'])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "[]",
+        "{}",
+        '{"format": "questless-keys/1", "players": 3}',
+        '{"format": "questless-keys/1", "players": {"ada": "é"}}',
+    ],
+)
 def test_a_damaged_key_file_is_explained(tmp_path, text):
     save = tmp_path / "world.json"
     config = load_scenario(bundled.find_scenario("shared_town"))
     Game(config, save=save).join("ada")
-    (tmp_path / "world.json.keys").write_text(text)
+    (tmp_path / "world.json.keys").write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match="new key"):
         Game(config, save=save)
+
+
+def test_a_key_that_cannot_be_saved_changes_nothing(tmp_path, capsys):
+    """Otherwise a leaked key that was replaced would work again after the next start."""
+    save = tmp_path / "world.json"
+    game = Game(load_scenario(bundled.find_scenario("shared_town")), save=save)
+    old = game.join("ada")["key"]
+    blocked = tmp_path / "world.json.keys.part"
+    blocked.mkdir()
+    for call in (lambda: game.new_key("ada"), game.restart):
+        with pytest.raises(ApiError, match="couldn't be saved"):
+            call()
+    assert game.owner(old) == "ada" and "could not save" in capsys.readouterr().err
+    blocked.rmdir()
+    new = game.new_key("ada")["key"]
+    assert (game.owner(old), game.owner(new)) == (None, "ada")
 
 
 # --- what a player's key can't do ----------------------------------------------------------------
@@ -197,16 +222,15 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
 def test_nobody_can_see_what_somebody_else_ordered(table):
     """Every answer Ben can get is the same before and after Ada's order, but for the time."""
     table.post("host", "/v1/step", {"days": 16})
-    table.act("ada", "buy", good="food", qty=1)
-    before = {path: table.get("ben", path) for path in ASK}
+    before = {path: table.get("ben", path) for path in ASK}  # Ada hasn't done anything today
     assert all(status == 200 for status, _ in before.values())
     status, _ = table.act("ada", "caravan", good="food", qty=13)
     assert status == 200
     assert {path: table.get("ben", path) for path in ASK} == before
     kinds = [e["type"] for e in table.get("ada", "/v1/events")[1]["events"]]
-    assert "caravan.ordered" in kinds and "player.bought" in kinds
+    assert "caravan.ordered" in kinds
     told = table.get("host", "/v1/events")[1]["events"]
-    assert len(told) == len(before["/v1/events"][1]["events"]) + 2
+    assert len(told) == len(before["/v1/events"][1]["events"]) + 1
 
 
 def test_events_and_their_count_agree_for_each_key(table):
@@ -220,6 +244,16 @@ def test_events_and_their_count_agree_for_each_key(table):
         assert table.get(who, "/v1/events?since=3")[1]["events"] == events[3:]
 
 
+def test_the_list_of_players_does_not_say_who_voted(table):
+    ask = {"rule": "town.market_tax", "value": 0.1, "why": "To pay the guards."}
+    vote = table.act("ada", "propose_rule", **ask)[1]["result"]
+    table.post("host", "/v1/step")
+    before = table.get("ben", "/v1/players")
+    assert table.act("ada", "vote", proposal=vote, yes=False)[0] == 200
+    assert table.get("ben", "/v1/players") == before
+    assert table.get("host", "/v1/players")[1]["players"][0]["last_seen"] == 1
+
+
 # --- playing -------------------------------------------------------------------------------------
 
 
@@ -230,7 +264,12 @@ def test_the_host_can_play_for_somebody(table):
     for path in ("/v1/player", "/v1/agenda"):
         status, answer = table.get("host", path)
         assert status == 400 and "?as=" in answer["error"]["message"]
-    assert table.get("host", "/v1/player?as=zed")[0] == 404
+    for path in ASK:  # a mistake in the game's own server must not turn into the host's view
+        joined = "&" if "?" in path else "?"
+        assert table.get("host", f"{path}{joined}as=")[0] == 400, path
+        assert table.get("host", f"{path}{joined}as=zed")[0] == 404, path
+    shock = {"effect": "site_output", "site": "farms", "factor": 0.5, "duration": 5, "name": "x"}
+    assert table.post("host", "/v1/actions?as=", {"action": "shock", "args": shock})[0] == 400
     assert table.post("host", "/v1/actions", buy)[0] == 409
     assert table.post("host", "/v1/ready")[0] == 400
 
@@ -300,6 +339,31 @@ def test_acting_again_takes_back_being_done():
     game.done("ben")
     game.act("buy", {"good": "food", "qty": 1}, "ben")
     assert game.done("ada") == {"day": 0, "waiting_for": ["ben"]}
+
+
+def test_asking_twice_does_not_skip_a_day():
+    game, _ = waiting_game(names=("ada",))
+    assert game.done("ada", 0)["day"] == 1
+    with pytest.raises(ApiError, match="it's day 1"):
+        game.done("ada", 0)
+    for odd in ("1", 1.0, True):
+        with pytest.raises(ApiError):
+            game.done("ada", odd)
+    assert game.sim.day == 1
+
+
+def test_after_a_break_everyone_gets_time_to_come_back(tmp_path):
+    save = tmp_path / "world.json"
+    config = load_scenario(bundled.find_scenario("shared_town"))
+    game = Game(config, save=save)
+    game.join("ada")
+    game.join("ben")
+    clock = Clock()
+    game = Game(config, save=save, when_ready=600, now=clock)
+    assert game.done("ada") == {"day": 0, "waiting_for": ["ben"]}
+    clock.t += 601
+    game.end_day_if_done()
+    assert game.sim.day == 1
 
 
 def test_an_empty_world_waits():
