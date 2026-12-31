@@ -29,6 +29,7 @@ from questless.sim.alloc import allocate
 from questless.sim.entities import ESCROW, PLAYER, TOWN, Role, guild_account
 from questless.sim.ledger import Asset
 from questless.sim.market import budget, stock_target, usual_target
+from questless.sim.theft import hidden
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -471,7 +472,8 @@ def _pooling_bodies(world: World) -> list[tuple[ContractKind, str, list[str], fl
 
 def _shortfall(world: World, npc_id: str, good: Asset) -> int:
     npc = world.npcs[npc_id]
-    return max(usual_target(world, npc, good) - world.ledger.balance(npc.account, good), 1)
+    has = world.ledger.balance(npc.account, good) - hidden(world, npc_id, good)
+    return max(usual_target(world, npc, good) - has, 1)
 
 
 # --- funding ------------------------------------------------------------------------------------

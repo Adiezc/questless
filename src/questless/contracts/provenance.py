@@ -66,6 +66,8 @@ class Evidence:
         text = TEMPLATES.get(kind, "{subject} {metric} = {value}")
         if self.threshold == 1:
             text = text.replace("{threshold} days", "{threshold} day")
+        if self.value == 1:
+            text = text.replace("{value} times in", "once in")
         return f"Day {self.tick}: " + text.format(
             subject=(names or {}).get(self.subject) or _label(self.subject),
             metric=self.metric.replace("_", " "),

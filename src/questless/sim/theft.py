@@ -117,6 +117,13 @@ def night(world: World, stats: TickStats) -> None:
         stats.stolen.append(known)
 
 
+def hidden(world: World, npc_id: str, good: Asset) -> int:
+    """What somebody stole tonight and nobody knows they have. Without this, a job for food would
+    ask for less on their behalf, and give them away."""
+    tonight = world.crime.tonight if world.crime else []
+    return sum(t.qty for t, thief in tonight if thief == npc_id and t.good == good)
+
+
 def state(world: World) -> dict[str, Any]:
     crime = world.crime
     assert crime is not None

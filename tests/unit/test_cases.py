@@ -9,11 +9,13 @@ import pytest
 from questless import Simulation, ark
 from questless.config import ConfigError, load_raw, parse_scenario, to_dict
 from questless.contracts import cases
+from questless.contracts.engine import _shortfall
 from questless.contracts.model import ContractKind
 from questless.persistence import from_save, to_save
 from questless.player import ActionError
 from questless.server import Game
 from questless.sim.ledger import Asset
+from questless.sim.market import usual_target
 from tests.conftest import SCENARIOS
 
 
@@ -183,6 +185,41 @@ def test_a_case_is_posted_only_if_the_leads_can_settle_it():
     assert seen
 
 
+def test_people_being_watched_are_no_suspects(ready):
+    sim, c = opened(ready)
+    sim.accept(c.id)
+    thief = culprit(sim, c)
+    sim.accuse(c.id, thief)
+    met = 0
+    for _ in range(25):
+        sim.step()
+        for case in sim.world.crime.cases.values():
+            met += 1
+            assert thief not in case.people
+    assert met
+
+
+def test_a_first_theft_is_not_called_a_repeat():
+    sim = town(seed=3, theft={"chance": 1.0}, thefts=1, suspects=2)
+    c = first_case(sim)
+    times = next(e.value for e in c.provenance.chain if e.kind == "thefts")
+    assert times == 1 and "theft from the same" not in c.reason
+    assert "from its people once in 7 days" in " ".join(sim.explain(c.id))
+    assert [cases._nth(n) for n in (2, 3, 11, 21)] == ["2nd", "3rd", "11th", "21st"]
+
+
+def test_a_food_job_posted_that_night_does_not_show_who_has_the_food():
+    sim, met = town(theft={"chance": 0.5}), 0
+    for _ in range(90):
+        sim.step()
+        for _, thief in sim.world.crime.tonight:
+            met += 1
+            want = usual_target(sim.world, sim.world.npcs[thief], Asset.FOOD)
+            assert sim.world.ledger.balance(thief, Asset.FOOD) == 3
+            assert _shortfall(sim.world, thief, Asset.FOOD) == want  # as if they had nothing
+    assert met
+
+
 def test_only_the_holder_can_ask_or_name_in_a_shared_world():
     sim = town(players=True)
     a, b = sim.join("ada"), sim.join("ben")
@@ -220,6 +257,7 @@ def test_the_server_lists_suspects():
         ("investigate", {"fade": 0.2}),
         ("investigate", {"fade": -0.1}),
         ("investigate", {"coin": 0}),
+        ("investigate", {"coin": 50}),
         ("investigate", {"suspects": 1}),
         ("investigate", {"days": 31}),
     ],

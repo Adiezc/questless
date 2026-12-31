@@ -90,7 +90,7 @@ take = 3       # units of food taken at once (1 to 100)
 watched = 30   # days that somebody who was caught doesn't steal
 
 [quests.investigate]
-coin = 100     # paid for the right name, before what the leads take off
+coin = 100     # paid for the right name, before the leads (at least contracts.min_reward)
 fade = 0.15    # share of it that each lead followed takes off (below 0.2)
 thefts = 2     # one is posted once a guild's members were robbed this often (1 to 100)
 days = 7       # in this many days (1 to 30)
@@ -108,7 +108,7 @@ while not (jobs := [c for c in sim.contracts("open") if c.kind == "investigate"]
 job = jobs[0]
 sim.accept(job.id)
 sim.suspects(job.id)          # who went hungry that day, and what is known of each
-sim.look_into(job.id, "name")     # "H": the first letter of the thief's name
+sim.look_into(job.id, "name")     # "G": the first letter of the thief's name
 left = sim.suspects(job.id)   # only those it fits
 sim.accuse(job.id, left[0]["id"])  # True if it was them
 ```
@@ -119,7 +119,8 @@ sim.accuse(job.id, left[0]["id"])  # True if it was them
 - **When a job is posted.** On the night of a theft, if people in the victim's guild were robbed at least `thefts`
   times in `days` days. The guild pays if it can, or else the town, unless it is short of its own reserve. For
   victims without a guild, the town asks. A guild has one such job open at a time.
-- **The suspects.** Everybody who went hungry that day. You see what each lead would say of each of them.
+- **The suspects.** Everybody who went hungry that day, except those being watched. You see what each lead would say
+  of each of them. Comparing the lists of two cases can help too: a thief has eaten by the next day.
 - **The leads.** `trade`, `hunger` (days in a row without enough to eat), `market` (days of the last seven on which
   they bought food), `tools` (good, worn out, or none) and `name` (its first letter). Each gives one true fact about
   the thief as they were that night. You can follow one a day.
@@ -129,9 +130,10 @@ sim.accuse(job.id, left[0]["id"])  # True if it was them
   for `watched` days. The wrong name pays nothing, costs reputation as letting a job run out does, and ends the job.
 - **It can always be solved.** A job is posted only if all five leads together leave one suspect.
 - **Giving it back** keeps what was found out, and what that took off the pay, so a second account can't look
-  into it for free.
+  into it for free. In a shared world somebody can still spoil a job for the others, by naming the wrong person or
+  giving it back late. It costs them reputation and their chance to hold jobs.
 - **Privacy.** In a world with `[theft]`, `sim.npc()` and `/v1/people` give `null` for a person's coin, goods, hunger
-  and needs, or a full cupboard would give the thief away. Whoever holds the save file or a
+  and needs, or a full cupboard would give the thief away. The dashboard hides it too. Whoever holds the save file or a
   [copy of the world](OUTLIVING.md) can still find out, and so can a program that runs in the same Python as the world.
 - **What it doesn't do.** Players' goods are never stolen. In a [quiet town](REALMS.md) nobody steals.
 
@@ -143,9 +145,9 @@ One scripted player took every investigation in `hungry_thieves.toml` for 150 da
 | | Right | Wrong | Earned | Thefts | Hungry days |
 |---|---|---|---|---|---|
 | Nobody investigates | 0 | 0 | 0 coin | 46 (7) | 1,027 (137) |
-| Follows all five leads | 4.4 (0.6) | 0 | 110 (15) | 44 (7) | 1,042 (138) |
-| Asks until one suspect is left | 8.8 (1.5) | 0 | 693 (117) | 42 (6) | 1,050 (140) |
-| Names somebody after one lead | 5.2 (1.0) | 1.9 (0.4) | 438 (88) | 44 (7) | 1,040 (138) |
+| Follows all five leads | 4.3 (0.6) | 0 | 108 (16) | 44 (7) | 1,041 (138) |
+| Asks until one suspect is left | 8.7 (1.5) | 0 | 684 (116) | 42 (6) | 1,049 (140) |
+| Names somebody after one lead | 5.8 (1.2) | 1.6 (0.3) | 489 (101) | 44 (7) | 1,040 (138) |
 
 Asking until one suspect is left paid best. Finding thieves hardly changed how much was stolen, and hunger not at all:
-the people stole because a mine disaster had left them with nothing. Each job's `explain` says so.
+the people stole because a mine disaster had left them with nothing. `sim.explain` traces most of the jobs back to it.

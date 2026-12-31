@@ -4,9 +4,9 @@
 
 In a world with ``[theft]``, a guild whose members keep being robbed pays somebody to find who did
 the latest. For people without a guild, the town pays. Everybody who went hungry that day is a
-suspect. Whoever takes the job may follow one lead a day. Each gives one true fact about the thief,
-and the facts about every suspect are known, so each lead rules people out. Which lead rules out
-most depends on who the suspects are.
+suspect, unless they are being watched. Whoever takes the job may follow one lead a day. Each gives
+one true fact about the thief, and the facts about every suspect are known, so each lead rules
+people out. Which lead rules out most depends on who the suspects are.
 
 Every lead followed takes a share off the pay, and naming the wrong person ends the job without any.
 So the question is how sure is sure enough. A job is posted only when all the leads together leave
@@ -58,7 +58,11 @@ def offers(world: World) -> list[Offer]:
     terms, crime = _terms(world), world.crime
     if terms is None or crime is None or not crime.tonight:
         return []
-    people = {n.id: facts(world, n) for n in world.npcs_in_order() if went_hungry(world, n)}
+    # Whoever is being watched can't have done it.
+    hungry = [
+        n for n in world.npcs_in_order() if went_hungry(world, n) and n.id not in crime.caught
+    ]
+    people = {n.id: facts(world, n) for n in hungry}
     if len(people) < terms.suspects:
         return []
     out: dict[str, Offer] = {}  # one for each guild that was robbed, and for the town
@@ -102,6 +106,8 @@ def _offer(world: World, theft: Stolen, terms: InvestigateTerms) -> Offer | None
     paid = decision(world, funder, cap, reward)
     victim, good = world.npcs[theft.victim], str(theft.good).replace("_", " ")
     who = world.config.labels.hungry
+    again = f", the {_nth(times)} theft from the same people in {terms.days} days"
+    again = again if times > 1 else ""
     return Offer(
         kind=ContractKind.INVESTIGATE,
         requester=guild_account(guild.id) if guild is not None else TOWN,
@@ -113,10 +119,15 @@ def _offer(world: World, theft: Stolen, terms: InvestigateTerms) -> Offer | None
         rep_reward=10 if guild is not None else 5,
         chain=theft_chain(world, theft, terms.days, terms.thefts, paid),
         reason=(
-            f"Somebody took {theft.qty} {good} from {victim.name} in the night, and it wasn't the "
-            f"first time. Find out which of those who went {who} did it."
+            f"Somebody took {theft.qty} {good} from {victim.name} in the night"
+            f"{again}. Find out which of those who went {who} did it."
         ),
     )
+
+
+def _nth(n: int) -> str:
+    ending = "th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{ending}"
 
 
 # --- following leads ------------------------------------------------------------------------------
