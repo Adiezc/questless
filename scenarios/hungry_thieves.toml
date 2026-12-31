@@ -1,0 +1,20 @@
+# Mine Disaster, where people who go hungry may steal food at night. A guild whose members keep being
+# robbed pays somebody to find out who did it. See docs/QUESTS.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "mine_disaster.toml"
+name = "Hungry Thieves"
+description = "A mine disaster leaves people hungry, and some of them steal. Players look into it."
+
+[theft]
+chance = 0.05  # that somebody hungry with nothing to eat steals on a given night
+take = 3       # units of food taken at once
+watched = 30   # days that somebody who was caught doesn't steal
+
+[quests.investigate]
+coin = 100     # paid for the right name, before what the leads take off
+fade = 0.15    # share of it that each lead followed takes off
+thefts = 2     # one is posted once a guild's members were robbed this often...
+days = 7       # ...in this many days
+suspects = 3   # fewest suspects there must be

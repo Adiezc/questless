@@ -38,6 +38,7 @@ class Evidence:
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
     #       | "price_spike" | "stocking_up" | "robbed" | "raiding" | "held_up" | "imports_fell"
+    #       | "many_hungry" | "thefts"
     #       | "unfilled_demand" | "need_persisted" | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
     #       | "claims_high" | "claims_unpaid"
@@ -65,6 +66,8 @@ class Evidence:
         text = TEMPLATES.get(kind, "{subject} {metric} = {value}")
         if self.threshold == 1:
             text = text.replace("{threshold} days", "{threshold} day")
+        if self.value == 1:
+            text = text.replace("{value} times in", "once in")
         return f"Day {self.tick}: " + text.format(
             subject=(names or {}).get(self.subject) or _label(self.subject),
             metric=self.metric.replace("_", " "),
@@ -75,6 +78,7 @@ class Evidence:
             base_pct=_pct(self.baseline) if self.baseline is not None else "?",
             guards=(names or {}).get("guards", "guards"),
             hungry=(names or {}).get("hungry", "hungry"),
+            usual=f" (normally {_num(self.baseline)})" if self.baseline is not None else "",
             thr_pct=_pct(self.threshold) if self.threshold is not None else "?",
         )
 
@@ -135,6 +139,8 @@ TEMPLATES = {
         "{subject}: raiders held up {value}/day on the way there, when {baseline}/day was being "
         "made."
     ),
+    "many_hungry": "{value} people a day went {hungry}{usual}.",
+    "thefts": "{subject}: {metric} was stolen from its people {value} times in {threshold} days.",
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
@@ -194,6 +200,16 @@ def _held_up(world: World, tick: int, good: str, days: int, *crews: str) -> floa
     return round(sum(held) / len(trips), 2)
 
 
+def _hungry(world: World, tick: int, days: int) -> float:
+    """People a day who went without the staple for too long."""
+    return round(fmean(s.hungry_npcs for s in _window(world, tick, days)), 2)
+
+
+def _thefts(world: World, tick: int, account: str, days: int) -> float:
+    """How often the people this guild (or the town) speaks for were stolen from."""
+    return sum(t.speaks_for == account for s in _window(world, tick, days) for t in s.stolen)
+
+
 def _landed(world: World, tick: int, good: str, days: int) -> float:
     """Units a day that wagons brought from other towns."""
     return round(fmean(s.landed[Asset(good)] for s in _window(world, tick, days)), 2)
@@ -223,6 +239,8 @@ METRICS: dict[str, Callable[..., float]] = {
     "robbed": _robbed,
     "held_up": _held_up,
     "landed": _landed,
+    "hungry": _hungry,
+    "thefts": _thefts,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0

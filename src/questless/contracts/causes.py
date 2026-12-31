@@ -35,6 +35,7 @@ from questless.sim.shocks import PRESSURE_KINDS
 if TYPE_CHECKING:
     from questless.contracts.engine import Candidate
     from questless.contracts.model import Contract
+    from questless.sim.theft import Stolen
     from questless.sim.world import World
 
 LOOKBACK = 60  # days searched for shocks and parent contracts
@@ -368,6 +369,48 @@ def raid_chain(
         )
     )
     walk.add(replace(paid, caused_by=(held_up,)))
+    return walk.chain
+
+
+def theft_chain(
+    world: World, theft: Stolen, days: int, enough: int, paid: Evidence
+) -> list[Evidence]:
+    """Why somebody pays to have a thief found: why the staple is short if it is, how many went
+    hungry, and how often food was stolen from the people the payer speaks for."""
+    staple = theft.good
+    walk = _Walk(world, _base_tick(world, world.tick), world.tick)
+    known = walk.base_tick >= RECENT_DAYS  # what is normal
+    causes = _explain_scarcity(walk, staple, depth=0) if known else []
+    key = ("hungry", RECENT_DAYS)
+    normal = ("hungry", BASELINE_DAYS)
+    hungry = walk.add(
+        Evidence(
+            world.tick,
+            "many_hungry",
+            "people",
+            "people_a_day",
+            measure(world, key, world.tick),
+            baseline=measure(world, normal, walk.base_tick) if known else None,
+            caused_by=tuple(causes),
+            measure=(key, world.tick),
+            baseline_measure=(normal, walk.base_tick) if known else None,
+        )
+    )
+    stolen = ("thefts", theft.speaks_for, days)
+    robbed = walk.add(
+        Evidence(
+            world.tick,
+            "thefts",
+            theft.speaks_for,
+            str(staple),
+            measure(world, stolen, world.tick),
+            threshold=days,
+            baseline=enough,
+            caused_by=(hungry,),
+            measure=(stolen, world.tick),
+        )
+    )
+    walk.add(replace(paid, caused_by=(robbed,)))
     return walk.chain
 
 

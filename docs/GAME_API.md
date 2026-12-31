@@ -39,7 +39,7 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/player` | Coin, goods, caravans on the way, accepted jobs, reputation with each guild, and the coin they `started_with` |
 | `GET /v1/contracts` | Every job. `?status=` narrows it to `open`, `accepted`, `fulfilled`, `expired` or `cancelled` |
 | `GET /v1/contracts/C-0001` | One job, with `why` (the reasons it exists, root cause first), a one-paragraph `summary`, and the jobs it came from (`ancestors`) or led to (`children`) |
-| `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs |
+| `GET /v1/people`, `GET /v1/people/npc_003` | Everyone, or one person: job, coin, goods, hunger and needs. In a world with [`[theft]`](QUESTS.md#investigate-a-theft), what they have and need is `null` |
 | `GET /v1/story` | In a world with a [story desk](STORY_DESK.md): what the storyteller has started, why, and the jobs that name it |
 | `GET /v1/steering` | [Who decides what happens](STEERING.md) to this world, in words (`who`) and as `rules`, and every proposal with its votes. Where players [vote on taxes and laws](STEERING.md#votes-on-taxes-and-laws): each rule they can change (`rules_by_vote`), the changes so far (`rule_changes`), the [`laws` with an aim](STEERING.md#laws-that-say-what-theyre-for) and how each is doing, and the `rights` no vote can remove |
 | `GET /v1/promise` | What players [were promised](OUTLIVING.md) if whoever runs the world stops: in words (`text`) and as settings, how it stands, whether `you_may_copy` the world today, and in a shared world a `seal` to write down |
@@ -73,6 +73,8 @@ day 0, so give a surprise crisis a neutral credit name.
 | `buy`, `sell` | `good`, `qty` | How many changed hands, which can be fewer than you asked |
 | `caravan` | `good`, `qty` | The day it arrives |
 | `guard` | `contract_id`, `hands` | How many can set out as things stand. For a [guard job](QUESTS.md#guard-the-road), which shows its `progress`: `hands`, `kept` and more. It is finished when enough goods are safe, so `deliver` only ends it early |
+| `look_into` | `contract_id`, `lead` | What is true of the thief, for an [investigation](QUESTS.md#investigate-a-theft). `lead` is `trade`, `hunger`, `market`, `tools` or `name`, one a day. `GET /v1/contracts/C-0001` lists the `suspects` left |
+| `accuse` | `contract_id`, `npc_id` | Whether it was them. Ends the investigation |
 | `give` | `to` (a player's id), `what` (`coin` or a good), `qty` | How many were given. For a [shared world](#several-players) with `may_give`, where `/v1/player` says how much coin you `may_give` |
 | `shock` | `effect`, `factor`, `duration`, `name`, `site` for `site_output`, and `good` for `hoarding`. `factor` is from 0 to 1,000,000, or above 1 and at most 10 for `hoarding` | Its name |
 | `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused. In a world that [says who steers it](STEERING.md), add `by`, and for a campaign's d20 roll, `check` |
@@ -203,6 +205,7 @@ and ask for what came after it:
 |---|---|---|
 | `day.ended` | none | `prices`, `hungry` (how many people go without) |
 | `contract.posted`, `contract.accepted`, `contract.abandoned`, `contract.expired`, `contract.withdrawn` | the job | `kind`, `good`, `qty`, `reward`, `deadline` |
+| `theft` | who was robbed, in a world with `[theft]` | `good`, `qty` |
 | `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job. |
 | `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
 | `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal`, and `until` for a law that ends |
@@ -220,7 +223,8 @@ and ask for what came after it:
 
 When people are `hoarding`, the shock's `data` also has a `good`.
 A finished [guard job](QUESTS.md#guard-the-road) has `kept` in place of `delivered`, and can end
-when a day does.
+when a day does. A solved [investigation](QUESTS.md#investigate-a-theft) has `named`, the person who did it. One
+that ended with the wrong name is `contract.expired`, with `accused`.
 
 In Python, `Simulation.events()` gives the same list without a server. In a
 [shared world](SHARED_WORLDS.md), `sim.seat("ada").events()` leaves out other people's trades.

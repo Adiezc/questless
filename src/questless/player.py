@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any
 from questless import promise, steering, story
 from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guild, parse_terms
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
-from questless.contracts import guarding
+from questless.contracts import cases, guarding
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
 from questless.sim import appeals, founded, institutions, players, posts, quiet, roads
@@ -407,6 +407,8 @@ def deliver(world: World, contract_id: str) -> str:
         except ValueError as exc:
             raise ActionError(str(exc)) from exc
         return contract_id
+    if c.kind is ContractKind.INVESTIGATE:
+        raise ActionError(f"{contract_id} ends when you name who did it (accuse)")
     if c.kind.value != "transport" and world.ledger.balance(world.actor, c.good) < c.qty:
         have = world.ledger.balance(world.actor, c.good)
         raise ActionError(f"{contract_id} needs {c.qty} {c.good}; you have {have}")
@@ -432,7 +434,8 @@ def abandon(world: World, contract_id: str) -> str:
     players.let_down(world, world.actor)
     c.status = Status.OPEN
     c.accepted_by = None
-    c.progress = {}
+    if c.kind is not ContractKind.INVESTIGATE:  # what was found out stays known, and paid for
+        c.progress = {}
     return contract_id
 
 
@@ -462,6 +465,39 @@ def guard(world: World, contract_id: str, hands: int) -> int:
         raise ActionError(f"each needs {needs.food_per_day} {needs.staple} a day{gear}")
     c.progress["hands"] = hands
     return ready
+
+
+def look_into(world: World, contract_id: str, lead: str) -> Any:
+    """On an investigation, follow one lead (``cases.LEADS``), at most one a day. Returns what is
+    true of the thief. Each takes a share off the pay."""
+    c = _investigation(world, contract_id)
+    if not isinstance(lead, str):
+        raise ActionError("lead must be text")
+    try:
+        return cases.look_into(world, c, lead)
+    except ValueError as exc:
+        raise ActionError(str(exc)) from exc
+
+
+def accuse(world: World, contract_id: str, npc_id: str) -> bool:
+    """End an investigation by naming one of the suspects. Returns whether it was them. The wrong
+    name earns nothing and costs reputation."""
+    c = _investigation(world, contract_id)
+    if not isinstance(npc_id, str):
+        raise ActionError("npc_id must be text")
+    try:
+        return cases.accuse(world, c, npc_id)
+    except ValueError as exc:
+        raise ActionError(str(exc)) from exc
+
+
+def _investigation(world: World, contract_id: str) -> Contract:
+    c = _contract(world, contract_id)
+    if c.kind is not ContractKind.INVESTIGATE:
+        raise ActionError(f"{contract_id} isn't an investigation")
+    if c.status is not Status.ACCEPTED or c.accepted_by != world.actor:
+        raise ActionError(f"{contract_id} isn't your job: accept it first")
+    return c
 
 
 def shock(
@@ -841,6 +877,8 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "deliver": deliver,
     "abandon": abandon,
     "guard": guard,
+    "look_into": look_into,
+    "accuse": accuse,
     "shock": shock,
     "press": press,
     "propose": propose,
@@ -877,7 +915,8 @@ ACTIONS: dict[str, Callable[..., Any]] = {
 class Quote:
     """What a contract would earn the player if sourced the cheapest feasible way today."""
 
-    source: str  # "market", "caravan", "in hand" (holding enough), "haul" (transport) or "guard"
+    source: str  # "market", "caravan", "in hand" (holding enough), "haul" (transport), "guard" or
+    # "investigate" (naming the right person today)
     cost: int
     profit: int  # reward - cost; can be negative
 
@@ -915,6 +954,8 @@ def quote_contract(world: World, contract: Contract, holder: str) -> Quote | Non
     if contract.kind is ContractKind.GUARD:
         spend = guarding.cost(world, contract)
         return Quote("guard", spend, contract.reward - spend)
+    if contract.kind is ContractKind.INVESTIGATE:
+        return Quote("investigate", 0, cases.pay_now(world, contract))
     missing = max(contract.qty - world.ledger.balance(holder, contract.good), 0)
     if not missing:
         return Quote("in hand", 0, contract.reward)

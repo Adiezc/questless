@@ -55,6 +55,7 @@ MOST_MEMORY = 2 * 1024**3  # bytes a replay may be expected to use
 _PERSON, _THING, _THING_A_DAY, _REMEMBERED = 50_000, 400, 60, 30
 _EACH_DAY = {"goods": 250, "guilds": 250, "institutions": 250, "professions": 1200, "sites": 250}
 _BRACKET = 100  # of the levy, also each day
+_STOLEN = 150  # the record of one theft
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -254,6 +255,7 @@ def _crowded(save: dict[str, Any]) -> str | None:
         if not isinstance(world, dict):
             continue
         trades = world.get("professions")
+        a_day = _STOLEN if world.get("theft") is not None else 0  # at most one theft each
         for key, each in _EACH_DAY.items():
             memory += _size(world.get(key)) * each * save["tick"]
         if isinstance(town := world.get("town"), dict):
@@ -262,7 +264,7 @@ def _crowded(save: dict[str, Any]) -> str | None:
             count = trade.get("count") if isinstance(trade, dict) else None
             if type(count) is int and count > 0:
                 things = sum(_size(v) for v in trade.values())
-                memory += count * (_PERSON + things * thing)
+                memory += count * (_PERSON + things * thing + a_day * save["tick"])
     for much, most, what in (
         (len(worlds), MOST_TOWNS, "towns"),
         (roads, MOST_ROADS, "roads"),

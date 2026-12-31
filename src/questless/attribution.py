@@ -112,7 +112,7 @@ TOO_MANY = (
     f"It isn't needed alone, and combinations aren't tested with more than {MAX_JOINT} shocks."
 )
 
-_Posting = tuple[Asset, int, int, bool]  # good, day, units, and whether it moves goods
+_Posting = tuple[Asset, int, int, str]  # good, day, units, and what sort of job
 
 
 class CauseTester:
@@ -217,17 +217,22 @@ class CauseTester:
         if key not in self._runs:
             world = _replay(self._world, kept, self._nudges[nudge], self._until, self._laws)
             self._runs[key] = [
-                (c.good, c.created_tick, c.qty, c.kind in MOVES_GOODS)
+                (c.good, c.created_tick, c.qty, _sort(c))
                 for c in world.contracts.contracts.values()
             ]
         return self._runs[key]
 
 
+def _sort(contract: Contract) -> str:
+    """Bringing goods and hauling them answer the same shortage. Any other kind is its own."""
+    return "goods" if contract.kind in MOVES_GOODS else str(contract.kind)
+
+
 def _near(posting: _Posting, contract: Contract) -> bool:
-    good, day, _, moves = posting
+    good, day, _, sort = posting
     return (
         good == contract.good
-        and moves == (contract.kind in MOVES_GOODS)
+        and sort == _sort(contract)
         and abs(day - contract.created_tick) <= WINDOW
     )
 

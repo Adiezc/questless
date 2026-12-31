@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Investigations, for worlds that ask for them. With `[theft]`, people who go hungry may steal food at night. With
+  `[quests.investigate]`, a guild whose members keep being robbed pays a player to find out who did it. They follow
+  leads, each of which rules out suspects and takes a share off the pay, and then name somebody. New actions
+  `look_into` and `accuse`, `Simulation.suspects()`, event `theft`, scenario `hungry_thieves.toml`. In a world with
+  `[theft]`, what a person has and how hungry they are is no longer public. Existing state hashes are unchanged.
+  Guide: [docs/QUESTS.md](docs/QUESTS.md#investigate-a-theft).
 - Guard jobs, for worlds with pirates that ask for them with `[quests.guard]`. When a crew holds up goods on the
   road, the owners' guild or the town pays a player to lead armed hands and keep them safe. New action `guard`, new
   scenario `guarded_road.toml`. Existing state hashes are unchanged. Guide: [docs/QUESTS.md](docs/QUESTS.md).

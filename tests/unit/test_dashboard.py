@@ -148,3 +148,44 @@ def test_a_player_can_join_the_pirates_from_the_dashboard():
     assert any(m.label == "Carried off today" for m in app.metric)
     app.button(key="spare-raid:food").click().run()
     assert not app.exception
+
+
+def _on_the_job(name: str, kind: str) -> tuple[AppTest, Simulation, str]:
+    sim = Simulation.from_scenario(SCENARIOS / f"{name}.toml")
+    while not (jobs := [c for c in sim.contracts("open") if c.kind == kind]):
+        sim.step()
+    sim.accept(jobs[0].id)
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.session_state["sim"], app.session_state["selected"] = sim, jobs[0].id
+    app.run()
+    assert not app.exception
+    return app, sim, jobs[0].id
+
+
+def test_a_player_can_investigate_a_theft_from_the_dashboard():
+    app, sim, cid = _on_the_job("hungry_thieves", "investigate")
+    app.selectbox(key=f"lead-{cid}").select("hunger").run()
+    next(b for b in app.button if b.label == "Look into it").click().run()
+    assert not app.exception
+    assert list(sim.contract(cid).progress["leads"]) == ["hunger"]
+    app.selectbox(key=f"accuse-{cid}").select(sim.suspects(cid)[0]["id"]).run()
+    next(b for b in app.button if b.label == "Accuse them").click().run()
+    assert not app.exception and not sim.contract(cid).live
+
+
+def test_a_player_can_lead_guards_from_the_dashboard():
+    app, sim, cid = _on_the_job("guarded_road", "guard")
+    sim.buy("food", 5)
+    sim.buy("weapons", 2)
+    app.number_input(key=f"hands-{cid}").set_value(2).run()
+    next(b for b in app.button if b.label == "Send them out").click().run()
+    assert not app.exception
+    assert sim.contract(cid).progress["hands"] == 2
+
+
+def test_the_map_does_not_show_how_people_are_where_they_steal():
+    app, sim, _ = _on_the_job("hungry_thieves", "investigate")
+    assert sim.world.stats[-1].hungry_npcs
+    drawn = str([c.proto for c in app.get("plotly_chart")])
+    assert "People (100)" in drawn
+    assert "Hungry (" not in drawn and "customdata[2]" not in drawn

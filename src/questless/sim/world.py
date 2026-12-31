@@ -27,6 +27,7 @@ from questless.sim import (
     mobility,
     players,
     press,
+    theft,
 )
 from questless.sim import quiet as by_habit
 from questless.sim.appeals import Appeal
@@ -104,6 +105,7 @@ class TickStats:
     )  # unloaded in other towns' traders' yards
     came_in: Counter[Asset] = field(default_factory=Counter)  # bought from those traders
     went_out: Counter[Asset] = field(default_factory=Counter)  # and sold to them
+    stolen: list[theft.Stolen] = field(default_factory=list)  # in the night (sim/theft.py)
     quiet: bool = False  # the town ran by habit (questless.sim.quiet)
     moves: list = field(default_factory=list)  # job switches today (mobility.Move); empty if off
 
@@ -137,6 +139,7 @@ class World:
     claims: dict[str, claims.Claim] = field(default_factory=dict)  # M60; empty while off
     institutions: dict[str, Institution] = field(default_factory=dict)
     institution_events: list[Event] = field(default_factory=list)
+    crime: theft.Crime | None = None  # None while the feature is off
     appeals: dict[str, Appeal] = field(default_factory=dict)
     pressures: list[Pressed] = field(default_factory=list)  # what a storyteller started, in order
     proposals: list[Proposal] = field(default_factory=list)  # put to the vote, in order
@@ -153,6 +156,8 @@ class World:
 
     def __post_init__(self) -> None:
         self.original = self.config
+        if self.config.theft is not None:
+            self.crime = theft.Crime()
 
     def step(self, days: int = 1) -> None:
         for _ in range(days):
@@ -210,6 +215,7 @@ class World:
         if self.institutions:
             paid_out.update(institutions.lend(self))
         stats.market = clear_market(self, stats.produced, stats.consumed)
+        theft.night(self, stats)
         self.landed.clear()
         self.came_in.clear()
         self.went_out.clear()
@@ -424,6 +430,7 @@ class World:
             **({"legitimacy": round(self.legitimacy, 9)} if self.config.legitimacy.enabled else {}),
             **({"institutions": institutions.state(self)} if self.institutions else {}),
             **({"founded_guilds": guilds} if (guilds := founded.state(self)) else {}),
+            **({"crime": theft.state(self)} if self.crime is not None else {}),
             **({"appeals": appeals.state(self)} if self.appeals else {}),
             **({"pressures": [_stated(p) for p in self.pressures]} if self.pressures else {}),
             **({"proposals": [_stated(p) for p in self.proposals]} if self.proposals else {}),

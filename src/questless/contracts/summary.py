@@ -58,6 +58,8 @@ def summarise(world: World, contract: Contract) -> str:
             if contract.kind is ContractKind.TRANSPORT
             else f"to keep {contract.qty} {good} safe on the way to market"
             if contract.kind is ContractKind.GUARD
+            else f"to find out who stole {contract.qty} {good}"
+            if contract.kind is ContractKind.INVESTIGATE
             else f"for {contract.qty} {good}"
         )
         parts.append(f"{who} will pay {_num(funding.value)} coin {task}.")
