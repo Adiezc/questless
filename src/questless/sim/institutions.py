@@ -253,6 +253,9 @@ class Institution:
     player_decisions: int = 0  # carried out
     player_days: int = 0  # days a player has worked here
     player_pay: int = 0
+    # In a shared world, the same three numbers for each player who has worked here.
+    worked: dict[str, list[int]] = field(default_factory=dict)  # account -> [done, days, pay]
+    gifts: int = 0  # coin from ``support`` by anyone but the founder
     why: tuple[Evidence, ...] = ()  # why it failed
     today: Counter[str] = field(default_factory=Counter)
 
@@ -375,7 +378,10 @@ def found(world: World, inst_id: str, charter: Charter, founder: str) -> Institu
 
 
 def support(world: World, inst: Institution, giver: str, coin: int) -> None:
-    """A gift: nobody is owed it back."""
+    """A gift: nobody is owed it back, and what's left of it at the end goes to the town. Otherwise
+    a friend, or a second account, could pass coin to the founder through it."""
+    if giver != inst.founder:
+        inst.gifts += coin
     add_money(world, inst, giver, coin, "supports institution")
     tell(world, inst, "supported", founder=giver, coin=coin)
 
@@ -438,6 +444,9 @@ def _pay_claims(world: World, inst: Institution) -> None:
         tell(world, inst, "refunded", count=len(back), coin=sum(back.values()), due=due)
     inst.refunds = {}
     to = inst.founder if inst.charter.if_it_fails.remainder == FOUNDER_GETS else TOWN
+    if inst.gifts and to != TOWN:  # what it spent counts as the founder's own coin first
+        given = min(inst.gifts, cash(world, inst))
+        pay(world, inst.account, TOWN, given, "gifts left over")
     pay(world, inst.account, to, cash(world, inst), "institution remainder")
     tell(world, inst, "closed", repaid=inst.repaid, lost=inst.owed)
     inst.standing = Standing.CLOSED
@@ -719,7 +728,7 @@ def _pay_staff(world: World, inst: Institution) -> None:
         else:
             inst.today["wages_unpaid"] += wage
             if inst.desk and npc_id == inst.staff[-1]:  # unpaid staff don't work
-                inst.player_decisions += inst.desk.done  # this morning's loans, already settled
+                _credit(world, inst, inst.desk.done)  # this morning's loans, already settled
                 inst.desk.decisions.clear()
                 inst.desk.done = 0
 
@@ -734,11 +743,21 @@ def _pay_player(world: World, inst: Institution) -> None:
         deputy = inst.staff[-1]
         wage = min(inst.charter.staff.wage, coin_of(world, deputy))
         pay(world, deputy, desk.holder, wage, "deputy hands over wage")
-        inst.player_decisions += desk.done
-        inst.player_days += 1
-        inst.player_pay += wage
+        _credit(world, inst, desk.done, 1, wage)
     desk.decisions.clear()
     desk.done = 0
+
+
+def _credit(world: World, inst: Institution, done: int, days: int = 0, wage: int = 0) -> None:
+    assert inst.desk is not None
+    inst.player_decisions += done
+    inst.player_days += days
+    inst.player_pay += wage
+    if world.shared:
+        before = inst.worked.get(inst.desk.holder, [0, 0, 0])
+        inst.worked[inst.desk.holder] = [
+            a + b for a, b in zip(before, (done, days, wage), strict=True)
+        ]
 
 
 def _promised_wage(world: World, npc_id: str) -> int:
@@ -1241,6 +1260,8 @@ def state(world: World) -> dict[str, Any]:
                 *([press.state(i)] if i.charter.news else []),
                 # Only once a player has worked here, so other worlds keep their hashes.
                 *([_post_state(i)] if i.desk or i.player_days else []),
+                *([sorted(i.worked.items())] if i.worked else []),
+                *([["gifts", i.gifts]] if i.gifts else []),
             ]
             for i in world.institutions.values()
         },

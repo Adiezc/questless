@@ -23,6 +23,7 @@ from questless.contracts.model import Contract, ContractKind, Status
 from questless.contracts.needs import TRANSPORT, NeedState
 from questless.contracts.provenance import Evidence, Provenance
 from questless.contracts.validation import obtainable, site_backlog
+from questless.sim import players
 from questless.sim.alloc import allocate
 from questless.sim.entities import ESCROW, PLAYER, TOWN, Role, guild_account
 from questless.sim.ledger import Asset
@@ -143,6 +144,7 @@ class ContractBoard:
         )
         if c.status is Status.ACCEPTED:  # the player took it and let it lapse
             adjust_reputation(world, c, -c.rep_reward)
+            players.let_down(world, c.accepted_by or "")
         c.status = status
         c.closed_tick = world.tick
         self.cooldowns[c.dedup_key] = world.tick + world.config.contracts.cooldown_days
@@ -269,6 +271,7 @@ class ContractBoard:
         funder, premium, cap, qty = funding
         if funder.startswith("guild:"):
             # Guilds pay a trusted player up to 10% more and a distrusted one up to 10% less.
+            # With several players nobody knows who will take it, so it's priced for a stranger.
             rep = world.guilds[funder.removeprefix("guild:")].reputation.get(PLAYER, 0)
             premium = max(premium * (1 + rep / 1000), 1.0)
         # Premium and urgency are >= 1, so the reward always covers at least market value.

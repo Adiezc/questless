@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Several players in one world, from Python. A `[players]` table opens a world to a number of people,
+  `Simulation.join("ada")` gives each a seat with their own coin, goods, jobs, post and private trades,
+  and the action log says who did what. Joining never makes coin. The right to hold several jobs is
+  earned, people who haven't had one lately go first, and players share one buying limit. New
+  scenario: `shared_town.toml`. Design and test results: [docs/SHARED_WORLDS.md](docs/SHARED_WORLDS.md).
+  `questless serve` and the dashboard are still for one player. Existing state hashes are unchanged.
+- An institution that closes gives what's left of other people's gifts to the town, not its founder.
 - Votes on taxes and laws, where a world allows them. `[steering.vote.rules]` lists the rules players may
   change and how far, such as the tax on sales, the guards' wage or the highest loan fee. Four rights
   are protected from any vote unless the world's creator leaves them out. New action `propose_rule`,

@@ -7,16 +7,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "experiments"))
 
-from many_players import EACH, EARNED, LIMITED, OPEN, SHARED, play  # noqa: E402
+from many_players import EACH, EARNED, ENGINE, LIMITED, OPEN, SHARED, play  # noqa: E402
 
 from questless import player  # noqa: E402
+from questless.sim import players  # noqa: E402
 
 
-def test_players_have_their_own_accounts_and_the_run_repeats():
-    first = play("crowd", "mine_disaster", seed=1, n=4, rule=EACH, days=60)
-    assert first["with_work"] > 1  # more than one of them was paid from their own account
-    assert play("crowd", "mine_disaster", seed=1, n=4, rule=EACH, days=60) == first
-    assert player.PLAYER == "player"  # the engine is left as it was
+def test_the_run_repeats_and_several_players_find_work():
+    first = play("crowd", "mine_disaster", seed=1, n=4, rule=ENGINE, days=60)
+    assert first["with_work"] > 1
+    before = player._buy_allowance, players.job_limit
+    play("hoard", "drought", seed=1, n=1, rule=EACH, days=5)
+    play("block", "drought", seed=1, n=1, rule=OPEN, days=5)
+    assert (player._buy_allowance, players.job_limit) == before  # the engine is left as it was
+    assert play("crowd", "mine_disaster", seed=1, n=4, rule=ENGINE, days=60) == first
 
 
 def test_blockers_get_round_a_fixed_job_limit_but_not_an_earned_one():
@@ -26,6 +30,7 @@ def test_blockers_get_round_a_fixed_job_limit_but_not_an_earned_one():
 
     assert delivered(OPEN, 1) == 0 < delivered(LIMITED, 1)
     assert delivered(LIMITED, 4) == 0 < delivered(EARNED, 4)
+    assert delivered(ENGINE, 4) > 0
 
 
 def test_one_shared_buying_limit_holds_however_many_players_there_are():
