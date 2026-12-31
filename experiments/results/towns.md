@@ -7,22 +7,22 @@
 | Town | Roads | Hungry days, first 120 | Hungry days, last 120 | Coin left | Lowest coin left | Wages unpaid | Quests |
 |---|---|---|---|---|---|---|---|
 | anvil | cut off | 75 | 2.5 | 100% | 100% | 0 | 37 |
-| anvil | roads | 58 | 1 | 116% | 59% | 0 | 11 |
-| anvil | roads and fund | 58 | 0 | 107% | 87% | 0 | 10.5 |
+| anvil | roads | 267.5 | 303.5 | 45% | 18% | 62048 | 84.5 |
+| anvil | roads and fund | 254 | 1 | 72% | 39% | 0 | 104.5 |
 | harrow | cut off | 377.5 | 0 | 100% | 100% | 0 | 15.5 |
-| harrow | roads | 0 | 0 | 131% | 84% | 0 | 0.5 |
-| harrow | roads and fund | 0 | 0 | 110% | 97% | 0 | 0.5 |
+| harrow | roads | 0 | 0 | 115% | 75% | 0 | 64.5 |
+| harrow | roads and fund | 0 | 0 | 121% | 91% | 0 | 55 |
 | stonepit | cut off | 1302.5 | 1892.5 | 100% | 100% | 0 | 93.5 |
-| stonepit | roads | 364 | 558.5 | 52% | 29% | 39385.5 | 16 |
-| stonepit | roads and fund | 367.5 | 269.5 | 74% | 60% | 0 | 16.5 |
+| stonepit | roads | 122 | 165.5 | 140% | 27% | 0 | 9 |
+| stonepit | roads and fund | 142 | 227 | 116% | 67% | 0 | 9.5 |
 
 ## Two Stations
 
 | Town | Roads | Hungry days, first 120 | Hungry days, last 120 | Coin left | Lowest coin left | Wages unpaid | Quests |
 |---|---|---|---|---|---|---|---|
 | cryos | cut off | 0 | 0 | 100% | 100% | 0 | 7 |
-| cryos | roads | 0 | 0 | 181% | 175% | 0 | 9.5 |
-| cryos | roads and fund | 0 | 0 | 122% | 112% | 0 | 11 |
+| cryos | roads | 3.5 | 4.5 | 183% | 36% | 0 | 157 |
+| cryos | roads and fund | 3.5 | 0 | 122% | 100% | 0 | 164.5 |
 | meridian | cut off | 2601.5 | 4177 | 100% | 100% | 0 | 370.5 |
-| meridian | roads | 1594 | 4793 | 21% | 17% | 70266 | 87.5 |
-| meridian | roads and fund | 1594 | 1751 | 77% | 71% | 0 | 101.5 |
+| meridian | roads | 1327 | 3584 | 18% | 17% | 63570.5 | 171 |
+| meridian | roads and fund | 1327 | 1204.5 | 79% | 69% | 0 | 218.5 |

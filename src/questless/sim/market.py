@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 from questless.config import hoarded
 from questless.sim import press
 from questless.sim.alloc import allocate, ration
-from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN
+from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN, trader_account
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
@@ -262,6 +262,12 @@ def price_signal(
     return max(-1.0, min(1.0, flow + stock_weight * stock))
 
 
+def in_yards(world: World, good: Asset) -> int:
+    """Units that trading houses hold here. 0 outside a realm."""
+    houses = world.config.traders or ()
+    return sum(world.ledger.balance(trader_account(h), good) for h in houses)
+
+
 def _update_prices(
     world: World,
     reports: dict[Asset, MarketReport],
@@ -272,7 +278,8 @@ def _update_prices(
     alpha = mc.price_adjustment
     for good, r in reports.items():
         signal = price_signal(
-            r.supply,
+            # What trading houses have waiting is on offer too.
+            r.supply + in_yards(world, good),
             r.demand,
             # What came or went by road counts like making or using it, so a town fed by its
             # neighbours isn't priced as if it were starving.

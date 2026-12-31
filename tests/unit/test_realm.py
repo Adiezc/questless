@@ -15,7 +15,7 @@ from questless.bundled import realms
 from questless.config import ConfigError, load_scenario, to_dict
 from questless.persistence import ReplayMismatch, replay
 from questless.player import ActionError, apply_action
-from questless.realm import FundConfig, load_realm, parse_realm, realm_dict
+from questless.realm import FundConfig, load_realm, parse_realm, realm_dict, with_seed
 from questless.sim.entities import TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
 from tests.conftest import SCENARIOS
@@ -116,6 +116,43 @@ def test_seed_changes_every_town_and_survives_a_save(data):
     names = [{n.name for n in r.town("anvil").world.npcs.values()} for r in (a, b)]
     assert names[0] != names[1]
     assert Realm.from_save(b.to_save()).state_hash() == b.state_hash()
+
+
+def test_a_config_given_another_seed_still_loads_from_its_save():
+    cfg = load_realm(THREE)
+    realm, same = Realm(dataclasses.replace(cfg, seed=7)), Realm(with_seed(cfg, 7))
+    realm.step(2)
+    same.step(2)
+    assert Realm.from_save(realm.to_save()).state_hash() == realm.state_hash()
+    assert realm.state_hash() == same.state_hash()
+
+
+def test_unsold_goods_in_the_yards_bring_the_price_down():
+    prices = []
+    for stock in (0, 500):
+        realm = Realm.from_file(THREE)
+        realm.step(3)
+        world = realm.town("anvil").world
+        world.ledger.arrive(trader_account("harrow-anvil"), Asset.FOOD, stock, tick=3, reason="x")
+        world.step()
+        prices.append(world.prices[Asset.FOOD])
+    assert prices[1] < prices[0]
+
+
+def test_somebody_waiting_a_week_for_a_tool_still_needs_one_tool():
+    realm = Realm.from_file(THREE)
+    realm.step(7)
+    world = realm.town("anvil").world
+    for s in world.stats:
+        for good in (Asset.TOOLS, Asset.FOOD):
+            s.consumed[good], s.unmet[good] = 0, 4
+    for house in world.config.traders:
+        me = trader_account(house)
+        for good, qty in world.ledger.holdings(me).items():
+            world.ledger.leave(me, good, qty, tick=7, reason="x")
+    realm.on_the_road.clear()
+    assert realm._wanted("anvil", Asset.TOOLS) == 4
+    assert realm._wanted("anvil", Asset.FOOD) == 4 * realm.config.trade.stock_days
 
 
 def test_what_the_file_says_survives_a_round_trip(data):
@@ -302,6 +339,7 @@ def test_a_house_that_makes_a_profit_pays_the_haulers(data):
         ({"routes": [road(), road("stonepit", "harrow")]}, "already have a road"),
         ({"routes": [road(days=0)]}, "must be > 0"),
         ({"routes": [road(carries=-1)]}, "must be >= 0"),
+        ({"routes": [road(carries=10**400)]}, "at most 1,000,000"),
         ({"routes": {}}, "expected a list"),
         ({"routes": [road()], "shocks": [snow() | {"between": ["anvil", "harrow"]}]}, "no road"),
         ({"shocks": [snow(factor=1.5)]}, "between 0 and 1"),

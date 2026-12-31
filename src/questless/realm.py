@@ -54,10 +54,11 @@ from questless.player import ActionError
 from questless.sim.alloc import split
 from questless.sim.entities import TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
-from questless.sim.market import asks
+from questless.sim.market import asks, in_yards
 from questless.sim.world import build_world
 
 FORMAT = "questless-realm/1"
+MOST = 1_000_000  # units on a road, or days: far more than any realm needs
 USE_DAYS = 7  # days averaged to tell how much of a good a town gets through
 
 
@@ -239,11 +240,17 @@ def _routes(value: Any, towns: Mapping[str, Any]) -> tuple[RouteConfig, ...]:
         out.append(
             RouteConfig(
                 between=ends,
-                days=_pos_int(r["days"], f"{where}.days"),
-                carries=_nonneg_int(r["carries"], f"{where}.carries"),
+                days=_up_to(MOST, _pos_int(r["days"], f"{where}.days"), f"{where}.days"),
+                carries=_up_to(MOST, r["carries"], f"{where}.carries"),
             )
         )
     return tuple(out)
+
+
+def _up_to(most: int, value: Any, where: str) -> int:
+    if (number := _nonneg_int(value, where)) > most:
+        raise ConfigError(f"{where}: must be at most {most:,}")
+    return number
 
 
 def _trade(table: Any) -> TradeConfig:
@@ -253,7 +260,7 @@ def _trade(table: Any) -> TradeConfig:
         coin=_nonneg_int(table.get("coin", default.coin), "trade.coin"),
         margin=_at_least(table.get("margin", default.margin), 0.0, "trade.margin"),
         buy_share=_fraction(table.get("buy_share", default.buy_share), "trade.buy_share"),
-        stock_days=_pos_int(table.get("stock_days", default.stock_days), "trade.stock_days"),
+        stock_days=_up_to(MOST, table.get("stock_days", default.stock_days), "trade.stock_days"),
     )
 
 
@@ -386,6 +393,7 @@ class Realm:
     day: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
+        self.config = with_seed(self.config, self.config.seed)  # it may have been replaced
         self.towns = {}
         for town_id, cfg in sorted(self.config.towns.items()):
             houses = {r.id: self.config.trade.coin for r in self._routes_of(town_id)}
@@ -509,12 +517,15 @@ class Realm:
         people went without counts as use, or a starving town would seem to need nothing."""
         there = self.towns[to].world
         recent = there.stats[-USE_DAYS:]
-        used = sum(s.consumed[good] + s.unmet[good] for s in recent) / len(recent)
-        held = sum(
-            there.ledger.balance(trader_account(h), good) for h in there.config.traders or ()
-        )
+        used = sum(s.consumed[good] for s in recent) / len(recent)
+        waiting = 0
+        if any(good == pc.equipment for pc in there.config.professions.values()):
+            waiting = there.stats[-1].unmet[good]  # each needs one, however long they've waited
+        else:
+            used += sum(s.unmet[good] for s in recent) / len(recent)
+        held = in_yards(there, good)
         coming = sum(s.load.get(str(good), 0) for s in self.on_the_road if s.to == to)
-        return int(used * self.config.trade.stock_days) - held - coming
+        return int(used * self.config.trade.stock_days) + waiting - held - coming
 
     def _coin_at(self, town_id: str, house: str) -> int:
         """A house's coin in a town, and on its way there."""
@@ -595,6 +606,7 @@ class Realm:
         itself every day too, so together no coin or goods appear or vanish in the realm."""
         balance: Counter[str] = Counter()
         for town in self.towns.values():
+            town.world.ledger.check_conservation()
             crossed = town.world.ledger.crossings()
             balance.update({str(a): q for a, q in crossed["left"].items()})
             balance.subtract({str(a): q for a, q in crossed["arrived"].items()})

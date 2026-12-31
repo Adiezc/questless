@@ -47,7 +47,8 @@ carries = 60                 # most units that can set off each way in a day
 coin = 400                   # what a trading house keeps in each of its two towns
 margin = 0.1                 # least gain worth a journey, as a share of what the good costs
 buy_share = 0.5              # most of what people can spare that a house buys in a day
-stock_days = 5               # it stops sending once a town has this many days' use waiting or coming
+stock_days = 5               # it stops sending once this many days' use is waiting or coming; for
+                             # tools and the like, once there is also one for everybody who lacks one
 
 [common_fund]                # optional, and worth having (section 4)
 every = 7                    # days
@@ -76,7 +77,8 @@ have finished their day:
    rest is paid to the people who haul goods in the town where it is.
 
 Houses pay the market tax like anyone. Goods that come or go by road count when prices move, so a town that is
-fed by its neighbours isn't priced as if it were starving. Which house goes first changes daily.
+fed by its neighbours isn't priced as if it were starving, and unsold goods in the yards bring a price down. Which house goes first changes daily.
+While a road is closed its house sends nothing, coin included, and pays no haulers.
 
 A house deals only between its own two towns. A good passes through a town to a third only if people in
 the middle also use it.
@@ -88,7 +90,7 @@ the middle also use it.
 - **It replays exactly.** A save holds the rules and what the player did. Loading plays it again and
   compares the result.
 - **Towns don't disturb each other's dice.** Each town's seed comes from the realm's seed and the town's id.
-  Adding a town changes the others only through trade.
+  Adding a town changes the others only through trade and the common fund.
 - **Every quest can still be checked.** Wagons are entries in each town's own log, so
   `realm.town("anvil").verify("C-0001")` replays that town alone.
 - **Players can't forge a wagon.** Only the realm can take those actions.
@@ -104,23 +106,26 @@ towns cut off, with roads, and with roads and a common fund. These are medians, 
 
 | | Cut off | Roads | Roads and fund |
 |---|---|---|---|
-| Stonepit (mines): hungry days, first 120 days | 1,302.5 | 364 | 367.5 |
-| Stonepit: hungry days, last 120 days | 1,892.5 | 558.5 | 269.5 |
-| Stonepit: coin left after two years | 100% | 52% | 74% |
-| Meridian (short of air): hungry days, first 120 days | 2,601.5 | 1,594 | 1,594 |
-| Meridian: hungry days, last 120 days | 4,177 | **4,793** | 1,751 |
-| Meridian: coin left after two years | 100% | 21% | 77% |
+| Stonepit (mines): hungry days, first 120 days | 1,302.5 | 122 | 142 |
+| Stonepit: hungry days, last 120 days | 1,892.5 | 165.5 | 227 |
+| Anvil (smiths): hungry days, first 120 days | 75 | **267.5** | **254** |
+| Anvil: hungry days, last 120 days | 2.5 | **303.5** | 1 |
+| Anvil: coin left after two years | 100% | 45% | 72% |
+| Meridian (short of air): hungry days, first 120 days | 2,601.5 | 1,327 | 1,327 |
+| Meridian: hungry days, last 120 days | 4,177 | 3,584 | 1,204.5 |
+| Meridian: coin left after two years | 100% | 18% | 79% |
 
-- **Trade feeds towns that can't feed themselves.** Early on, hunger falls by about 70% in Stonepit and 40%
-  in Meridian.
+- **Trade feeds towns that can't feed themselves.** Early on, hunger falls by about 90% in Stonepit and by
+  half in Meridian.
 - **Roads alone can ruin a town in the long run.** A town that buys more than it sells runs out of coin. Then it
-  can't pay its guards, and people can't buy the food that arrives. After two years Meridian was worse
-  off than with no road at all.
-- **Sharing taxes fixes most of that.** With a common fund, wages were paid in full in every median run. The poorer
-  towns still end with less coin than they began with.
-- **Trade means fewer quests.** Quests come from real shortages, and trade prevents them: Stonepit posted 93.5 when cut
-  off and about 16 with roads. A realm that should keep players busy needs trouble in it, such as shocks and closed
-  roads.
+  can't pay its guards, and people can't buy the food that arrives. After two years Anvil was hungrier than with
+  no road at all, and guards in Anvil and Meridian had missed over 60,000 coin in wages.
+- **Sharing taxes fixes most of that.** With a common fund the median run paid every wage. The poorer towns still
+  end with less coin than they began with.
+- **Trade can hurt a town at first.** Anvil could nearly feed itself, and with roads it had more than three times the
+  hungry days in its first 120 days. We haven't traced why.
+- **Quests move rather than disappear.** Adding up the towns' medians, there are about as many with roads and a fund as
+  without, but in other places. Stonepit went from 93.5 to 9.5 in two years, and Cryos, which had 7, to 164.5.
 - **It isn't a cure.** Miners in a town with more ore than buyers stay poor, as they do in a town on its
   own ([RESULTS.md](RESULTS.md)).
 
