@@ -1,0 +1,13 @@
+# Hard Winter for up to eight players, who can travel between the towns.
+# Expect: a cave-in on day 40 that sends work from Stonepit to Anvil, so players spread out.
+# Harrow, where everyone starts, is quiet at first. The early work is in Anvil, three days away.
+# SPDX-License-Identifier: MIT
+
+[realm]
+extends = "hard_winter.toml"
+name = "Shared Valleys"
+description = "Three Valleys in a bad year, for up to eight players. The mine caves in on day 40, and snow closes a road from day 80."
+
+[players]                # as in a shared world (docs/SHARED_WORLDS.md)
+places = 8
+buy_share_each = 0.1

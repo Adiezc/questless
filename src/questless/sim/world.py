@@ -478,7 +478,8 @@ def build_world(config: ScenarioConfig) -> World:
     if config.players is None:
         ledger.open_account(PLAYER, {Asset.COIN: config.player_wallet})
     else:
-        ledger.open_account(NEWCOMERS, {Asset.COIN: config.player_wallet * config.players.places})
+        places = config.players.places if config.newcomers else 0
+        ledger.open_account(NEWCOMERS, {Asset.COIN: config.player_wallet * places})
     ledger.open_account(ESCROW)
     ledger.open_account(MARKET)
     ledger.open_account(IN_TRANSIT)

@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Several players in one realm: `[players]` in the realm file, `Realm.join("ada")`, and a seat in the town where they
+  are. Starting coin is given once, and the limit on jobs counts all towns together. New realm:
+  `shared_valleys.toml`.
 - The player can travel between a realm's towns with coin and goods: `Realm.travel()`. `Realm.player()` says
   where they are and what they left elsewhere. New events `player.left` and `player.arrived`.
 - Quests in a realm can name trouble in another town. `Realm.explain()` and `Realm.causes()` follow a shortage

@@ -216,7 +216,9 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
     tries["fund"] = {"coin": 9}
     tries["set_off"] = {"to": "a", "load": {"coin": 9}}
     tries["arrive"] = {"origin": "a", "load": {"coin": 9}}
-    assert set(tries) == HOST_ONLY
+    assert {*tries, "job_news"} == HOST_ONLY  # which the next line tries
+    news = {"action": "job_news", "args": {"who": "ada", "ran_out": 0, "elsewhere": 0}}
+    assert table.post("ada", "/v1/actions", news)[0] in (400, 409)
     for action, args in tries.items():
         assert table.act("ada", action, **args)[0] in (400, 409), action
     ask = {"rule": "town.market_tax", "value": 0.1, "why": "To pay the guards."}
