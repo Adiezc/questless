@@ -37,9 +37,10 @@ Everyone in a trade the guild takes thinks it over once every 30 days, on their 
    back to work, by relief or by a loan.
 2. **Then everyone wants the lowest dues,** and stays where they are if nothing is better.
 
-Nobody moves while a quest is being done for them. If someone owes their old guild for a loan, the new
-one buys it. They stay until they've paid enough off if it can't afford to, or if the loan is bigger
-than it lends itself. So a founder can't lend freely and leave the world's guilds with the bill.
+Nobody moves while a quest is being done for them. If someone owes one of the
+world's guilds for a loan, the new guild buys it. They stay if it can't afford to, or if a player's
+guild would never lend that much. When someone leaves a player's guild, their loan is written off, so a
+founder can't hold people by their debts or leave the world's guilds with the bill.
 
 ## What a founder can't do
 
@@ -51,7 +52,7 @@ than it lends itself. So a founder can't lend freely and leave the world's guild
 - **Take money out.** Coin above `untaxed` pays the town's levy each day.
 - **Profit from closing it.** What is left is split between the founder and the members in proportion
   to what each side paid in, so the founder gets back at most what they put in. Members go back to
-  their trades' own guilds, once any quest being done for them is over, and their loans are forgiven.
+  their trades' own guilds, once any quest the guild asked for on their behalf is over, and their loans are forgiven.
 
 A guild doesn't fail when its treasury is empty. It just can't help anyone, and members who need help
 look elsewhere.
@@ -66,14 +67,15 @@ the guild, with the standard error in brackets:
 |---|---|---|---|---|
 | 1% dues, no help at all | 61 of 72 | 763 | 156 more (11) | 82 fewer (5) |
 | 2% dues, up to 20% of the treasury a day in relief | 72 | 24 | 69 fewer (16) | 24 fewer (8) |
-| 4% dues, up to 10% in relief, loans up to 150 | 71 | 48 | 117 fewer (34) | 72 fewer (12) |
+| 4% dues, up to 10% in relief, loans up to 150 | 69 | 40 | 44 fewer (41) | 72 fewer (15) |
 
 Without a player's guild there were 354 hungry days and 538 days people couldn't work.
 
 - **Low dues win members, even for a guild that does nothing.** The world's guilds charge 5%. Once
   people pay less, there is less help for whoever falls on hard times, and more of them go hungry.
 - **The cheap guild was the safest for its founder,** who got back all 500 coin on closing it. The two
-  that helped people gave nearly everything away, and their founders got back about 11 and 15.
+  that helped people gave nearly everything away, and their founders got back about 11 and 12.
+- **Lending kept people working.** Whether it also meant fewer hungry days is within the noise.
 - **After a mine collapse we can't say.** In `mine_disaster.toml` the hunger figures varied too much
   between seeds to tell the guilds apart.
 

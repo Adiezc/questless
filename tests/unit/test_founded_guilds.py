@@ -79,6 +79,19 @@ def test_the_new_guild_buys_a_members_loan():
     assert not founded.take_over_debt(world, miner, world.guilds["free"])
 
 
+def test_a_founder_cannot_hold_people_by_their_debts_or_sell_them():
+    sim = town(professions=["miner", "blacksmith", "farmer"], dues_rate=0.0, relief_days=0)
+    sim.run_guild("free", loan_limit=100_000, loan_repay_share=0)
+    sim.step(45)
+    guild, world = sim.world.guilds["free"], sim.world
+    assert any(world.npcs[m].carry.get(LOAN) for m in guild.members)
+    sim.run_guild("free", dues_rate=0.2, loan_limit=0)
+    sim.step(45)
+    assert not guild.members
+    sold = [e for e in world.ledger.journal if e.reason.startswith("loan taken over")]
+    assert not [e for e in sold if e.dst == guild.account]
+
+
 @pytest.mark.parametrize("scenario", ["bandits", "mine_disaster"])
 @pytest.mark.parametrize("accept", [True, False])
 def test_closing_in_the_middle_of_a_quest_is_safe(scenario, accept):

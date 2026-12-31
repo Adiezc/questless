@@ -74,11 +74,11 @@ def step(world: World) -> None:
     mine = [g for _, g in sorted(world.guilds.items()) if g.founder is not None]
     if not mine:
         return
-    waiting = _waiting(world)
     for guild in mine:
         if not guild.is_open:
-            _let_go(world, guild, waiting)
+            _let_go(world, guild)
             _share_out(world, guild)
+    waiting = _waiting(world)
     for i, npc in enumerate(world.npcs_in_order()):
         if (world.tick + i) % THINK_DAYS or npc.id in waiting or npc.guild_id is None:
             continue
@@ -87,10 +87,12 @@ def step(world: World) -> None:
             enrol(world, npc, best)
 
 
-def _waiting(world: World) -> set[str]:
+def _waiting(world: World, own: bool = True) -> set[str]:
     """People a quest is being done for. Quests are pooled by guild, so they don't move until it's
-    over: their new guild would ask for the same thing again."""
-    return {b for c in world.contracts.live() for b in c.beneficiaries}
+    over: their new guild would ask for the same thing again. ``own=False`` leaves out quests that
+    people asked for alone."""
+    live = [c for c in world.contracts.live() if own or c.requester not in c.beneficiaries]
+    return {b for c in live for b in c.beneficiaries}
 
 
 def preferred(world: World, npc: NPC) -> Guild:
@@ -134,11 +136,13 @@ def close(world: World, guild: Guild) -> None:
     guild.heirs = list(guild.members)
     for member in guild.heirs:
         world.npcs[member].carry.pop(LOAN, None)
-    _let_go(world, guild, _waiting(world))
+    _let_go(world, guild)
     _share_out(world, guild)
 
 
-def _let_go(world: World, guild: Guild, waiting: set[str]) -> None:
+def _let_go(world: World, guild: Guild) -> None:
+    # Someone's own quest goes with them: a guild never pools for a member who has one.
+    waiting = _waiting(world, own=False)
     for member in [m for m in guild.members if m not in waiting]:
         npc = world.npcs[member]
         enrol(world, npc, home_guild(world, npc.profession))
