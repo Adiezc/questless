@@ -162,6 +162,30 @@ def test_a_founder_cant_pocket_premiums():
     assert max(honest, greedy) <= played(None)
 
 
+@pytest.mark.parametrize("kind", ["failed", "closing"])
+def test_unused_premiums_go_back_however_it_ends(kind):
+    sim = town(treasury=100)
+    npc = worked(sim, 0, *[4] * 7)
+    inst = insured(sim, npc)
+    inst.members[npc.id].paid_in, inst.members[npc.id].received = 50, 10
+    inst.unpaid_claims[npc.id] = 15
+    before = wallet(sim.world, npc.id)
+    kit.wind_up(sim.world, inst, kind)
+    assert wallet(sim.world, npc.id) == before + 15 + 25
+    assert "refunded" in [e.kind for e in sim.world.institution_events]
+
+
+def test_a_member_whose_cover_is_used_up_pays_nothing():
+    sim = town()
+    npc = worked(sim, 0, *[0] * 7)
+    inst = insured(sim, npc)
+    inst.members[npc.id].idle, inst.members[npc.id].claimed = True, 3
+    before = wallet(sim.world, npc.id)
+    sim.world.tick = 7
+    kit._collect_premiums(sim.world, inst)
+    assert npc.id in inst.members and wallet(sim.world, npc.id) == before
+
+
 def test_people_pick_the_best_value():
     raw = load_raw(SCENARIOS / "baseline.toml")
     dear = {**MUTUAL, "cover": {"premium": 1, "pays": 5, "most_days": 30, "wait_days": 0}}

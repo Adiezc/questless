@@ -178,6 +178,7 @@ EVENTS = {
     "graduated": "{student} finished a course at {name}: skill {before} to {after}.",
     "failed": "{name} failed. It owed its customers {owed} coin and had {cash} in cash.",
     "closing": "{founder} closed {name}. It owed its customers {owed} coin and had {cash} in cash.",
+    "refunded": "{name} gave {count} members back {coin} coin in premiums it never needed.",
     "closed": "{name} shut for good. Customers got back {repaid} coin and lost {lost}.",
 }
 
@@ -225,6 +226,7 @@ class Institution:
     students: dict[str, Student] = field(default_factory=dict)
     members: dict[str, Member] = field(default_factory=dict)
     unpaid_claims: dict[str, int] = field(default_factory=dict)  # NPC id -> coin
+    refunds: dict[str, int] = field(default_factory=dict)  # winding up: premiums never needed
     applied: list[str] = field(default_factory=list)  # asked for cover, answered tonight
     turned_down: set[str] = field(default_factory=set)  # refused cover, so they don't ask again
     loans: dict[str, Loan] = field(default_factory=dict)
@@ -384,11 +386,10 @@ def wind_up(world: World, inst: Institution, kind: str) -> None:
     owed = {SAVERS: dict(sorted(inst.savings.items()))}
     owed["students"] = {n: s.untaught for n, s in sorted(inst.students.items()) if s.untaught}
     owed[MEMBERS] = dict(sorted(inst.unpaid_claims.items()))
-    if kind == "closing":  # premiums nobody needed go back to members, never to the founder
-        for npc_id, m in sorted(inst.members.items()):
-            due = max(owed[MEMBERS].get(npc_id, 0), m.paid_in - m.received)
-            if due > 0:
-                owed[MEMBERS][npc_id] = due
+    for npc_id, m in sorted(inst.members.items()):
+        unused = m.paid_in - m.received - inst.unpaid_claims.get(npc_id, 0)
+        if unused > 0:
+            inst.refunds[npc_id] = unused
     total = sum(sum(owed[who].values()) for who in inst.charter.if_it_fails.pay_first)
     facts: dict[str, Any] = {"owed": total, "cash": cash(world, inst)}
     if kind == "closing":
@@ -419,6 +420,13 @@ def _pay_claims(world: World, inst: Institution) -> None:
         if coin < r.principal:
             tell(world, inst, "rescue_lost", founder=r.giver, coin=r.principal - coin)
     inst.rescues = []
+    # Premiums nobody needed go back to members before the founder or town gets anything.
+    back = allocate(cash(world, inst), inst.refunds.items(), world.rng.stream("institutions"))
+    for npc_id, coin in sorted(back.items()):
+        pay(world, inst.account, npc_id, coin, "premium returned")
+    if back:
+        tell(world, inst, "refunded", count=len(back), coin=sum(back.values()))
+    inst.refunds = {}
     to = inst.founder if inst.charter.if_it_fails.remainder == FOUNDER_GETS else TOWN
     pay(world, inst.account, to, cash(world, inst), "institution remainder")
     tell(world, inst, "closed", repaid=inst.repaid, lost=inst.owed)
@@ -922,6 +930,8 @@ def _collect_premiums(world: World, inst: Institution) -> None:
     for npc_id, member in list(inst.members.items()):
         if (world.tick - member.joined) % WEEK or world.tick == member.joined:
             continue
+        if member.idle and member.claimed >= terms.most_days:
+            continue  # their cover is used up until they're back at work, so it costs nothing
         if inst.unpaid_claims.get(npc_id, 0) >= terms.premium:
             _reduce(inst.unpaid_claims, npc_id, terms.premium)
             inst.today["claims_paid"] += terms.premium
@@ -1225,7 +1235,7 @@ def state(world: World) -> dict[str, Any]:
 def _cover_state(inst: Institution) -> list[Any]:
     members = [[n, *asdict(m).values()] for n, m in inst.members.items()]
     owed = sorted(inst.unpaid_claims.items())
-    return [members, owed, inst.applied, sorted(inst.turned_down)]
+    return [members, owed, inst.applied, sorted(inst.turned_down), inst.refunds]
 
 
 def _post_state(inst: Institution) -> list[Any]:

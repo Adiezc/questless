@@ -190,9 +190,10 @@ back because their goods weren't selling can't claim.
 - **Whoever can't pay a premium loses their cover.** If the insurer owes them more than the premium,
   it's taken off that instead.
 - **When there isn't enough for every claim,** everyone owed gets a share, and the rest is still owed.
-- **If the founder closes it,** members get back the premiums they paid beyond what they claimed,
-  before the founder gets anything. Otherwise founding an insurer and closing it early would be
-  free money.
+- **Someone who has used up `most_days`** pays no premium until they're back at work.
+- **When it closes or fails,** claims and rescuers are paid first. Then members get back the premiums
+  they paid beyond what they claimed, and only then does the founder or town get anything. Otherwise
+  founding an insurer and closing it early would be free money.
 
 It grows richer for 60 days. Then the mine collapses. We ran each version on 10 seeds for 240 days:
 
@@ -203,6 +204,10 @@ It grows richer for 60 days. Then the mine collapses. We ran each version on 10 
 | A third off the payout | 10 of 10 | 418 coin | 51 |
 | A player works there and refuses every miner | 7 of 10 | 44 coin | 35 |
 | The player refuses miners and blacksmiths | 0 of 10 | 0 coin | 34 |
+
+**Rescuing this insurer once doesn't save it.** Its appeal asks for ten days of claims, and the mine
+is down for 40. On 6 seeds a player who answered one appeal in full lost all of it within 15 days.
+Answering every appeal kept it open on the 3 seeds we tried, and cost about 2,500 coin.
 
 More starting money only bought a week. Refusing the miners wasn't enough either: blacksmiths work
 with the miners' ore, so the trouble reached them too. Turning both trades away saves the insurer,
