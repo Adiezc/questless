@@ -9,6 +9,9 @@ one recorded at save time, so a save also proves that replay is exact.
 A world that is being served would rewrite that whole file after every action, which gets slow once
 there are many. So ``RunningFile`` adds one line per change to a second file beside it, ending in
 ``.running``, and ``load`` reads both.
+
+``load`` replays from day 0. ``resume`` starts from a stored copy of the world if there is one that
+fits (``questless.snapshot``), which is fast and proves nothing about the days before it.
 """
 
 from __future__ import annotations
@@ -22,8 +25,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from questless import __version__
+from questless import __version__, snapshot
 from questless.config import ScenarioConfig, parse_scenario, to_dict
+from questless.events import EventLog
 from questless.player import apply_action
 from questless.sim.world import World, build_world
 
@@ -47,10 +51,21 @@ def replay(
     world = build_world(config)
     if watch:
         watch(world)
+    _go_on(world, actions, until, watch)
+    return world
+
+
+def _go_on(
+    world: World,
+    actions: list[dict[str, Any]],
+    until: int,
+    watch: Callable[[World], None] | None = None,
+) -> None:
+    """Take ``world`` on to tick ``until``, with these actions on the way."""
     by_tick: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in actions:
         by_tick[entry["tick"]].append(entry)
-    for tick in range(until + 1):
+    for tick in range(world.tick, until + 1):
         for entry in by_tick.get(tick, []):
             apply_action(world, entry["action"], player=entry.get("player"), **entry["args"])
             if watch:
@@ -59,7 +74,6 @@ def replay(
             world.step()
             if watch:
                 watch(world)
-    return world
 
 
 def to_save(world: World) -> dict[str, Any]:
@@ -82,14 +96,33 @@ def save(world: World, path: str | Path) -> Path:
 
 def load(path: str | Path) -> World:
     """The world in a save, with whatever its running file has added since."""
-    path = Path(path)
+    return from_save(_read(Path(path)))
+
+
+def resume(path: str | Path) -> tuple[World, EventLog | None]:
+    """The same world, from the snapshot beside the save if one fits it, and the events that are
+    kept with it. Without one this is ``load``."""
+    data = _read(Path(path))
+    found = snapshot.read(Path(path), data) if data.get("format") == FORMAT else None
+    if found:
+        world, log = found
+        try:
+            _go_on(world, data["actions"][len(world.actions) :], data["tick"], log.observe)
+        except Exception:  # noqa: BLE001 (the full replay says what is wrong, if anything is)
+            return from_save(data), None
+        if world.state_hash() == data["state_hash"]:
+            return world, log
+    return from_save(data), None
+
+
+def _read(path: Path) -> dict[str, Any]:
     while True:
         before = _seen(path)
         data = json.loads(path.read_text())
         if isinstance(data, dict) and "running" in data:
             data = _with_changes(data, running_beside(path))
         if _seen(path) == before:  # else a server wrote it again in between
-            return from_save(data)
+            return data
 
 
 def running_beside(path: Path) -> Path:

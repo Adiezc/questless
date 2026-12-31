@@ -13,6 +13,7 @@ act as themselves and read what they may see.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import inspect
@@ -32,7 +33,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from questless import __version__, persistence
+from questless import __version__, persistence, snapshot
 from questless.api import Simulation, UnknownIdError
 from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
@@ -44,8 +45,12 @@ FORMAT = "questless-api/1"
 KEYS_FORMAT = "questless-keys/1"
 MAX_BODY = 64 * 1024
 MAX_DAYS = 365  # per request, so one call can't hold the world for minutes
+# A world this many days old gets a copy that opens fast, and a new one this often as it runs.
+SNAPSHOT_FROM = 100
+SNAPSHOT_EVERY = 30
 # Actions of a shared world that also change what the engine doesn't keep: keys, and who's done.
 ELSEWHERE = {"join": "/v1/players", "ready": "/v1/ready"}
+KEPT = ("", ".old", ".running", ".snapshot", ".keys")  # what a save and the files beside it end in
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 # Fixed, because on Windows other programs can change what the system calls a script, and a browser
 # won't run one that arrives as plain text.
@@ -95,12 +100,13 @@ class Game:
         self.save = Path(save) if save else None
         self.running: persistence.RunningFile | None = None  # from the first change, or write_save
         self.unsaved = False  # the last change couldn't be written
+        self._copied = 0  # the day of the last snapshot
         self.stopped = False
         self.clock = clock  # seconds per day, or None when the game decides when a day passes
         self.lock = threading.RLock()
         self.resumed = bool(self.save and self.save.exists())
         if self.save and self.resumed:
-            self.sim = Simulation.load(self.save)
+            self.sim = Simulation.load(self.save, quick=True)
             self.config = self.sim.world.original
         else:
             self.sim = Simulation.from_scenario(config)
@@ -454,8 +460,11 @@ class Game:
                     if self.shared:
                         self._set_keys(keys)
                     raise
+                with contextlib.suppress(OSError):  # the old world's; it wouldn't fit the new one
+                    snapshot.beside(self.save).unlink()
             self.sim = Simulation.from_scenario(self.config)
             self.sim.events()
+            self._copied = 0
             self.run = secrets.token_hex(4)
             if self.shared:
                 self.active, self.ready = {}, set()
@@ -473,10 +482,32 @@ class Game:
                 self.running = persistence.RunningFile(self.sim.world, self.save)
                 self.unsaved = self.stopped = False
 
+    def keeps(self, file: Path) -> bool:
+        """Whether this is the save or something kept beside it, which hold what everybody did."""
+        if self.save is None:
+            return False
+        real = Path(os.path.realpath(self.save))
+        given = self.save.parent.resolve() / self.save.name  # the keys go by the name it was given
+        names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}
+        return str(file).removesuffix(".part").casefold() in names
+
+    def _keep_copy(self, every: int) -> None:
+        """Leave a copy of an old world beside its save, so that it opens fast next time. It takes
+        about half a second, and does without if it can't be written."""
+        day = self.sim.day
+        if self.save is None or day < SNAPSHOT_FROM or day - self._copied < every:
+            return
+        self._copied = day
+        try:
+            self.sim.save_snapshot(self.save)
+        except OSError as exc:
+            print(f"could not write {snapshot.beside(self.save)}: {exc}", file=sys.stderr)
+
     def _leave_whole(self) -> None:
         """Leave one whole save, whatever has happened to the files."""
         assert self.save is not None
         persistence.write_whole(self.sim.world, self.save)
+        self._keep_copy(1)
         if self.running:
             self.running.stop(remove=True)
         self.running, self.unsaved = None, False
@@ -503,6 +534,7 @@ class Game:
                 self.running.add(self.sim.world)
             else:
                 self.write_save()
+            self._keep_copy(SNAPSHOT_EVERY)
         except OSError as exc:  # the change itself happened, so don't fail the request
             print(f"could not save to {self.save}: {exc}", file=sys.stderr)
             self.unsaved = True
@@ -679,7 +711,7 @@ class Handler(BaseHTTPRequestHandler):
         if any(p.startswith(".") or "\\" in p or ":" in p or "\0" in p for p in parts):
             raise _no_such(self.path)
         file = root.joinpath(*parts).resolve()
-        if not file.is_relative_to(root) or not file.is_file():
+        if not file.is_relative_to(root) or not file.is_file() or self.server.game.keeps(file):
             raise _no_such(self.path)
         kind = (
             FILE_TYPES.get(file.suffix.lower())
