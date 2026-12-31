@@ -154,14 +154,18 @@ def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> list[int]:
 
 
 def _imports_fell(walk: _Walk, good: Asset) -> list[int]:
-    """Less than usual coming from other towns, where that is a real part of what people get."""
+    """Less than usual brought by wagons, where they bring a real part of what people get. Not while
+    plenty waits in the traders' yards: then the road isn't why people go without."""
     world = walk.world
     if world.config.traders is None:
         return []
-    key, normal_key = ("came_in", str(good), RECENT_DAYS), ("came_in", str(good), BASELINE_DAYS)
+    key, normal_key = ("landed", str(good), RECENT_DAYS), ("landed", str(good), BASELINE_DAYS)
     now, normal = measure(world, key, world.tick), measure(world, normal_key, walk.base_tick)
     made = measure(world, ("produced", str(good), BASELINE_DAYS), walk.base_tick)
     if not normal or normal < IMPORTED * (normal + made) or now >= DROP * normal:
+        return []
+    so_far = world.stats[: world.tick + 1]
+    if sum(s.landed[good] - s.came_in[good] for s in so_far) >= normal:  # a usual day's, unsold
         return []
     return [
         walk.add(

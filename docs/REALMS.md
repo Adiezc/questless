@@ -63,6 +63,7 @@ factor = 0.0                 # share of `carries` that can still set off
 ```
 
 `extends = "three_valleys.toml"` under `[realm]` starts from another realm file, as `hard_winter.toml` does.
+A list in the child, such as `[[routes]]` or `[[shocks]]`, replaces the parent's.
 
 Towns can come from different world files, with different goods and laws. They trade the goods that both know
 by the same id. A shared world, one with `[players]`, can't be a town yet.
@@ -88,17 +89,19 @@ the middle also use it.
 ### Causes that cross towns
 
 When less of a good comes by road than usual, a quest says so, and the realm asks the towns that used to send
-it. `realm.explain("anvil", "C-0004")` follows the shortage back, root cause first:
+it. `realm.explain("anvil", "C-0004")` follows the shortage back. Part of what it says:
 
 ```text
 Stonepit, Day 40: The mine: cave-in at the mine factor set to 0.10 by an external shock.
-Stonepit, Day 64: Iron ore production output fell to 3.67/day (normal 37.60/day).
-Stonepit, Day 64: Tools production output fell to 1/day (normal 9.53/day).
+Stonepit, Day 63: Iron ore production output fell to 3.33/day (normal 37.60/day).
+Stonepit, Day 63: Tools production output fell to 0.67/day (normal 9.53/day).
 Day 64: Stonepit sent Anvil 0 tools a day (normal 2.17).
 Day 65: Market for tools: 0/day came by road (normal 2.23/day).
 ```
 
-(Some lines left out.) A road that closed, or that was slowed and full, is named too. `realm.causes(...)` gives the same as
+Causes come before what they led to. The days differ because wagons take time: what arrives on day 65 set off on
+day 64, bought from what Stonepit had after day 63. A road that closed, or that was slowed and full, is named too,
+if the good had still been using it in the week before. `realm.causes(...)` gives the same as
 data. `town.explain` and the quest's own record stop at the town's edge, so a town can still be checked alone.
 What the realm adds isn't stored: it's worked out from the towns' records and the list of wagons, and gives the
 same answer on any later day. It shows what fell together and in what order. It doesn't prove that the quest wouldn't
@@ -121,7 +124,7 @@ neighbours' trade as it was, and it would have been different.
 
 ## 4. What the tests show
 
-[`experiments/towns.py`](../experiments/towns.py) runs both realms for two years on 10 seeds: with the
+[`experiments/towns.py`](../experiments/towns.py) runs the two calm realms for two years on 10 seeds: with the
 towns cut off, with roads, and with roads and a common fund. These are medians, and
 [the full results](../experiments/results/towns.md) have every town.
 

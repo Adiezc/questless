@@ -71,6 +71,9 @@ MOST = 1_000_000  # units on a road, or days: far more than any realm needs
 USE_DAYS = 7  # days averaged to tell how much of a good a town gets through
 
 
+STILL_SENT = 7  # days before a road's trouble in which a good must have used it
+
+
 @dataclass(frozen=True)
 class RouteConfig:
     """A road between two towns, and the trading house that works it."""
@@ -620,22 +623,36 @@ class Realm:
         ]
 
     def causes(self, town_id: str, contract_id: str) -> list[Cause]:
-        """``explain`` as data. What was found elsewhere comes just before the fact it led to."""
+        """``explain`` as data. What was found elsewhere comes before the fact it led to. Each town
+        is asked once about each good, and nothing is said twice."""
         contract = self.town(town_id).contract(contract_id)
-        return self._follow(town_id, contract.provenance.chain, frozenset({town_id}))
+        found = self._follow(town_id, contract.provenance.chain, frozenset({town_id}), set())
+        return list(dict.fromkeys(found))
 
-    def _follow(self, town_id: str, chain: Iterable[Evidence], seen: frozenset[str]) -> list[Cause]:
+    def _follow(
+        self,
+        town_id: str,
+        chain: Iterable[Evidence],
+        path: frozenset[str],
+        asked: set[tuple[str, Asset]],
+    ) -> list[Cause]:
         names = self.towns[town_id].world.display_names()
         out: list[Cause] = []
         for ev in chain:
             if ev.kind == IMPORTS_FELL and ev.baseline_measure is not None:
                 good = Asset(ev.subject.removeprefix("market:"))
-                out += self._upstream(town_id, good, ev.baseline_measure[1], ev.tick, seen)
+                out += self._upstream(town_id, good, ev.baseline_measure[1], ev.tick, path, asked)
             out.append(Cause(town_id, ev.render(names), ev))
         return out
 
     def _upstream(
-        self, to: str, good: Asset, normal_end: int, day: int, seen: frozenset[str]
+        self,
+        to: str,
+        good: Asset,
+        normal_end: int,
+        day: int,
+        path: frozenset[str],
+        asked: set[tuple[str, Asset]],
     ) -> list[Cause]:
         """Why less of ``good`` reached ``to``: each neighbour that used to send it and sends less,
         with whatever held up the road and whatever made it scarce there."""
@@ -652,14 +669,16 @@ class Realm:
             if not normal or normal < IMPORTED * sum(usual.values()) or now >= DROP * normal:
                 continue
             for s in self.config.shocks:
-                if s.route == route.id and self._held_up(s, route, origin, until):
+                if s.route == route.id and self._held_up(s, route, origin, good, until):
                     where = f"the road between {self._name(origin)} and {self._name(to)}"
                     what = "closed" if not s.factor else f"could carry {s.factor:.0%} of its usual"
                     text = f"Day {s.start}: {s.name}: {where} {what}."
                     out.append(Cause(None, text, road=route.id, shock=s.name))
-            if origin not in seen:
-                there = scarcity(self.towns[origin].world, good, before + 1, until)
-                out += self._follow(origin, there, seen | {origin})
+            if origin not in path and (origin, good) not in asked:
+                asked.add((origin, good))
+                # Wagons load in the morning, so what they carried was settled the day before.
+                there = scarcity(self.towns[origin].world, good, before, until - 1)
+                out += self._follow(origin, there, path | {origin}, asked)
             text = (
                 f"Day {until}: {self._name(origin)} sent {self._name(to)} {now:g} "
                 f"{str(good).replace('_', ' ')} a day (normal {normal:g})."
@@ -667,9 +686,20 @@ class Realm:
             out.append(Cause(None, text, road=route.id))
         return out
 
-    def _held_up(self, shock: RouteShock, route: RouteConfig, origin: str, until: int) -> bool:
-        """Whether the shock left no room on the road on one of the last few days. A slowed road
-        that still had room to spare kept nothing from being sent."""
+    def _held_up(
+        self, shock: RouteShock, route: RouteConfig, origin: str, good: Asset, until: int
+    ) -> bool:
+        """Whether the shock left no room on the road on one of the last few days, for a good that
+        was still being sent when the trouble began. A slowed road that still had room to spare
+        kept nothing from being sent, and neither did a road that the good had stopped using."""
+        began = shock.start
+        for s in sorted(self.config.shocks, key=lambda s: -s.start):
+            if s.route == route.id and s.start < began <= s.start + s.duration:
+                began = s.start  # one closure straight after another
+        to = route.other(origin)
+        recent = self.sent(origin, to, good, until, RECENT_DAYS)
+        if recent >= DROP * self.sent(origin, to, good, began - 1, STILL_SENT):
+            return False
         for day in range(until - RECENT_DAYS + 1, until + 1):
             if shock.factor < 1 and shock.active(day):
                 loaded = sum(

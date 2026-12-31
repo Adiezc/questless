@@ -5,7 +5,7 @@
 [realm]
 extends = "three_valleys.toml"
 name = "Hard Winter"
-description = "Three Valleys, with a cave-in at Stonepit on day 40 and snow on its road from day 90."
+description = "Three Valleys, with a cave-in at Stonepit on day 40 and snow on its road from day 80."
 
 [[towns.stonepit.change.shocks]]
 name = "Cave-in at the mine"
@@ -18,6 +18,6 @@ factor = 0.1
 [[shocks]]
 name = "Snow on the pass"
 between = ["harrow", "stonepit"]
-start = 90
+start = 80
 duration = 20
 factor = 0.0

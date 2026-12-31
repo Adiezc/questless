@@ -16,9 +16,10 @@ from questless.config import ConfigError, load_scenario, to_dict
 from questless.contracts.provenance import measure
 from questless.persistence import ReplayMismatch, replay
 from questless.player import ActionError, apply_action
-from questless.realm import FundConfig, load_realm, parse_realm, realm_dict, with_seed
+from questless.realm import FundConfig, Shipment, load_realm, parse_realm, realm_dict, with_seed
 from questless.sim.entities import TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
+from questless.sim.market import in_yards
 from tests.conftest import SCENARIOS
 
 THREE = SCENARIOS / "realms" / "three_valleys.toml"
@@ -451,11 +452,82 @@ def test_a_quest_names_the_trouble_in_the_town_that_used_to_send_the_goods(winte
 
 def test_a_quest_names_the_closed_road(winter):
     _, seen = winter
-    snowed = [c for causes in seen.values() for c in causes if c.shock == "Snow on the pass"]
+    snowed = [causes for causes in seen.values() if any(c.shock for c in causes)]
     assert snowed
-    assert "between Harrow and Stonepit closed" in snowed[0].text or (
-        "between Stonepit and Harrow closed" in snowed[0].text
+    causes = snowed[0]
+    at = next(i for i, c in enumerate(causes) if c.shock)
+    assert causes[at].text == (
+        "Day 80: Snow on the pass: the road between Harrow and Stonepit closed."
     )
+    assert "Harrow sent Stonepit 0 food a day" in " ".join(c.text for c in causes[at:])
+
+
+def test_trouble_after_the_wagon_left_is_not_blamed(data):
+    late = {"name": "Late", "effect": "site_output", "site": "mine", "duration": 15, "factor": 0.0}
+    out = copy.deepcopy(data)
+    out["towns"]["stonepit"]["world"]["shocks"] = [late | {"start": 87}]
+    realm = Realm(parse_realm(out))
+    realm.step(90)
+    causes = realm.causes("harrow", "C-0001")  # short since day 85, asked on day 89
+    sent = [c.text for c in causes if c.road == "harrow-stonepit"]
+    assert sent and sent[0].startswith("Day 87: Stonepit sent Harrow ")  # two days on the road
+    there = [c.evidence for c in causes if c.town == "stonepit"]
+    assert there and all(ev.tick == 86 for ev in there)
+    assert not any("Late" in c.text or "late" in c.text for c in causes)
+
+
+def carried(realm, days, load, origin="stonepit", to="harrow"):
+    """Pretend these wagons, and no others, have set off."""
+    realm.shipments = [Shipment("harrow-stonepit", origin, to, d, d + 2, load) for d in days]
+
+
+def test_a_closed_road_is_blamed_only_for_goods_that_still_used_it(data):
+    realm = Realm(changed(data, routes=[road()], shocks=[snow(40, 10), snow(50, 10)]))
+    route, (first, second) = realm.config.routes[0], realm.config.shocks
+    tools = Asset("tools")
+
+    def blamed(shock, until):
+        return realm._held_up(shock, route, "stonepit", tools, until)
+
+    carried(realm, range(20, 40), {"tools": 3})
+    assert blamed(first, 40) and blamed(first, 45)
+    assert not blamed(first, 39), "not closed yet"
+    assert blamed(second, 55), "the first closure had already stopped them"
+    assert not realm._held_up(first, route, "harrow", tools, 45), "never sent that way"
+    carried(realm, range(20, 30), {"tools": 3})
+    assert not blamed(first, 45), "none had set off for ten days"
+
+
+def test_goods_waiting_unsold_are_not_a_road_that_failed():
+    realm = Realm.from_file("three_valleys", seed=2)
+    realm.step(120)
+    for town_id, town in realm.towns.items():
+        stats = town.world.stats
+        for good in map(Asset, ("food", "tools", "iron_ore")):
+            days = [*stats, town.world]  # this morning's wagons count towards the next day
+            here = sum(s.landed[good] - s.came_in[good] for s in days)
+            assert here == in_yards(town.world, good)
+            landed = sum(
+                s.load.get(str(good), 0)
+                for s in realm.shipments
+                if s.to == town_id and s not in realm.on_the_road
+            )
+            assert sum(s.landed[good] for s in days) == landed
+        for c in town.contracts():
+            for ev in c.provenance.chain:
+                if ev.kind == "imports_fell":
+                    good = Asset(ev.subject.removeprefix("market:"))
+                    assert ev.value < 0.85 * ev.baseline
+                    so_far = stats[: ev.tick + 1]
+                    assert sum(s.landed[good] - s.came_in[good] for s in so_far) < ev.baseline
+
+
+def test_a_shortage_of_goods_by_road_leads_to_a_neighbour(winter):
+    _, seen = winter
+    fell = [cs for cs in seen.values() if any(c.text.count("came by road") for c in cs)]
+    assert fell
+    assert all(any(c.road for c in cs) for cs in fell)
+    assert all(len(cs) == len(set(cs)) for cs in seen.values()), "nothing is said twice"
 
 
 def test_causes_read_the_same_later_and_can_be_measured_again(winter):
@@ -483,7 +555,7 @@ def test_a_slowed_road_with_room_to_spare_is_not_blamed(data):
     realm.step(60)
     config = realm.config.routes[0]
     assert not any(
-        realm._held_up(realm.config.shocks[0], config, origin, day)
+        realm._held_up(realm.config.shocks[0], config, origin, Asset("food"), day)
         for origin in config.between
         for day in range(5, 60)
     )

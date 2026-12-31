@@ -182,9 +182,9 @@ def _robbed(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(t.robbed.get(Asset(good), 0) if t else 0 for t in trips), 2)
 
 
-def _came_in(world: World, tick: int, good: str, days: int) -> float:
-    """Units a day that people bought from other towns' traders."""
-    return round(fmean(s.came_in[Asset(good)] for s in _window(world, tick, days)), 2)
+def _landed(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that wagons brought from other towns."""
+    return round(fmean(s.landed[Asset(good)] for s in _window(world, tick, days)), 2)
 
 
 def _share(world: World, tick: int, profession: str, what: str, days: int) -> float:
@@ -209,7 +209,7 @@ METRICS: dict[str, Callable[..., float]] = {
     "demand": _demand,
     "put_by": _put_by,
     "robbed": _robbed,
-    "came_in": _came_in,
+    "landed": _landed,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0
