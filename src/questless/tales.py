@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.contracts.provenance import _label, _pct
+from questless.contracts.provenance import _label, _num, _pct
 
 if TYPE_CHECKING:
     from questless.contracts.provenance import Evidence
@@ -189,6 +189,11 @@ def _ending(c: Contract) -> str:
 
 def _cause(e: Evidence, names: dict[str, str]) -> str:
     name = _words(e.metric.removesuffix("_factor")).capitalize()
+    if e.is_hoarding:
+        good = _words(e.subject.partition(":")[2])
+        spread = " A storyteller spread this." if e.kind == "pressure" else ""
+        wanted = f"People wanted up to {_num(e.value)} times their usual {good}."
+        return f"Day {e.tick}: {name}. {wanted}{spread}"
     place = names.get(e.subject) or _label(e.subject)
     what = "capacity" if e.subject.startswith("road") else "output"
     chosen = " A storyteller chose this." if e.kind == "pressure" else ""

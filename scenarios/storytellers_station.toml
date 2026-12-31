@@ -35,3 +35,10 @@ effect = "site_output"
 site = "asteroid"
 factor = 1.5
 days = [10, 30]
+
+[story.pressures.leak_rumour]
+name = "Rumour of a leak"
+effect = "hoarding"
+good = "oxygen"
+factor = 4          # people try to keep four times the oxygen they usually do
+days = [5, 20]

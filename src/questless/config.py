@@ -16,7 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from questless.sim.entities import GuildPolicy, Profession, Role, Site
 from questless.sim.ledger import GOODS, Asset
@@ -73,6 +73,10 @@ class NeedsConfig:
 class ShockEffect(StrEnum):
     SITE_OUTPUT = "site_output"
     TRANSPORT_CAPACITY = "transport_capacity"
+    HOARDING = "hoarding"  # people try to keep ``factor`` times their usual stock of a good
+
+
+MOST_HOARDED = 10.0  # the largest ``factor`` a hoarding shock may have
 
 
 @dataclass(frozen=True)
@@ -83,6 +87,7 @@ class ShockConfig:
     duration: int
     factor: float
     site: Site | None = None
+    good: Asset | None = None  # what people hoard, for HOARDING
 
 
 @dataclass(frozen=True)
@@ -582,7 +587,10 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     for i, sh in enumerate(data.get("shocks", [])):
         where = f"shocks[{i}]"
         _keys(
-            sh, where, required={"name", "effect", "start", "duration", "factor"}, optional={"site"}
+            sh,
+            where,
+            required={"name", "effect", "start", "duration", "factor"},
+            optional={"site", "good"},
         )
         shock = ShockConfig(
             name=str(sh["name"]),
@@ -591,7 +599,9 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             duration=_pos_int(sh["duration"], f"{where}.duration"),
             factor=_at_least(sh["factor"], 0.0, f"{where}.factor"),
             site=None if "site" not in sh else Site(_one_of(sh["site"], sites, f"{where}.site")),
+            good=None if "good" not in sh else _good(sh["good"], f"{where}.good", goods),
         )
+        _check_hoarding(shock, where, professions, needs, traits)
         if shock.effect is ShockEffect.SITE_OUTPUT and shock.site is None:
             raise ConfigError(f"{where}: site_output shocks need a site")
         shocks.append(shock)
@@ -703,7 +713,9 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         ),
         chartering=chartering,
         credits=_credits(data.get("credits", [])),
-        story=parse_story(data["story"], professions, sites) if "story" in data else None,
+        story=parse_story(data["story"], professions, sites, needs, goods, traits)
+        if "story" in data
+        else None,
     )
     if cfg.mobility.enabled and cfg.claims.enabled:
         raise ConfigError(
@@ -1080,6 +1092,84 @@ def _float_range(value: Any, where: str, minimum: float, maximum: float) -> Floa
     return lo, hi
 
 
+class _Hoardable(Protocol):
+    @property
+    def effect(self) -> ShockEffect: ...
+    @property
+    def factor(self) -> float: ...
+    @property
+    def site(self) -> Site | None: ...
+    @property
+    def good(self) -> Asset | None: ...
+
+
+def _check_hoarding(
+    shock: _Hoardable,
+    where: str,
+    professions: Mapping[Profession, ProfessionConfig],
+    needs: NeedsConfig,
+    traits: TraitRanges,
+) -> None:
+    """A hoarding shock names a good somebody here keeps a stock of, and is strong enough that
+    somebody could want one more unit; no other shock names a good."""
+    if shock.effect is not ShockEffect.HOARDING:
+        if shock.good is not None:
+            raise ConfigError(f"{where}.good: only hoarding is about a good")
+        return
+    if shock.good is None:
+        raise ConfigError(f"{where}: hoarding needs a good")
+    if shock.site is not None:
+        raise ConfigError(f"{where}.site: hoarding happens in every home, not at one place")
+    if not 1 < shock.factor <= MOST_HOARDED:
+        raise ConfigError(
+            f"{where}.factor: hoarding needs more than 1 and at most {MOST_HOARDED:g} times the "
+            "usual stock"
+        )
+    if usual_stock(professions, needs, shock.good, 1)[0] <= 0:
+        raise ConfigError(f"{where}.good: nobody here keeps any {shock.good}")
+    most = max(
+        _daily_use(pc, needs, shock.good) * traits.stock_days[1] + (shock.good == pc.equipment)
+        for pc in professions.values()
+        if pc.count
+    )
+    if hoarded(most, shock.factor) == most:
+        raise ConfigError(
+            f"{where}.factor: too weak to change anything. Nobody here keeps more than {most} "
+            f"{shock.good}, and {shock.factor:g} times that isn't one more"
+        )
+
+
+def hoarded(target: int, factor: float) -> int:
+    """Rounded down, so nobody hoards more than ``factor`` says (1e-9 absorbs float error)."""
+    return int(target * factor + 1e-9)
+
+
+def _daily_use(pc: ProfessionConfig, needs: NeedsConfig, good: Asset) -> int:
+    """Food and craft inputs one worker needs for a day."""
+    daily = needs.food_per_day if good == needs.staple else 0
+    if pc.crafts_per_day:
+        per_craft = max((ins.get(good, 0) for ins in pc.recipes.values()), default=0)
+        daily += per_craft * pc.crafts_per_day
+    return daily
+
+
+def usual_stock(
+    professions: Mapping[Profession, ProfessionConfig],
+    needs: NeedsConfig,
+    good: Asset,
+    stock_days: float,
+) -> tuple[float, float]:
+    """Units of ``good`` everyone together tries to keep, and uses in a working day, when they
+    keep ``stock_days`` of food and inputs. The rule is ``market.stock_target``'s."""
+    kept = used = 0.0
+    for pc in professions.values():
+        daily = _daily_use(pc, needs, good)
+        spare = int(good == pc.equipment)
+        kept += pc.count * (daily * stock_days + spare)
+        used += pc.count * (daily + spare * pc.wear)
+    return kept, used
+
+
 def _holdings(table: Any, where: str, goods: Mapping[Asset, Any]) -> dict[Asset, int]:
     if not isinstance(table, Mapping):
         raise ConfigError(f"{where}: expected a table")
@@ -1132,6 +1222,8 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         }
         if sh.site is not None:
             d["site"] = str(sh.site)
+        if sh.good is not None:
+            d["good"] = str(sh.good)
         shocks.append(d)
     return {
         "scenario": {
