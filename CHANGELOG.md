@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Guard jobs, for worlds with pirates that ask for them with `[quests.guard]`. When a crew holds up goods on the
+  road, the owners' guild or the town pays a player to lead armed hands and keep them safe. New action `guard`, new
+  scenario `guarded_road.toml`. Existing state hashes are unchanged. Guide: [docs/QUESTS.md](docs/QUESTS.md).
 - `questless serve` runs a realm of several towns, for one player or several. Every address answers for the town the
   player is in, `POST /v1/travel` takes them to another, and `GET /v1/realm` is the map. Under a promise, players
   download the whole realm from `/v1/ark`, write down seals, and their keys open their places in a copy. New

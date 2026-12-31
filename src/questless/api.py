@@ -311,6 +311,10 @@ class Simulation:
     def abandon(self, contract_id: str) -> str:
         return self.act("abandon", contract_id=contract_id)
 
+    def guard(self, contract_id: str, hands: int) -> int:
+        """On a guard job, lead this many armed hands from today. Returns how many can set out."""
+        return self.act("guard", contract_id=contract_id, hands=hands)
+
     def shock(
         self,
         effect: str,

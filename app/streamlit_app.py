@@ -20,7 +20,7 @@ import streamlit as st
 
 from questless import Simulation
 from questless.audit import NotReplayable
-from questless.contracts.model import ContractKind, Status
+from questless.contracts.model import SUPPLIES, ContractKind, Status
 from questless.player import ActionError, Quote, quote_buy, quote_caravan
 from questless.sim.entities import Site
 
@@ -68,6 +68,7 @@ KIND_LABEL = {
     ContractKind.GUILD_SUPPLY: ("Guild order", ":material/groups:"),
     ContractKind.TOWN_SUPPLY: ("Town order", ":material/shield:"),
     ContractKind.TRANSPORT: ("Transport job", ":material/local_shipping:"),
+    ContractKind.GUARD: ("Guard job", ":material/swords:"),
 }
 EVIDENCE_GROUP = {
     "shock": ("root", "Root cause"),
@@ -198,6 +199,8 @@ def quest_title(c) -> str:
     good = charts.label(c.good)
     if c.kind is ContractKind.TRANSPORT:
         return f"Haul {good.lower()} to market"
+    if c.kind is ContractKind.GUARD:
+        return f"Guard {good.lower()} on the road"
     return f"{good} for {requester_label(c).split(',')[0]}"
 
 
@@ -629,11 +632,33 @@ with why_col:
                 kwargs={"success": "Accepted {result}"},
             )
         elif c.status is Status.ACCEPTED:
-            st.markdown(
-                f"You hold **{held}/{c.qty}** {charts.label(good).lower()}. "
-                f"Deadline: day {c.deadline_tick}."
-            )
-            if c.kind is not ContractKind.TRANSPORT:
+            if c.kind is ContractKind.GUARD:
+                leading = c.progress.get("hands", 0)
+                st.markdown(
+                    f"**{c.progress.get('kept', 0)}/{c.qty}** {charts.label(good).lower()} kept "
+                    f"safe, with {leading} armed hands. Deadline: day {c.deadline_tick}."
+                )
+                hands = st.number_input(
+                    "Armed hands to lead (each needs a weapon, and food every day)",
+                    0,
+                    s.config.quests.guard.hands,
+                    leading,
+                    key=f"hands-{c.id}",
+                )
+                st.button(
+                    "Send them out",
+                    disabled=hands == leading,
+                    icon=":material/swords:",
+                    on_click=act,
+                    args=(s.guard, c.id, int(hands)),
+                    kwargs={"success": "{result} can set out today."},
+                )
+            else:
+                st.markdown(
+                    f"You hold **{held}/{c.qty}** {charts.label(good).lower()}. "
+                    f"Deadline: day {c.deadline_tick}."
+                )
+            if c.kind in SUPPLIES:
                 missing = max(c.qty - held, 0)
                 market_cost = quote_buy(s.world, c.good, missing)
                 caravan_cost = quote_caravan(s.world, c.good, missing)

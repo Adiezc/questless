@@ -308,7 +308,8 @@ days on 20 seeds, and compared each with the same seed without a crew. Standard 
   extra hunger.
 
 A player can join the crew and have it leave food alone, or arm the guards by taking the town's quests
-for weapons. Neither is measured here.
+for weapons. Neither is measured here. In a world with `[quests.guard]` players are also
+[paid to guard the road](QUESTS.md#guard-the-road).
 
 ## The world's law
 

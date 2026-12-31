@@ -24,6 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from questless.contracts.model import MOVES_GOODS
 from questless.sim.entities import Profession, Site
 from questless.sim.guilds import enrol, home_guild, take_over_debt
 
@@ -90,7 +91,7 @@ def step(world: World) -> list[Move]:
     """Run today's switches. Called at the start of the tick, before anyone works."""
     cfg = world.config.mobility
     mobile = [p for p in world.config.professions if p in cfg.professions]
-    live = {b for c in world.contracts.live() for b in c.beneficiaries}
+    live = {b for c in world.contracts.live() if c.kind in MOVES_GOODS for b in c.beneficiaries}
     # What each trade's members actually earn, per unit of skill: the evidence a newcomer would
     # go on. The median, so a few rich survivors don't advertise a trade most members can't live by.
     going_rate = {p: _going_rate(world, p, cfg.window) for p in mobile}

@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 from questless import promise, steering, story
 from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guild, parse_terms
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
+from questless.contracts import guarding
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
 from questless.sim import appeals, founded, institutions, players, posts, quiet, roads
@@ -142,6 +143,8 @@ def accept(world: World, contract_id: str) -> str:
     c = _contract(world, contract_id)
     if c.status is not Status.OPEN:
         raise ActionError(f"{contract_id} is {c.status}, not open")
+    if c.kind is ContractKind.GUARD and guarding.takes_part_in_raids(world, world.actor):
+        raise ActionError("you're with the raiders, so nobody will pay you to stop them")
     _check_jobs(world)
     if players.must_wait(world, world.actor, c):
         raise ActionError(
@@ -327,6 +330,9 @@ def set_off(world: World, to: str, load: dict[str, int], who: str | None = None)
         have = world.ledger.balance(account, Asset(name))
         if type(qty) is not int or qty < 1 or qty > have:
             raise ActionError(f"can't take {qty!r} {name}: you have {have}")
+    for c in world.contracts.live():  # nobody leads guards from another town
+        if c.accepted_by == account and c.progress.get("hands"):
+            c.progress["hands"] = 0
     roads.set_off(world, account, load)
     if who is not None:
         world.players[who].away = True
@@ -395,6 +401,12 @@ def deliver(world: World, contract_id: str) -> str:
         raise ActionError(f"accept {contract_id} before delivering it")
     if c.accepted_by != world.actor:
         raise ActionError(f"{contract_id} is somebody else's job")
+    if c.kind is ContractKind.GUARD:
+        try:
+            guarding.finish(world, c)
+        except ValueError as exc:
+            raise ActionError(str(exc)) from exc
+        return contract_id
     if c.kind.value != "transport" and world.ledger.balance(world.actor, c.good) < c.qty:
         have = world.ledger.balance(world.actor, c.good)
         raise ActionError(f"{contract_id} needs {c.qty} {c.good}; you have {have}")
@@ -420,7 +432,31 @@ def abandon(world: World, contract_id: str) -> str:
     players.let_down(world, world.actor)
     c.status = Status.OPEN
     c.accepted_by = None
+    c.progress = {}
     return contract_id
+
+
+def guard(world: World, contract_id: str, hands: int) -> int:
+    """On a guard job, lead this many armed hands from today until told otherwise. Each eats from
+    the player's food and carries one of their weapons. 0 sends everyone home. Returns how many can
+    set out as things stand."""
+    c = _contract(world, contract_id)
+    if c.kind is not ContractKind.GUARD:
+        raise ActionError(f"{contract_id} isn't a guard job")
+    if c.status is not Status.ACCEPTED or c.accepted_by != world.actor:
+        raise ActionError(f"{contract_id} isn't your job: accept it first")
+    assert world.config.quests is not None and world.config.quests.guard is not None
+    most = world.config.quests.guard.hands
+    if isinstance(hands, bool) or not isinstance(hands, int) or not 0 <= hands <= most:
+        raise ActionError(f"hands must be a whole number from 0 to {most}")
+    ready = guarding.able(world, c, hands)
+    if hands and not ready:
+        weapon, _ = guarding.gear(world)
+        needs = world.config.needs
+        gear = f" and one {weapon} to carry" if weapon else ""
+        raise ActionError(f"each needs {needs.food_per_day} {needs.staple} a day{gear}")
+    c.progress["hands"] = hands
+    return ready
 
 
 def shock(
@@ -799,6 +835,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "caravan": caravan,
     "deliver": deliver,
     "abandon": abandon,
+    "guard": guard,
     "shock": shock,
     "press": press,
     "propose": propose,
@@ -835,7 +872,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
 class Quote:
     """What a contract would earn the player if sourced the cheapest feasible way today."""
 
-    source: str  # "market", "caravan", "in hand" (already holding enough) or "haul" (transport)
+    source: str  # "market", "caravan", "in hand" (holding enough), "haul" (transport) or "guard"
     cost: int
     profit: int  # reward - cost; can be negative
 
@@ -870,6 +907,9 @@ def quote_contract(world: World, contract: Contract, holder: str) -> Quote | Non
             return None
         est_reward = (contract.reward * current_backlog) // contract.qty
         return Quote("haul", 0, est_reward)
+    if contract.kind is ContractKind.GUARD:
+        spend = guarding.cost(world, contract)
+        return Quote("guard", spend, contract.reward - spend)
     missing = max(contract.qty - world.ledger.balance(holder, contract.good), 0)
     if not missing:
         return Quote("in hand", 0, contract.reward)

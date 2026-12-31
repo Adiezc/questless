@@ -24,6 +24,7 @@ from questless.sim.ledger import GOODS, Asset
 if TYPE_CHECKING:
     from questless.charter import Charter, CharteringConfig
     from questless.promise import PromiseConfig
+    from questless.quests import QuestsConfig
     from questless.steering import SteeringConfig
     from questless.story import StoryConfig
 
@@ -319,6 +320,7 @@ class ScenarioConfig:
     # Whether players start here. A shared realm turns it off in every town but one, so that nobody
     # gets starting coin twice.
     newcomers: bool = True
+    quests: QuestsConfig | None = None  # jobs beyond bringing and hauling goods
 
     @property
     def law(self) -> CharteringConfig:
@@ -429,6 +431,7 @@ def parse_scenario(data: Mapping[str, Any], source: str = "<scenario>") -> Scena
 def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     from questless.charter import parse_chartering, parse_charters  # it uses our validators
     from questless.promise import check_promise, parse_promise  # and so do these
+    from questless.quests import parse_quests
     from questless.steering import check_rules, parse_steering
     from questless.story import parse_story
 
@@ -464,6 +467,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "steering",
             "players",
             "promise",
+            "quests",
         },
     )
 
@@ -754,6 +758,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         steering=parse_steering(data["steering"], story) if "steering" in data else None,
         players=_players(data["players"]) if "players" in data else None,
         promise=parse_promise(data["promise"]) if "promise" in data else None,
+        quests=parse_quests(data["quests"]) if "quests" in data else None,
     )
     if cfg.players and cfg.max_buy_share >= 1:
         raise ConfigError(
@@ -1267,6 +1272,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     so a save file carries the exact scenario it was played on."""
     from questless.charter import charter_dict
     from questless.promise import promise_dict
+    from questless.quests import quests_dict
     from questless.steering import steering_dict
     from questless.story import story_dict
 
@@ -1364,6 +1370,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         **({"steering": steering_dict(cfg.steering)} if cfg.steering else {}),
         **({"players": asdict(cfg.players)} if cfg.players else {}),
         **({"promise": promise_dict(cfg.promise)} if cfg.promise else {}),
+        **({"quests": quests_dict(cfg.quests)} if cfg.quests else {}),
         **(
             {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
             if cfg.credits

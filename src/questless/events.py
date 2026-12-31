@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from questless.charter import GUILD_TERMS
-from questless.contracts.model import Status
+from questless.contracts.model import ContractKind, Status
 from questless.laws import laws
 from questless.sim import players
 from questless.sim.entities import PLAYER
@@ -168,8 +168,12 @@ class EventLog:
             paid = (
                 {"paid": earned, "delivered": c.outcome["hauled"]} if "hauled" in c.outcome else {}
             )
+            if "paid" in c.outcome:  # it can end by itself at night
+                earned = c.outcome["paid"]
+                paid = {"paid": earned, "kept": c.outcome["kept"]}
             who = world.display_names().get(c.requester, c.requester)
-            job = f"{c.id} ({c.qty} {_words(str(c.good))} for {who})"
+            guarded = "guarding " if c.kind is ContractKind.GUARD else ""
+            job = f"{c.id} ({guarded}{c.qty} {_words(str(c.good))} for {who})"
             if c.status is Status.CANCELLED and world.quiet is not None:
                 text = "{job} was withdrawn: the town has gone quiet."
             sentence = text.format(job=job, paid=earned, who=_called(holder))

@@ -30,7 +30,7 @@ from typing import Any
 
 from questless import promise
 from questless.config import ScenarioConfig
-from questless.contracts.model import Contract, ContractKind
+from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence, verify
 from questless.persistence import replay
 from questless.player import ActionError, apply_action
@@ -47,7 +47,7 @@ HARMLESS = STEERS | {"join", "ready"} | promise.ACTIONS
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
-LIFECYCLE = frozenset({"status", "accepted_by", "closed_tick", "outcome"})
+LIFECYCLE = frozenset({"status", "accepted_by", "closed_tick", "outcome", "progress"})
 
 
 class NotReplayable(RuntimeError):
@@ -230,7 +230,7 @@ def matches(candidate: Contract, original: Contract, window: int = BUT_FOR_WINDO
 def _serves_same_need(candidate: Contract, original: Contract) -> bool:
     return (
         candidate.good == original.good
-        and (candidate.kind is ContractKind.TRANSPORT) == (original.kind is ContractKind.TRANSPORT)
+        and candidate.kind.sort == original.kind.sort
         and (
             candidate.dedup_key == original.dedup_key
             or bool(candidate.beneficiaries.keys() & original.beneficiaries.keys())

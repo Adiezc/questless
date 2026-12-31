@@ -30,6 +30,7 @@ GOLDEN = {
     "council_station": "fbd0f243ba08127dcfa3e6acb3f645737470516c00c7035c6f4e87a62af94897",
     "chartered_town": "b95994cf6aa56feeca8b0eb2b975d1d50414f551713a398cc5ea2ba9614e7be0",
     "drought": "cfa901dfc9c8338b44ab4d3a4c6bc263334a3d266230b3c857cb0a52aaeda1bd",
+    "guarded_road": "f5022f33a66e481cd24557b14397cd439afa5a4278ae1d447a5438b7b617c5e6",
     "iron_shortage": "d16203bcafa38475e29d9898a1d21a05ba8a7246136732fe17f61d26f6f7fea8",
     "legitimacy_spiral": "e9f9d051d895acda19e89eb084e203b2e2b63da8d45aa3995d4fe2a3577b5df3",
     "mine_disaster": "f2104b1cf8400d0a54568330289311376778249c5a4aef86973b3b40dfc8ba2d",

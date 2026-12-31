@@ -72,6 +72,7 @@ day 0, so give a surprise crisis a neutral credit name.
 | `accept`, `deliver`, `abandon` | `contract_id` | The job's id |
 | `buy`, `sell` | `good`, `qty` | How many changed hands, which can be fewer than you asked |
 | `caravan` | `good`, `qty` | The day it arrives |
+| `guard` | `contract_id`, `hands` | How many can set out as things stand. For a [guard job](QUESTS.md#guard-the-road), which shows its `progress`: `hands`, `kept` and more. It is finished when enough goods are safe, so `deliver` only ends it early |
 | `give` | `to` (a player's id), `what` (`coin` or a good), `qty` | How many were given. For a [shared world](#several-players) with `may_give`, where `/v1/player` says how much coin you `may_give` |
 | `shock` | `effect`, `factor`, `duration`, `name`, `site` for `site_output`, and `good` for `hoarding`. `factor` is from 0 to 1,000,000, or above 1 and at most 10 for `hoarding` | Its name |
 | `press` | `pressure`, `days`, `why` and optionally `strength` | The pressure. For a world with a [story desk](STORY_DESK.md), where `shock` is refused. In a world that [says who steers it](STEERING.md), add `by`, and for a campaign's d20 roll, `check` |
@@ -202,7 +203,7 @@ and ask for what came after it:
 |---|---|---|
 | `day.ended` | none | `prices`, `hungry` (how many people go without) |
 | `contract.posted`, `contract.accepted`, `contract.abandoned`, `contract.expired`, `contract.withdrawn` | the job | `kind`, `good`, `qty`, `reward`, `deadline` |
-| `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job |
+| `contract.delivered` | the job | the same, with `paid` and `delivered`, which can be less than posted for a hauling job. A guard job has `kept` in place of `delivered`, and can end when a day does |
 | `shock.started`, `shock.ended` | the place, or none for the roads and for hoarding | `name`, `effect`, `factor` (and the good, for hoarding) |
 | `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal`, and `until` for a law that ends |
 | `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `became` (what the rule is now), `aim`, `before`, `during`, `reached` |

@@ -37,7 +37,7 @@ class Evidence:
     #       | "pressure_vote" | "pressure_anyone" | "pressure_chance"
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
-    #       | "price_spike" | "stocking_up" | "robbed" | "imports_fell"
+    #       | "price_spike" | "stocking_up" | "robbed" | "raiding" | "held_up" | "imports_fell"
     #       | "unfilled_demand" | "need_persisted" | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
     #       | "claims_high" | "claims_unpaid"
@@ -130,6 +130,11 @@ TEMPLATES = {
     "stocking_up": "{subject}: buyers asked for {baseline}/day, {value} of them only to put by.",
     "imports_fell": "{subject}: {value}/day came by road (normal {baseline}/day).",
     "robbed": "{subject}: raiders carried off {value}/day, when {baseline}/day was being made.",
+    "raiding": "{subject} took {value} coin on the road in {threshold} days.",
+    "held_up": (
+        "{subject}: raiders held up {value}/day on the way there, when {baseline}/day was being "
+        "made."
+    ),
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
@@ -182,6 +187,13 @@ def _robbed(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(t.robbed.get(Asset(good), 0) if t else 0 for t in trips), 2)
 
 
+def _held_up(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that pirate crews got hold of, whether or not they were bought back."""
+    trips = [s.transport for s in _window(world, tick, days)]
+    both = (t.robbed.get(Asset(good), 0) + t.ransomed.get(Asset(good), 0) for t in trips if t)
+    return round(sum(both) / len(trips), 2)
+
+
 def _landed(world: World, tick: int, good: str, days: int) -> float:
     """Units a day that wagons brought from other towns."""
     return round(fmean(s.landed[Asset(good)] for s in _window(world, tick, days)), 2)
@@ -209,6 +221,7 @@ METRICS: dict[str, Callable[..., float]] = {
     "demand": _demand,
     "put_by": _put_by,
     "robbed": _robbed,
+    "held_up": _held_up,
     "landed": _landed,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(

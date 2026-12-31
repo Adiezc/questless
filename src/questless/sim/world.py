@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from questless import steering
 from questless.config import ScenarioConfig
+from questless.contracts import guarding
 from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
@@ -196,6 +197,8 @@ class World:
             prof["hungry"] += hungry
             equipment = self.config.professions[npc.profession].equipment
             prof["broken"] += equipment is not None and rec.unmet.get(equipment, 0) > 0
+        if self.config.quests is not None:
+            guarding.set_out(self, stats.consumed)
         stats.transport = ship(self)
         guild_upkeep = self._collect_upkeep(stats)
         self._pay_wages(stats)
@@ -407,6 +410,7 @@ class World:
                 c.id: [str(c.status), c.reward, c.qty, sorted(c.beneficiaries.items()), c.funder]
                 for c in self.contracts.contracts.values()
             },
+            **({"jobs": jobs} if (jobs := self.contracts.progress()) else {}),
             "cooldowns": sorted([list(k), v] for k, v in self.contracts.cooldowns.items()),
             "needs": sorted(
                 [s.subject, str(s.good), s.days, s.calm_days] for s in self.needs.states.values()
