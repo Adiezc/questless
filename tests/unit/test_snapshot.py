@@ -16,6 +16,7 @@ from questless.bots import ScriptedPlayer
 from questless.player import ActionError
 from questless.server import SNAPSHOT_FROM, Game
 from tests.conftest import SCENARIOS
+from tests.unit.test_laws import FED, TAX, carry, town
 from tests.unit.test_server import serving
 
 ALL = sorted(p.stem for p in SCENARIOS.glob("*.toml"))
@@ -272,3 +273,17 @@ def test_a_save_in_the_game_folder_is_never_shown(tmp_path):
             assert (tmp_path / name).exists()
             assert c.raw("GET", f"/{name}")[0] == 404
         assert c.raw("GET", "/")[0] == c.raw("GET", "/game.js")[0] == 200
+
+
+def test_a_world_with_a_law_that_has_an_aim_opens_from_its_copy(tmp_path, replays):
+    sim = town()
+    sim.events()
+    carry(sim, TAX, 0.1, aim=FED, days=5)
+    sim.step(6)
+    path = tmp_path / "w.json"
+    sim.save(path, quick=True)
+    replays.clear()
+    again = Simulation.load(path, quick=True)
+    sim.step(10)
+    again.step(10)
+    assert same(sim, again) and replays == []

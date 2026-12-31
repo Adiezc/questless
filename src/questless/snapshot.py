@@ -51,6 +51,7 @@ _PLAIN = {
 
 # Where the classes a world is made of are.
 _WITH_STATE = (
+    "questless.aims",
     "questless.charter",
     "questless.config",
     "questless.contracts.",
