@@ -254,8 +254,9 @@ live on while everybody sleeps uses the clock.
 
 Private means the server doesn't say it. Prices, stocks and the townspeople's purses move when somebody buys, and
 votes are counted in the open, so a careful observer can still see that something was bought or that a vote came
-in. They can't look up who did it. But acting again after saying you're done shows, and in a small group
-who else is awake can be enough to guess.
+in. No answer says who did it, but with `--when-ready` the others can often work it out: they
+see who the day is `waiting_for`, and somebody shows up there the moment they act after being away or after
+saying they're done.
 
 **Events.** An event about somebody's action gains a `player` field. A player's key gets a list with
 other people's private events left out, **numbered on its own**. So the promise in

@@ -341,6 +341,16 @@ def test_acting_again_takes_back_being_done():
     assert game.done("ada") == {"day": 0, "waiting_for": ["ben"]}
 
 
+def test_a_restart_that_fails_keeps_everybody_in(tmp_path):
+    save = tmp_path / "world.json"
+    game = Game(load_scenario(bundled.find_scenario("shared_town")), save=save)
+    key = game.join("ada")["key"]
+    (tmp_path / "world.json.old").mkdir()
+    with pytest.raises(OSError):
+        game.restart()
+    assert game.owner(key) == "ada" and "ada" in game.sim.world.players
+
+
 def test_asking_twice_does_not_skip_a_day():
     game, _ = waiting_game(names=("ada",))
     assert game.done("ada", 0)["day"] == 1

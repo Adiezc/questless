@@ -143,7 +143,7 @@ many points the storyteller has left):
 | 401, 403 | `unauthorized`, `forbidden` | Wrong token or key, or a wrong host name, or something only the host may do |
 | 404 | `not_found` | No such address, job, person or good |
 | 501 | none | Only GET and POST are understood |
-| 500 | `internal` | A bug in Questless. The terminal running it says more; please report it. |
+| 500 | `internal` | A bug in Questless, or in a shared world a problem writing the keys, which the message says. The terminal running it says more; please report a bug. |
 
 ## Events
 

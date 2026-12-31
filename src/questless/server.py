@@ -143,7 +143,10 @@ class Game:
             except ActionError as exc:
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
             self._changed()
-            return self.new_key(player_id)
+            try:
+                return self.new_key(player_id)
+            except ApiError as exc:
+                raise ApiError(exc.status, exc.code, f"{player_id} joined, but {exc}") from None
 
     def new_key(self, player_id: str) -> dict[str, Any]:
         """A fresh key for somebody who has joined. Their old one stops working."""
@@ -436,10 +439,16 @@ class Game:
         """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
         shared world everybody joins again, with a new key."""
         with self.lock:
+            keys = self.keys
             if self.shared:
                 self._set_keys({})
             if self.save and self.save.exists():
-                os.replace(self.save, self.save.with_name(self.save.name + ".old"))
+                try:
+                    os.replace(self.save, self.save.with_name(self.save.name + ".old"))
+                except OSError:  # the old world goes on, so its players do too
+                    if self.shared:
+                        self._set_keys(keys)
+                    raise
             self.sim = Simulation.from_scenario(self.config)
             self.sim.events()
             self.run = secrets.token_hex(4)
@@ -493,7 +502,8 @@ def respond(
     knows nothing about connections, so a page can use it too (``questless.web``)."""
     url = urlsplit(target)
     path = [unquote(p) for p in url.path.split("/") if p]
-    query = parse_qs(url.query, keep_blank_values=game.shared)  # an empty ?as= must not mean host
+    query = parse_qs(url.query)
+    named_by = parse_qs(url.query, keep_blank_values=True).get("as")  # empty mustn't mean the host
 
     def number(name: str, default: int) -> int:
         text = query.get(name, [str(default)])[-1]
@@ -502,8 +512,8 @@ def respond(
         return int(text)
 
     host = who is None
-    if game.shared and "as" in query:
-        named = query["as"][-1]
+    if game.shared and named_by:
+        named = named_by[-1]
         if who not in (None, named):
             raise _host_only("act or look as somebody else")
         if not named:
