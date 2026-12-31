@@ -7,7 +7,7 @@
 A paper prototype for docs/SHARED_WORLDS.md on the unmodified engine, which has a single player
 account. Here each scripted player gets an account of their own in the world's ledger, and the
 player actions are pointed at it while that player has their turn. Everyone starts with the usual
-wallet. Who goes first changes every day, except that a blocker is always quickest.
+wallet. Who goes first changes every day, except that blockers are always quickest.
 
 Three questions:
 
@@ -15,8 +15,10 @@ Three questions:
   more of them busy? Half look for goods in town first, half import them.
 - ``hoard``: today a player may buy a quarter of a day's sellable stock. If that stays a limit for
   each person, what can a group of friends do to a hungry town? Compared with one limit they share.
-- ``block``: eight honest players and one who takes every job and never delivers. Compared with a
-  limit on jobs held at once, and with guilds that also stop hiring somebody who lets them down.
+- ``block``: eight honest players, and up to four who take every job and never deliver. Compared
+  with a limit of three jobs at once, and with a limit people earn: one job at first, one more for
+  each delivery up to three, one fewer for each job that runs out in their hands. At none, they
+  wait 30 days for another chance.
 
 Outputs in experiments/results/: many_players.csv (one row per run), many_players.md.
 """
@@ -52,9 +54,10 @@ SIZES = (1, 2, 4)  # times 100 people
 HOARDERS = (0, 1, 4, 8)
 EACH, SHARED = "each", "shared"
 JOB_LIMIT = 3
-FIRED_AT = -50  # a guild stops hiring somebody at this reputation
-OPEN, LIMITED, FIRED = "no rule", "3 jobs at once", "3 jobs at once, guilds stop hiring"
-BLOCKS = (None, OPEN, LIMITED, FIRED)  # None: the ninth player isn't there
+WAIT_DAYS = 30  # for another chance, once every job somebody took has run out
+OPEN, LIMITED, EARNED = "No limit", "Three at once", "An earned limit"
+JOB_RULES = (OPEN, LIMITED, EARNED)
+BLOCKERS = (0, 1, 2, 4)
 
 
 @contextmanager
@@ -106,6 +109,23 @@ class Hoarder:
         ScriptedPlayer._try(self.seat.buy, staple, 10**6)
 
 
+def job_limit(sim: Simulation, account: str, rule: str) -> int:
+    """How many jobs somebody may hold at once today."""
+    if rule != EARNED:
+        return JOB_LIMIT if rule == LIMITED else 10**6
+    limit, banned_until = 1, 0
+    ended = [c for c in sim.contracts() if c.accepted_by == account and c.closed_tick is not None]
+    for c in sorted(ended, key=lambda c: (c.closed_tick, c.id)):
+        if limit == 0 and c.closed_tick >= banned_until:
+            limit = 1
+        if c.status is Status.FULFILLED:
+            limit = min(limit + 1, JOB_LIMIT)
+        elif limit:
+            limit -= 1
+            banned_until = c.closed_tick + WAIT_DAYS
+    return 1 if limit == 0 and sim.day >= banned_until else limit
+
+
 class Blocker:
     """Takes every job it is allowed to and never delivers one."""
 
@@ -113,17 +133,9 @@ class Blocker:
         self.seat, self.rule = seat, rule
 
     def act(self) -> None:
-        for c in sorted(self.seat.contracts("open"), key=lambda c: -c.reward):
-            held = len(self.seat.contracts("accepted"))
-            if self.rule != OPEN and held >= JOB_LIMIT:
-                return
-            guild = self.seat.world.guilds.get(c.funder.removeprefix("guild:"))
-            if (
-                self.rule == FIRED
-                and guild
-                and guild.reputation.get(self.seat.account, 0) <= (FIRED_AT)
-            ):
-                continue
+        room = job_limit(self.seat.sim, self.seat.account, self.rule)
+        room -= len(self.seat.contracts("accepted"))
+        for c in sorted(self.seat.contracts("open"), key=lambda c: -c.reward)[: max(room, 0)]:
             ScriptedPlayer._try(self.seat.accept, c.id)
 
 
@@ -138,23 +150,29 @@ def grown(cfg: ScenarioConfig, size: int) -> ScenarioConfig:
     )
 
 
-def turn_of(turn: int, day: int, n: int, blocker: bool) -> int:
-    """Whose turn it is: the blocker's first, then the others', starting one later each day."""
-    if blocker and turn == 0:
-        return n
-    return (turn - blocker + day) % n
+def turn_of(turn: int, day: int, n: int, blockers: int) -> int:
+    """Whose turn it is: the blockers' first, then the others', starting one later each day."""
+    if turn < blockers:
+        return n + turn
+    return (turn - blockers + day) % n
 
 
 def play(
-    case: str, scenario: str, seed: int, n: int, rule: str, days: int = 120, size: int = 1
+    case: str,
+    scenario: str,
+    seed: int,
+    n: int,
+    rule: str,
+    days: int = 120,
+    size: int = 1,
+    blockers: int = 0,
 ) -> dict:
-    """One world with ``n`` honest players or hoarders, and in ``block`` one blocker as well."""
+    """One world with ``n`` honest players or hoarders, and any blockers besides."""
     cfg = load_scenario(ROOT / "scenarios" / f"{scenario}.toml")
     if size > 1:
         cfg = grown(cfg, size)
     wallet = cfg.player_wallet
-    blocker = case == "block" and rule != "nobody"
-    accounts = [f"player:p{i:02d}" for i in range(n + blocker)]
+    accounts = [f"player:p{i:02d}" for i in range(n + blockers)]
     sim = Simulation.from_scenario(
         replace(cfg, seed=seed, player_wallet=wallet * max(len(accounts), 1))
     )
@@ -164,11 +182,10 @@ def play(
         ledger.transfer(PLAYER, account, Asset.COIN, wallet, tick=0, reason="starting coin")
     seats = [Seat(sim, a) for a in accounts]
     bots: list[Any] = [
-        Hoarder(s) if case == "hoard" else ScriptedPlayer(s, ("local", "importer")[i % 2])  # type: ignore[arg-type]
+        Hoarder(s) if case == "hoard" else ScriptedPlayer(s, ("importer", "local")[i % 2])  # type: ignore[arg-type]
         for i, s in enumerate(seats[:n])
     ]
-    if blocker:
-        bots.append(Blocker(seats[n], rule))
+    bots += [Blocker(s, rule) for s in seats[n:]]
 
     waiting: list[tuple[int, str, int, str]] = []  # caravans: arrival, good, qty, whose
     usual = player._buy_allowance
@@ -177,7 +194,9 @@ def play(
     try:
         for day in range(days):
             for turn in range(len(bots)):
-                i = turn_of(turn, day, n, blocker)
+                i = turn_of(turn, day, n, blockers)
+                if case == "block" and i < n:  # honest players keep to the limit too
+                    bots[i].max_live = min(job_limit(sim, accounts[i], rule), JOB_LIMIT)
                 before = len(sim.world.pending_caravans)
                 with acting(accounts[i]):
                     bots[i].act()
@@ -204,6 +223,7 @@ def play(
         "seed": seed,
         "people": len(sim.world.npcs),
         "players": n,
+        "blockers": blockers,
         "rule": rule,
         "posted": len(sim.contracts()),
         "delivered": sum(delivered),
@@ -229,7 +249,11 @@ def jobs(seeds: int, days: int) -> list[tuple]:
                 for n in HOARDERS
                 for rule in (EACH, SHARED)
             ]
-            out += [("block", scenario, seed, 8, rule or "nobody", days) for rule in BLOCKS]
+            out += [
+                ("block", scenario, seed, 8, rule, days, 1, blockers)
+                for blockers in BLOCKERS
+                for rule in JOB_RULES
+            ]
     return out
 
 
@@ -298,17 +322,24 @@ def summarise(rows: list[dict], days: int) -> str:
             )
         lines += [
             "",
-            "**Eight honest players and one who blocks jobs**",
+            "**Jobs delivered by eight honest players, beside others who block jobs**",
             "",
-            "| The ninth player | Delivered by the eight | Their median gain in coin "
-            "| Hungry days |",
-            "|---|---|---|---|",
+            "| Blockers | " + " | ".join(JOB_RULES) + " |",
+            "|---" * (len(JOB_RULES) + 1) + "|",
         ]
-        for rule in BLOCKS:
-            found = [r for r in mine if r["case"] == "block" and r["rule"] == (rule or "nobody")]
-            name = "isn't there" if rule is None else f"blocks: {rule}"
-            keys = ("delivered", "median_income", "hungry_days")
-            lines.append(f"| {name} | " + " | ".join(cell(found, k) for k in keys) + " |")
+        for blockers in BLOCKERS:
+            cells = [
+                cell(
+                    [
+                        r
+                        for r in mine
+                        if (r["case"], r["blockers"], r["rule"]) == ("block", blockers, rule)
+                    ],
+                    "delivered",
+                )
+                for rule in JOB_RULES
+            ]
+            lines.append(f"| {blockers} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 
