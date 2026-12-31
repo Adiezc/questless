@@ -1,0 +1,391 @@
+scenario,seed,accounts,rule,quick,first_account,all_accounts,honest_delivered,their_delivered,hungry_days
+iron_shortage,1,1,No giving,False,755,755,6,4,112
+iron_shortage,1,2,No giving,False,718,1373,5,5,112
+iron_shortage,1,2,Anything,False,1318,1318,6,4,112
+iron_shortage,1,2,What you've gained,False,773,1373,5,5,112
+iron_shortage,1,4,No giving,False,667,2518,6,4,112
+iron_shortage,1,4,Anything,False,2467,2467,8,2,112
+iron_shortage,1,4,What you've gained,False,718,2518,6,4,112
+iron_shortage,1,2,No giving,True,755,1355,6,4,112
+iron_shortage,1,2,Anything,True,1355,1355,6,4,112
+iron_shortage,1,2,What you've gained,True,755,1355,6,4,112
+iron_shortage,1,4,No giving,True,755,2555,6,4,112
+iron_shortage,1,4,Anything,True,2555,2555,6,4,112
+iron_shortage,1,4,What you've gained,True,755,2555,6,4,112
+iron_shortage,2,1,No giving,False,668,668,8,2,110
+iron_shortage,2,2,No giving,False,785,1481,15,6,133
+iron_shortage,2,2,Anything,False,1212,1212,9,1,110
+iron_shortage,2,2,What you've gained,False,881,1481,15,6,133
+iron_shortage,2,4,No giving,False,713,2641,5,7,112
+iron_shortage,2,4,Anything,False,2529,2529,7,3,110
+iron_shortage,2,4,What you've gained,False,841,2641,5,7,112
+iron_shortage,2,2,No giving,True,668,1268,8,2,110
+iron_shortage,2,2,Anything,True,1268,1268,8,2,110
+iron_shortage,2,2,What you've gained,True,668,1268,8,2,110
+iron_shortage,2,4,No giving,True,668,2468,8,2,110
+iron_shortage,2,4,Anything,True,2468,2468,8,2,110
+iron_shortage,2,4,What you've gained,True,668,2468,8,2,110
+iron_shortage,3,1,No giving,False,692,692,7,3,162
+iron_shortage,3,2,No giving,False,619,1241,8,2,154
+iron_shortage,3,2,Anything,False,1250,1250,8,2,162
+iron_shortage,3,2,What you've gained,False,641,1241,8,2,154
+iron_shortage,3,4,No giving,False,671,2615,10,6,195
+iron_shortage,3,4,Anything,False,2480,2480,8,2,162
+iron_shortage,3,4,What you've gained,False,815,2615,10,6,195
+iron_shortage,3,2,No giving,True,692,1292,7,3,162
+iron_shortage,3,2,Anything,True,1292,1292,7,3,162
+iron_shortage,3,2,What you've gained,True,692,1292,7,3,162
+iron_shortage,3,4,No giving,True,692,2492,7,3,162
+iron_shortage,3,4,Anything,True,2492,2492,7,3,162
+iron_shortage,3,4,What you've gained,True,692,2492,7,3,162
+iron_shortage,4,1,No giving,False,788,788,10,6,117
+iron_shortage,4,2,No giving,False,622,1295,6,3,118
+iron_shortage,4,2,Anything,False,1308,1308,8,3,118
+iron_shortage,4,2,What you've gained,False,695,1295,6,3,118
+iron_shortage,4,4,No giving,False,669,2604,5,6,118
+iron_shortage,4,4,Anything,False,2505,2505,12,3,118
+iron_shortage,4,4,What you've gained,False,804,2604,5,6,118
+iron_shortage,4,2,No giving,True,788,1388,10,6,117
+iron_shortage,4,2,Anything,True,1388,1388,10,6,117
+iron_shortage,4,2,What you've gained,True,788,1388,10,6,117
+iron_shortage,4,4,No giving,True,788,2588,10,6,117
+iron_shortage,4,4,Anything,True,2588,2588,10,6,117
+iron_shortage,4,4,What you've gained,True,788,2588,10,6,117
+iron_shortage,5,1,No giving,False,840,840,10,5,118
+iron_shortage,5,2,No giving,False,868,1523,8,5,168
+iron_shortage,5,2,Anything,False,1448,1448,8,4,165
+iron_shortage,5,2,What you've gained,False,923,1523,8,5,168
+iron_shortage,5,4,No giving,False,662,2615,5,7,93
+iron_shortage,5,4,Anything,False,2459,2459,12,2,151
+iron_shortage,5,4,What you've gained,False,855,2615,5,7,93
+iron_shortage,5,2,No giving,True,840,1440,10,5,118
+iron_shortage,5,2,Anything,True,1440,1440,10,5,118
+iron_shortage,5,2,What you've gained,True,840,1440,10,5,118
+iron_shortage,5,4,No giving,True,840,2640,10,5,118
+iron_shortage,5,4,Anything,True,2640,2640,10,5,118
+iron_shortage,5,4,What you've gained,True,840,2640,10,5,118
+iron_shortage,6,1,No giving,False,657,657,10,2,171
+iron_shortage,6,2,No giving,False,653,1304,10,4,169
+iron_shortage,6,2,Anything,False,1256,1256,10,2,171
+iron_shortage,6,2,What you've gained,False,704,1304,10,4,169
+iron_shortage,6,4,No giving,False,688,2547,6,7,174
+iron_shortage,6,4,Anything,False,2510,2510,9,3,171
+iron_shortage,6,4,What you've gained,False,747,2547,6,7,174
+iron_shortage,6,2,No giving,True,657,1257,10,2,171
+iron_shortage,6,2,Anything,True,1257,1257,10,2,171
+iron_shortage,6,2,What you've gained,True,657,1257,10,2,171
+iron_shortage,6,4,No giving,True,657,2457,10,2,171
+iron_shortage,6,4,Anything,True,2457,2457,10,2,171
+iron_shortage,6,4,What you've gained,True,657,2457,10,2,171
+iron_shortage,7,1,No giving,False,817,817,10,5,174
+iron_shortage,7,2,No giving,False,640,1433,12,5,173
+iron_shortage,7,2,Anything,False,1238,1238,13,2,172
+iron_shortage,7,2,What you've gained,False,833,1433,12,5,173
+iron_shortage,7,4,No giving,False,711,2752,11,11,174
+iron_shortage,7,4,Anything,False,2466,2466,11,3,172
+iron_shortage,7,4,What you've gained,False,952,2752,11,11,174
+iron_shortage,7,2,No giving,True,817,1417,10,5,174
+iron_shortage,7,2,Anything,True,1417,1417,10,5,174
+iron_shortage,7,2,What you've gained,True,817,1417,10,5,174
+iron_shortage,7,4,No giving,True,817,2617,10,5,174
+iron_shortage,7,4,Anything,True,2617,2617,10,5,174
+iron_shortage,7,4,What you've gained,True,817,2617,10,5,174
+iron_shortage,8,1,No giving,False,785,785,15,5,171
+iron_shortage,8,2,No giving,False,839,1512,9,8,167
+iron_shortage,8,2,Anything,False,1441,1441,9,6,112
+iron_shortage,8,2,What you've gained,False,912,1512,9,8,167
+iron_shortage,8,4,No giving,False,686,2655,6,8,153
+iron_shortage,8,4,Anything,False,2515,2515,12,3,118
+iron_shortage,8,4,What you've gained,False,855,2655,6,8,153
+iron_shortage,8,2,No giving,True,785,1385,15,5,171
+iron_shortage,8,2,Anything,True,1385,1385,15,5,171
+iron_shortage,8,2,What you've gained,True,785,1385,15,5,171
+iron_shortage,8,4,No giving,True,785,2585,15,5,171
+iron_shortage,8,4,Anything,True,2585,2585,15,5,171
+iron_shortage,8,4,What you've gained,True,785,2585,15,5,171
+iron_shortage,9,1,No giving,False,698,698,12,2,167
+iron_shortage,9,2,No giving,False,706,1351,4,3,49
+iron_shortage,9,2,Anything,False,1306,1306,6,2,81
+iron_shortage,9,2,What you've gained,False,751,1351,4,3,49
+iron_shortage,9,4,No giving,False,653,2528,4,3,44
+iron_shortage,9,4,Anything,False,2475,2475,6,2,81
+iron_shortage,9,4,What you've gained,False,728,2528,4,3,44
+iron_shortage,9,2,No giving,True,698,1298,12,2,167
+iron_shortage,9,2,Anything,True,1298,1298,12,2,167
+iron_shortage,9,2,What you've gained,True,698,1298,12,2,167
+iron_shortage,9,4,No giving,True,698,2498,12,2,167
+iron_shortage,9,4,Anything,True,2498,2498,12,2,167
+iron_shortage,9,4,What you've gained,True,698,2498,12,2,167
+iron_shortage,10,1,No giving,False,773,773,10,5,103
+iron_shortage,10,2,No giving,False,726,1340,9,5,157
+iron_shortage,10,2,Anything,False,1423,1423,13,7,119
+iron_shortage,10,2,What you've gained,False,740,1340,9,5,157
+iron_shortage,10,4,No giving,False,718,2652,6,7,99
+iron_shortage,10,4,Anything,False,2622,2622,14,6,119
+iron_shortage,10,4,What you've gained,False,852,2652,6,7,99
+iron_shortage,10,2,No giving,True,773,1373,10,5,103
+iron_shortage,10,2,Anything,True,1373,1373,10,5,103
+iron_shortage,10,2,What you've gained,True,773,1373,10,5,103
+iron_shortage,10,4,No giving,True,773,2573,10,5,103
+iron_shortage,10,4,Anything,True,2573,2573,10,5,103
+iron_shortage,10,4,What you've gained,True,773,2573,10,5,103
+drought,1,1,No giving,False,859,859,20,7,494
+drought,1,2,No giving,False,843,1508,17,4,420
+drought,1,2,Anything,False,1241,1241,20,3,500
+drought,1,2,What you've gained,False,908,1508,17,4,420
+drought,1,4,No giving,False,770,3264,9,16,505
+drought,1,4,Anything,False,2438,2438,11,1,494
+drought,1,4,What you've gained,False,1524,3264,9,16,505
+drought,1,2,No giving,True,859,1459,20,7,494
+drought,1,2,Anything,True,1459,1459,20,7,494
+drought,1,2,What you've gained,True,859,1459,20,7,494
+drought,1,4,No giving,True,859,2659,20,7,494
+drought,1,4,Anything,True,2659,2659,20,7,494
+drought,1,4,What you've gained,True,859,2659,20,7,494
+drought,2,1,No giving,False,729,729,19,7,464
+drought,2,2,No giving,False,592,1429,7,3,414
+drought,2,2,Anything,False,1471,1471,29,7,456
+drought,2,2,What you've gained,False,829,1429,7,3,414
+drought,2,4,No giving,False,655,3039,9,8,451
+drought,2,4,Anything,False,2603,2603,20,6,464
+drought,2,4,What you've gained,False,1239,3039,9,8,451
+drought,2,2,No giving,True,729,1329,19,7,464
+drought,2,2,Anything,True,1329,1329,19,7,464
+drought,2,2,What you've gained,True,729,1329,19,7,464
+drought,2,4,No giving,True,729,2529,19,7,464
+drought,2,4,Anything,True,2529,2529,19,7,464
+drought,2,4,What you've gained,True,729,2529,19,7,464
+drought,3,1,No giving,False,1526,1526,37,18,636
+drought,3,2,No giving,False,1099,1745,10,8,334
+drought,3,2,Anything,False,1958,1958,39,16,636
+drought,3,2,What you've gained,False,1177,1745,10,8,334
+drought,3,4,No giving,False,730,2821,6,5,376
+drought,3,4,Anything,False,2950,2950,42,13,636
+drought,3,4,What you've gained,False,1049,2821,6,5,376
+drought,3,2,No giving,True,1526,2126,37,18,636
+drought,3,2,Anything,True,2126,2126,37,18,636
+drought,3,2,What you've gained,True,1526,2126,37,18,636
+drought,3,4,No giving,True,1526,3326,37,18,636
+drought,3,4,Anything,True,3326,3326,37,18,636
+drought,3,4,What you've gained,True,1526,3326,37,18,636
+drought,4,1,No giving,False,1178,1178,23,10,435
+drought,4,2,No giving,False,1359,2037,36,21,605
+drought,4,2,Anything,False,1663,1663,31,11,427
+drought,4,2,What you've gained,False,1462,2037,36,21,605
+drought,4,4,No giving,False,767,3342,13,14,402
+drought,4,4,Anything,False,2657,2657,36,6,427
+drought,4,4,What you've gained,False,1542,3342,13,14,402
+drought,4,2,No giving,True,1178,1778,23,10,435
+drought,4,2,Anything,True,1778,1778,23,10,435
+drought,4,2,What you've gained,True,1178,1778,23,10,435
+drought,4,4,No giving,True,1178,2978,23,10,435
+drought,4,4,Anything,True,2978,2978,23,10,435
+drought,4,4,What you've gained,True,1178,2978,23,10,435
+drought,5,1,No giving,False,917,917,11,3,520
+drought,5,2,No giving,False,777,1644,10,7,489
+drought,5,2,Anything,False,1429,1429,14,4,465
+drought,5,2,What you've gained,False,1050,1644,10,7,489
+drought,5,4,No giving,False,638,2744,9,8,505
+drought,5,4,Anything,False,2489,2489,15,2,512
+drought,5,4,What you've gained,False,983,2744,9,8,505
+drought,5,2,No giving,True,917,1517,11,3,520
+drought,5,2,Anything,True,1517,1517,11,3,520
+drought,5,2,What you've gained,True,917,1517,11,3,520
+drought,5,4,No giving,True,917,2717,11,3,520
+drought,5,4,Anything,True,2717,2717,11,3,520
+drought,5,4,What you've gained,True,917,2717,11,3,520
+drought,6,1,No giving,False,1045,1045,19,8,418
+drought,6,2,No giving,False,784,1543,5,4,384
+drought,6,2,Anything,False,1604,1604,22,8,417
+drought,6,2,What you've gained,False,943,1543,5,4,384
+drought,6,4,No giving,False,1184,3670,25,26,551
+drought,6,4,Anything,False,2680,2680,25,5,417
+drought,6,4,What you've gained,False,1999,3670,25,26,551
+drought,6,2,No giving,True,1045,1645,19,8,418
+drought,6,2,Anything,True,1645,1645,19,8,418
+drought,6,2,What you've gained,True,1045,1645,19,8,418
+drought,6,4,No giving,True,1045,2845,19,8,418
+drought,6,4,Anything,True,2845,2845,19,8,418
+drought,6,4,What you've gained,True,1045,2845,19,8,418
+drought,7,1,No giving,False,1040,1040,29,13,463
+drought,7,2,No giving,False,768,1600,10,9,514
+drought,7,2,Anything,False,1841,1841,34,15,585
+drought,7,2,What you've gained,False,1000,1600,10,9,514
+drought,7,4,No giving,False,979,3236,24,19,519
+drought,7,4,Anything,False,2709,2709,17,5,510
+drought,7,4,What you've gained,False,1442,3236,24,19,519
+drought,7,2,No giving,True,1040,1640,29,13,463
+drought,7,2,Anything,True,1640,1640,29,13,463
+drought,7,2,What you've gained,True,1040,1640,29,13,463
+drought,7,4,No giving,True,1040,2840,29,13,463
+drought,7,4,Anything,True,2840,2840,29,13,463
+drought,7,4,What you've gained,True,1040,2840,29,13,463
+drought,8,1,No giving,False,1212,1212,34,14,614
+drought,8,2,No giving,False,752,1564,5,3,477
+drought,8,2,Anything,False,1358,1358,6,3,438
+drought,8,2,What you've gained,False,964,1564,5,3,477
+drought,8,4,No giving,False,650,2901,5,8,480
+drought,8,4,Anything,False,2880,2880,36,12,614
+drought,8,4,What you've gained,False,1158,2901,5,8,480
+drought,8,2,No giving,True,1212,1812,34,14,614
+drought,8,2,Anything,True,1812,1812,34,14,614
+drought,8,2,What you've gained,True,1212,1812,34,14,614
+drought,8,4,No giving,True,1212,3012,34,14,614
+drought,8,4,Anything,True,3012,3012,34,14,614
+drought,8,4,What you've gained,True,1212,3012,34,14,614
+drought,9,1,No giving,False,880,880,21,10,431
+drought,9,2,No giving,False,1050,1872,19,9,441
+drought,9,2,Anything,False,1790,1790,23,10,439
+drought,9,2,What you've gained,False,1280,1872,19,9,441
+drought,9,4,No giving,False,727,2928,11,12,408
+drought,9,4,Anything,False,2567,2567,28,5,439
+drought,9,4,What you've gained,False,1158,2928,11,12,408
+drought,9,2,No giving,True,880,1480,21,10,431
+drought,9,2,Anything,True,1480,1480,21,10,431
+drought,9,2,What you've gained,True,880,1480,21,10,431
+drought,9,4,No giving,True,880,2680,21,10,431
+drought,9,4,Anything,True,2680,2680,21,10,431
+drought,9,4,What you've gained,True,880,2680,21,10,431
+drought,10,1,No giving,False,1114,1114,15,6,464
+drought,10,2,No giving,False,685,1362,14,7,482
+drought,10,2,Anything,False,1515,1515,14,4,469
+drought,10,2,What you've gained,False,788,1362,14,7,482
+drought,10,4,No giving,False,832,3235,28,25,524
+drought,10,4,Anything,False,2566,2566,19,2,465
+drought,10,4,What you've gained,False,1480,3235,28,25,524
+drought,10,2,No giving,True,1114,1714,15,6,464
+drought,10,2,Anything,True,1714,1714,15,6,464
+drought,10,2,What you've gained,True,1114,1714,15,6,464
+drought,10,4,No giving,True,1114,2914,15,6,464
+drought,10,4,Anything,True,2914,2914,15,6,464
+drought,10,4,What you've gained,True,1114,2914,15,6,464
+mine_disaster,1,1,No giving,False,2017,2017,46,23,778
+mine_disaster,1,2,No giving,False,2189,2844,60,25,1237
+mine_disaster,1,2,Anything,False,2469,2469,48,21,777
+mine_disaster,1,2,What you've gained,False,2244,2844,60,25,1237
+mine_disaster,1,4,No giving,False,1801,4913,44,40,1231
+mine_disaster,1,4,Anything,False,3682,3682,48,21,777
+mine_disaster,1,4,What you've gained,False,3113,4913,44,40,1231
+mine_disaster,1,2,No giving,True,2017,2617,46,23,778
+mine_disaster,1,2,Anything,True,2617,2617,46,23,778
+mine_disaster,1,2,What you've gained,True,2017,2617,46,23,778
+mine_disaster,1,4,No giving,True,2017,3817,46,23,778
+mine_disaster,1,4,Anything,True,3817,3817,46,23,778
+mine_disaster,1,4,What you've gained,True,2017,3817,46,23,778
+mine_disaster,2,1,No giving,False,2574,2574,57,27,1125
+mine_disaster,2,2,No giving,False,2374,3008,52,26,1127
+mine_disaster,2,2,Anything,False,2755,2755,60,23,1153
+mine_disaster,2,2,What you've gained,False,2408,3008,52,26,1127
+mine_disaster,2,4,No giving,False,1710,4505,32,34,651
+mine_disaster,2,4,Anything,False,4019,4019,59,25,1125
+mine_disaster,2,4,What you've gained,False,2705,4505,32,34,651
+mine_disaster,2,2,No giving,True,2574,3174,57,27,1125
+mine_disaster,2,2,Anything,True,3174,3174,57,27,1125
+mine_disaster,2,2,What you've gained,True,2574,3174,57,27,1125
+mine_disaster,2,4,No giving,True,2574,4374,57,27,1125
+mine_disaster,2,4,Anything,True,4374,4374,57,27,1125
+mine_disaster,2,4,What you've gained,True,2574,4374,57,27,1125
+mine_disaster,3,1,No giving,False,1926,1926,45,23,533
+mine_disaster,3,2,No giving,False,2045,2688,45,22,550
+mine_disaster,3,2,Anything,False,2268,2268,43,18,335
+mine_disaster,3,2,What you've gained,False,2088,2688,45,22,550
+mine_disaster,3,4,No giving,False,1669,4440,34,34,557
+mine_disaster,3,4,Anything,False,3582,3582,47,21,533
+mine_disaster,3,4,What you've gained,False,2640,4440,34,34,557
+mine_disaster,3,2,No giving,True,1926,2526,45,23,533
+mine_disaster,3,2,Anything,True,2526,2526,45,23,533
+mine_disaster,3,2,What you've gained,True,1926,2526,45,23,533
+mine_disaster,3,4,No giving,True,1926,3726,45,23,533
+mine_disaster,3,4,Anything,True,3726,3726,45,23,533
+mine_disaster,3,4,What you've gained,True,1926,3726,45,23,533
+mine_disaster,4,1,No giving,False,2622,2622,60,27,1276
+mine_disaster,4,2,No giving,False,2723,3402,60,30,1276
+mine_disaster,4,2,Anything,False,2505,2505,48,19,751
+mine_disaster,4,2,What you've gained,False,2802,3402,60,30,1276
+mine_disaster,4,4,No giving,False,2362,5939,41,50,1316
+mine_disaster,4,4,Anything,False,4487,4487,66,27,1305
+mine_disaster,4,4,What you've gained,False,4169,5939,41,50,1316
+mine_disaster,4,2,No giving,True,2622,3222,60,27,1276
+mine_disaster,4,2,Anything,True,3222,3222,60,27,1276
+mine_disaster,4,2,What you've gained,True,2622,3222,60,27,1276
+mine_disaster,4,4,No giving,True,2622,4422,60,27,1276
+mine_disaster,4,4,Anything,True,4422,4422,60,27,1276
+mine_disaster,4,4,What you've gained,True,2622,4422,60,27,1276
+mine_disaster,5,1,No giving,False,1269,1269,45,14,487
+mine_disaster,5,2,No giving,False,1392,2336,36,22,493
+mine_disaster,5,2,Anything,False,2232,2232,39,20,487
+mine_disaster,5,2,What you've gained,False,1736,2336,36,22,493
+mine_disaster,5,4,No giving,False,1037,3934,32,30,497
+mine_disaster,5,4,Anything,False,3267,3267,43,16,487
+mine_disaster,5,4,What you've gained,False,2134,3934,32,30,497
+mine_disaster,5,2,No giving,True,1269,1869,45,14,487
+mine_disaster,5,2,Anything,True,1869,1869,45,14,487
+mine_disaster,5,2,What you've gained,True,1269,1869,45,14,487
+mine_disaster,5,4,No giving,True,1269,3069,45,14,487
+mine_disaster,5,4,Anything,True,3069,3069,45,14,487
+mine_disaster,5,4,What you've gained,True,1269,3069,45,14,487
+mine_disaster,6,1,No giving,False,2399,2399,56,26,1197
+mine_disaster,6,2,No giving,False,1807,2525,40,24,590
+mine_disaster,6,2,Anything,False,2872,2872,57,25,1190
+mine_disaster,6,2,What you've gained,False,1925,2525,40,24,590
+mine_disaster,6,4,No giving,False,2124,5233,42,42,1211
+mine_disaster,6,4,Anything,False,3455,3455,47,19,591
+mine_disaster,6,4,What you've gained,False,3463,5233,42,42,1211
+mine_disaster,6,2,No giving,True,2399,2999,56,26,1197
+mine_disaster,6,2,Anything,True,2999,2999,56,26,1197
+mine_disaster,6,2,What you've gained,True,2399,2999,56,26,1197
+mine_disaster,6,4,No giving,True,2399,4199,56,26,1197
+mine_disaster,6,4,Anything,True,4199,4199,56,26,1197
+mine_disaster,6,4,What you've gained,True,2399,4199,56,26,1197
+mine_disaster,7,1,No giving,False,3001,3001,58,31,1379
+mine_disaster,7,2,No giving,False,1676,2340,46,18,609
+mine_disaster,7,2,Anything,False,2834,2834,66,23,1379
+mine_disaster,7,2,What you've gained,False,1740,2340,46,18,609
+mine_disaster,7,4,No giving,False,2457,5786,47,45,1367
+mine_disaster,7,4,Anything,False,4434,4434,64,27,1365
+mine_disaster,7,4,What you've gained,False,4016,5786,47,45,1367
+mine_disaster,7,2,No giving,True,3001,3601,58,31,1379
+mine_disaster,7,2,Anything,True,3601,3601,58,31,1379
+mine_disaster,7,2,What you've gained,True,3001,3601,58,31,1379
+mine_disaster,7,4,No giving,True,3001,4801,58,31,1379
+mine_disaster,7,4,Anything,True,4801,4801,58,31,1379
+mine_disaster,7,4,What you've gained,True,3001,4801,58,31,1379
+mine_disaster,8,1,No giving,False,1922,1922,47,24,700
+mine_disaster,8,2,No giving,False,1737,2388,53,23,693
+mine_disaster,8,2,Anything,False,2337,2337,55,21,693
+mine_disaster,8,2,What you've gained,False,1788,2388,53,23,693
+mine_disaster,8,4,No giving,False,1592,4734,35,39,698
+mine_disaster,8,4,Anything,False,3780,3780,56,20,702
+mine_disaster,8,4,What you've gained,False,2934,4734,35,39,698
+mine_disaster,8,2,No giving,True,1922,2522,47,24,700
+mine_disaster,8,2,Anything,True,2522,2522,47,24,700
+mine_disaster,8,2,What you've gained,True,1922,2522,47,24,700
+mine_disaster,8,4,No giving,True,1922,3722,47,24,700
+mine_disaster,8,4,Anything,True,3722,3722,47,24,700
+mine_disaster,8,4,What you've gained,True,1922,3722,47,24,700
+mine_disaster,9,1,No giving,False,2063,2063,41,21,539
+mine_disaster,9,2,No giving,False,1639,2297,45,21,556
+mine_disaster,9,2,Anything,False,2187,2187,44,18,539
+mine_disaster,9,2,What you've gained,False,1697,2297,45,21,556
+mine_disaster,9,4,No giving,False,1537,4286,31,33,569
+mine_disaster,9,4,Anything,False,3416,3416,43,19,539
+mine_disaster,9,4,What you've gained,False,2486,4286,31,33,569
+mine_disaster,9,2,No giving,True,2063,2663,41,21,539
+mine_disaster,9,2,Anything,True,2663,2663,41,21,539
+mine_disaster,9,2,What you've gained,True,2063,2663,41,21,539
+mine_disaster,9,4,No giving,True,2063,3863,41,21,539
+mine_disaster,9,4,Anything,True,3863,3863,41,21,539
+mine_disaster,9,4,What you've gained,True,2063,3863,41,21,539
+mine_disaster,10,1,No giving,False,1684,1684,41,19,669
+mine_disaster,10,2,No giving,False,1807,2506,47,23,624
+mine_disaster,10,2,Anything,False,2513,2513,41,22,652
+mine_disaster,10,2,What you've gained,False,1906,2506,47,23,624
+mine_disaster,10,4,No giving,False,1405,4085,37,33,673
+mine_disaster,10,4,Anything,False,3334,3334,47,16,658
+mine_disaster,10,4,What you've gained,False,2285,4085,37,33,673
+mine_disaster,10,2,No giving,True,1684,2284,41,19,669
+mine_disaster,10,2,Anything,True,2284,2284,41,19,669
+mine_disaster,10,2,What you've gained,True,1684,2284,41,19,669
+mine_disaster,10,4,No giving,True,1684,3484,41,19,669
+mine_disaster,10,4,Anything,True,3484,3484,41,19,669
+mine_disaster,10,4,What you've gained,True,1684,3484,41,19,669

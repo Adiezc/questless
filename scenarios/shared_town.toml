@@ -20,6 +20,7 @@ max_jobs = 3             # jobs at once: everyone starts with one, and each deli
 second_chance_days = 30  # the wait after losing the right to hold any
 turn_days = 20           # after taking a job, others get new ones first for this long
 idle_post_days = 7       # days away before a post goes back to the deputy
+may_give = true          # players may give each other what they've gained
 
 [professions.farmer]
 count = 102

@@ -1,7 +1,7 @@
 # Shared worlds: many players in one world
 
-Status: the engine, the server and fast saving work (steps 1 to 3 in section 8). Giving things to each
-other and faster loading are still design. It covers M31.1 and leaves alt detection (the rest of M31)
+Status: the engine, the server, fast saving and giving things to each other work (steps 1 to 4 in
+section 8). Faster loading is still design. It covers M31.1 and leaves alt detection (the rest of M31)
 for later.
 
 ```python
@@ -125,6 +125,7 @@ second_chance_days = 30 # the wait after losing the right to hold any
 turn_days = 20          # after taking a job, others get new ones first for this long; 0 turns it off
 buy_share_each = 0.1    # most of a day's stock one player may buy, inside the shared limit
 idle_post_days = 7      # a post is given back after this many days without any action by its holder
+may_give = false        # whether players may give each other what they've gained (section 5)
 ```
 
 Only `places` and `buy_share_each` are required. The other values here are the defaults.
@@ -196,9 +197,34 @@ townspeople already pay, and it should be measured first.
 ## 5. Handing things over
 
 Friends will want to pool goods for a big delivery, and people with two accounts will want to pour
-one into the other. Both are a `give` action. It ships after the first version, switched on by the
-world (`may_give = true`), with one rule: **you can only give what you've gained.** Everything a player
-has, goods included at today's prices, minus what they started with, is the most they can give.
+one into the other. Both are a `give` action, which a world has to switch on (`may_give = true`):
+
+```python
+ada.give("ben", "coin", 50)
+ada.give("ben", "food", 10)
+```
+
+**You can only give what you've gained.** After a gift you must have at least your starting coin left, counting
+the goods you keep at today's price or their usual one, whichever is lower. `player()["may_give"]` says how much
+that leaves. Everybody can see who gave what to whom, so favours to a judge and accounts that feed each other
+show.
+
+[`experiments/giving.py`](../experiments/giving.py) puts four honest players beside one person with several
+accounts (10 seeds, 120 days, medians; [all results](../experiments/results/giving.md)):
+
+| Coin the person's first account ends with | Iron shortage | Drought | Mine disaster |
+|---|---|---|---|
+| One account | 764 | 1,042 | 2,040 |
+| Three more that join, give all they can and stop, if anything could be given | 2,564 | 2,842 | 3,840 |
+| The same, with this rule | 764 | 1,042 | 2,040 |
+| Three more that work every day and give all they can, with this rule | 828 | 1,340 | 2,820 |
+
+- **Joining under more names is worth nothing.** The free coin can't be passed on.
+- **Working under more names still pays.** Three extra accounts that do jobs hand their earnings over, for 8% to
+  38% more coin in the first one. They also take jobs from the others: in the drought the honest four delivered 10
+  instead of 20.5. That happens without giving too, but giving puts the earnings in one purse.
+
+So leave `may_give` off where strangers play, unless your game makes sure one person has one id.
 
 **There was already a way round.** One account founds an institution whose charter pays
 what's left to its founder. A second account gives it 600 coin with `support`. The first closes it and
@@ -211,7 +237,7 @@ any wage, so one friend could pay another a whole purse for one day's work. In a
 a player a guard's wage at most, and nothing from an institution they founded. The deputy keeps the rest.
 
 Smaller routes stay open, such as a rescuer's bonus or a guard's wage for sitting in a friend's court.
-An attacker script for each belongs in `experiments/stress/`. What limits them all is that joining
+Scripts that attack those are still to be written. What limits them all is that joining
 hands out at most `places` wallets, ever. The engine can make cheating visible and poorly paid.
 Making sure one person has one id is the game's job.
 
@@ -248,7 +274,7 @@ live on while everybody sleeps uses the clock.
 
 | Everyone | Only that player and the host |
 |---|---|
-| Who took, delivered, gave back or missed a job | Coin and goods |
+| Who took, delivered, gave back or missed a job, and who gave what to whom | Coin and goods |
 | Who founded, closed, rescued or gave coin to an institution and how much, and who holds a post | What they bought, sold and ordered |
 | Rulings and proposals | How they voted, except someone voting for a guild or town: those votes are public already |
 
@@ -292,7 +318,7 @@ pass 100,000 actions in 14 months of world time.
 | 1, **done** | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A league of 12 replays to the same hash. Joining never changes a total. Blockers, patient ones included, can't stop all work |
 | 2, **done** | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
 | 3, **done** | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
-| 4 | `give`, with its attacker scripts | Results published, good or bad |
+| 4, **done** | `give`, with its attacker scripts | Results published, good or bad |
 | 5 | Snapshots | A world of ten years opens in under a second and still verifies in full |
 
 Afterwards this makes room for juries, elections, players posting quests, alt detection, and

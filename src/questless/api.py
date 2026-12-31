@@ -270,6 +270,11 @@ class Simulation:
     def sell(self, good: str, qty: int) -> int:
         return self.act("sell", good=good, qty=qty)
 
+    def give(self, to: str, what: str, qty: int) -> int:
+        """In a shared world with ``may_give``: give another player coin (``what="coin"``) or a
+        good. You can only give what you've gained since you joined (docs/SHARED_WORLDS.md)."""
+        return self.act("give", to=to, what=what, qty=qty)
+
     def caravan(self, good: str, qty: int) -> int:
         return self.act("caravan", good=good, qty=qty)
 
@@ -713,7 +718,12 @@ class Simulation:
             ],
             "accepted": self._accepted(me),
             **({"id": self._id, "may_hold": players.job_limit(self.world, me)} if self._id else {}),
+            **({"may_give": max(players.spare(self.world, me), 0)} if self._may_give() else {}),
         }
+
+    def _may_give(self) -> bool:
+        rules = self.world.config.players
+        return self._id is not None and rules is not None and rules.may_give
 
     def prices(self) -> dict[str, float]:
         return {str(g): round(p, 2) for g, p in self.world.prices.items()}

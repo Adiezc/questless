@@ -229,6 +229,11 @@ class EventLog:
 
     def _player_trade(self, world: World, who: str, purse: dict[str, int]) -> None:
         entry = world.actions[-1]
+        if entry["action"] == "give":
+            to, what, qty = (entry["args"][k] for k in ("to", "what", "qty"))
+            text = f"{_called(who)} gave {to} {qty} {_words(what)}."
+            self._add(world.tick, "player.gave", what, text, who, to=to, qty=qty)
+            return
         verb = {"buy": "bought", "sell": "sold", "caravan": "ordered"}.get(entry["action"])
         if verb is None:
             return
