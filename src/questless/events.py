@@ -140,6 +140,7 @@ class EventLog:
                     name=s.name,
                     effect=str(s.effect),
                     factor=s.factor,
+                    **({"good": str(s.good)} if s.good else {}),
                 )
 
     def _player_trade(self, world: World, purse: dict[str, int]) -> None:

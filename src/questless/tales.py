@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.contracts.provenance import _label, _pct
+from questless.contracts.provenance import _label, _num, _pct
 from questless.sim.shocks import ROOT_KINDS
 
 if TYPE_CHECKING:
@@ -33,6 +33,7 @@ CHOSEN = {
     "pressure_anyone": " Someone with the right to chose this.",
     "pressure_chance": " Chance brought this.",
 }
+SPREAD = {**CHOSEN, "pressure": " A storyteller spread this."}
 QUIET_DAYS = 7  # this long with no quest open for the good ends its tale
 
 
@@ -197,6 +198,11 @@ def _ending(c: Contract) -> str:
 
 def _cause(e: Evidence, names: dict[str, str]) -> str:
     name = _words(e.metric.removesuffix("_factor")).capitalize()
+    if e.is_hoarding:
+        good = _words(e.subject.partition(":")[2])
+        spread = SPREAD.get(e.kind, "")
+        wanted = f"People wanted up to {_num(e.value)} times their usual {good}."
+        return f"Day {e.tick}: {name}. {wanted}{spread}"
     place = names.get(e.subject) or _label(e.subject)
     what = "capacity" if e.subject.startswith("road") else "output"
     chosen = CHOSEN.get(e.kind, "")

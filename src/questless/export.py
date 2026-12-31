@@ -333,7 +333,7 @@ def _event_rows(world: World, arm: Arm) -> list[list[Any]]:
         for knob, (before, after) in arm.changes.items()
     ]
     for shock in world.modifiers.shocks:
-        site = f" at {shock.site}" if shock.site else ""
+        site = f" at {shock.site}" if shock.site else f" for {shock.good}" if shock.good else ""
         detail = f"{shock.effect} x{shock.factor}{site} ({shock.source})"
         rows.append(["shock", shock.name, shock.start, shock.end, detail])
     return rows

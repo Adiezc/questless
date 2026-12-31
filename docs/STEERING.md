@@ -59,8 +59,9 @@ why = "The pass closes with the last carts still on it."
 check = { attempt = "The players dig a path through the drifts.", difficulty = 14, modifier = 5 }
 ```
 
-The engine rolls a d20, adds the modifier and compares it with the difficulty. The result decides how
-much of the trouble is left. For a gift, such as a good harvest, a good roll brings more of it.
+The engine rolls a d20, adds the modifier and compares it with the difficulty. The result decides
+how much of the trouble is left. For a gift, such as a good harvest, a good roll brings more of it.
+A rumour counts as trouble.
 
 | `dice` | How it reads the roll | What is left, unless you set `outcomes` |
 |---|---|---|

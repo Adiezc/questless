@@ -512,6 +512,53 @@ def test_published_shares_are_not_rounded():
     assert "50.1% of the votes" in text and "a 0.4% chance" in text
 
 
+# --- rumours ------------------------------------------------------------------------------------
+
+
+def test_a_good_roll_calms_a_rumour():
+    good, bad = (gm(1, difficulty, "bad_harvest_talk") for difficulty in (1, 100))
+    assert good.world.modifiers.shocks[0].factor == 3
+    assert bad.world.modifiers.shocks[0].factor == 5
+
+
+def test_a_roll_may_leave_nothing_of_a_rumour():
+    sim = steered(campaign={"game_masters": ["maren"], "dice": "four_degrees"})
+    check = {"attempt": "They laugh it off.", "difficulty": 1, "modifier": 50}
+    sim.press("bad_harvest_talk", 10, "Talk.", strength=0.1, by="maren", check=check)
+    assert sim.story()[0]["roll"]["outcome"] in ("success", "critical_success")
+
+
+@pytest.mark.parametrize(
+    "source, words",
+    [
+        ("vote", "started by a vote"),
+        ("anyone", "spread by someone with the right to"),
+        ("chance", "started by chance"),
+        ("storyteller", "spread by the storyteller"),
+    ],
+)
+def test_evidence_says_who_started_a_rumour(source, words):
+    from questless.contracts.provenance import Evidence
+    from questless.sim.shocks import PRESSURE_KINDS
+    from questless.tales import _cause
+
+    e = Evidence(3, PRESSURE_KINDS[source], "market:food", "talk_factor", 5.0)
+    assert e.is_hoarding and words in e.render()
+    assert ("storyteller" in _cause(e, {})) is (source == "storyteller")
+
+
+def test_a_voted_rumour_replays_and_comes_out_whole(tmp_path):
+    sim = steered(vote={"voting_days": 2})
+    sim.step(20)
+    sim.vote("ana", sim.propose("ana", "bad_harvest_talk", 20, "Is it true?"), True)
+    sim.step(25)
+    assert sim.story()[0]["how"] == "vote"
+    loaded = Simulation.load(sim.save(tmp_path / "talk.json"))
+    assert loaded.events() == sim.events()
+    twin, lost = without_story(sim.world)
+    assert twin.modifiers.shocks == [] and lost == 0
+
+
 # --- files and the command line -----------------------------------------------------------------
 
 

@@ -420,7 +420,7 @@ def outcome(kind: str, die: int, modifier: int, difficulty: int) -> str:
 def share_left(rules: Campaign, pressure: Pressure, result: str) -> float:
     """How much of the pressure's strength is left. A good roll softens trouble; for a gift the
     order is turned round, so a good roll brings more of it."""
-    if pressure.factor < 1:
+    if pressure.factor < 1 or pressure.good is not None:  # a rumour is trouble, whatever its factor
         return rules.outcomes[result]
     names = list(rules.outcomes)
     return rules.outcomes[names[-1 - names.index(result)]]

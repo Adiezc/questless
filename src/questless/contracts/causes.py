@@ -10,6 +10,7 @@ Starting from the contract's good, each step asks the recorded statistics a conc
   - Crafted goods: was the site hit by a shock? Did more crafters than usual sit idle for lack
     of inputs? (recurse on inputs)
 - Was transport capacity cut?
+- Did word of a shortage make people hoard it, so that much of what buyers asked for was to put by?
 - Did the price spike?
 
 Only facts that pass their threshold become evidence, every measured fact carries its metric key
@@ -40,6 +41,7 @@ RECENT_DAYS = 3  # length of the "now" window
 DROP = 0.85  # production below this share of normal counts as a drop
 SHARE_RISE = 0.15  # rise in a profession's idle/hungry/broken share that counts
 PRICE_SPIKE = 1.25
+PUT_BY = 0.2  # share of what buyers ask for that must be hoarding before word of it is a cause
 MAX_DEPTH = 3
 SHOCK_MARGIN = 7  # days a shock's effect can outlast it (stocks run down after it ends)
 # A site's output counts as recovered from a shock once its 7-day mean is back above
@@ -76,11 +78,13 @@ def build_chain(
     top: list[int] = []
     if cand.kind is ContractKind.TRANSPORT:
         top += _transport_shocks(walk)
+        top += _hoarding(walk, cand.good)  # buyers going short is half of a haul quest
     elif walk.base_tick >= RECENT_DAYS:
-        if (idx := _explain_scarcity(walk, cand.good, depth=0)) is not None:
-            top.append(idx)
+        top += _explain_scarcity(walk, cand.good, depth=0)
         if (idx := _price_spike(walk, cand.good, top)) is not None:
             top = [idx]
+    else:  # too early to know what is normal, but hoarding is counted without comparing
+        top += _hoarding(walk, cand.good)
 
     offset = len(walk.chain)
     for i, ev in enumerate(extra):
@@ -131,12 +135,18 @@ def _peak_key(good: Asset, shock) -> tuple:
     return ("produced_peak", str(good), RECOVERY_DAYS, shock.end)
 
 
-def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> int | None:
+def _explain_scarcity(walk: _Walk, good: Asset, depth: int) -> list[int]:
+    """Evidence that less of the good was made than usual, or that people hoarded it, or both."""
     if depth > MAX_DEPTH or good in walk.visited:
-        return None
+        return []
     walk.visited.add(good)
     if depth > 0:
         _note_parent(walk, good)
+    drop = _production_drop(walk, good, depth)
+    return [*([drop] if drop is not None else []), *_hoarding(walk, good)]
+
+
+def _production_drop(walk: _Walk, good: Asset, depth: int) -> int | None:
     world = walk.world
     key = ("produced", str(good), RECENT_DAYS)
     now = measure(world, key, world.tick)
@@ -196,7 +206,7 @@ def _share_rise(
     normal = measure(world, ("share", str(prof), what, BASELINE_DAYS), walk.base_tick)
     if now - normal < SHARE_RISE:
         return None
-    upstream_idx = _explain_scarcity(walk, upstream, depth + 1)
+    upstream_causes = _explain_scarcity(walk, upstream, depth + 1)
     return walk.add(
         Evidence(
             world.tick,
@@ -206,11 +216,65 @@ def _share_rise(
             now,
             threshold=round(normal + SHARE_RISE, 3),
             baseline=normal,
-            caused_by=(upstream_idx,) if upstream_idx is not None else (),
+            caused_by=tuple(upstream_causes),
             measure=(("share", str(prof), what, RECENT_DAYS), world.tick),
             baseline_measure=(("share", str(prof), what, BASELINE_DAYS), walk.base_tick),
         )
     )
+
+
+def _hoarding(walk: _Walk, good: Asset) -> list[int]:
+    """People asking for more of the good than they'd want if nobody had told them it would run
+    short. The market counts that as it clears, so a rumour that changed nobody's bid is never
+    blamed. Whether the word is true isn't judged here: if it is, output fell too, and that is
+    evidence of its own."""
+    world = walk.world
+    rumours = _rumours(walk, good)
+    if not rumours:
+        return []
+    # Days before anyone had heard say nothing about what the word did.
+    days = min(RECENT_DAYS, world.tick - min(s.start for s in rumours) + 1)
+    key, asked_key = ("put_by", str(good), days), ("demand", str(good), days)
+    put_by = measure(world, key, world.tick)
+    asked = measure(world, asked_key, world.tick)
+    if put_by <= PUT_BY * asked:
+        return []
+    for shock in rumours:
+        if id(shock) not in walk.shocks_seen:
+            walk.shocks_seen[id(shock)] = walk.add(_shock_evidence(walk, shock))
+    return [
+        walk.add(
+            Evidence(
+                world.tick,
+                "stocking_up",
+                f"market:{good}",
+                "units_put_by_per_day",
+                put_by,
+                threshold=round(PUT_BY * asked, 2),
+                baseline=asked,
+                caused_by=tuple(walk.shocks_seen[id(s)] for s in rumours),
+                measure=(key, world.tick),
+                baseline_measure=(asked_key, world.tick),
+            )
+        )
+    ]
+
+
+def _rumours(walk: _Walk, good: Asset) -> list:
+    """Hoarding shocks that had people asking for more (and none stronger was running) on one of
+    the last few days, during the shortage. Once word dies down people sell what they put by, so
+    an ended one explains nothing later. Most recent first."""
+    world = walk.world
+    first = max(walk.since, world.tick - RECENT_DAYS + 1)
+    days = [t for t in range(first, world.tick + 1) if world.stats[t].market[good].put_by]
+    found = [
+        s
+        for s in world.modifiers.shocks
+        if s.effect is ShockEffect.HOARDING
+        and s.good == good
+        and any(s.active(t) and s.factor == world.modifiers.hoarding(good, t) for t in days)
+    ]
+    return sorted(found, key=lambda s: s.start, reverse=True)
 
 
 def _cited_shocks(walk: _Walk, effect: ShockEffect, site: Site | None = None) -> list:
@@ -291,14 +355,18 @@ def _shock_evidence(walk: _Walk, shock) -> Evidence:
     # Report this shock's own factor. The site or transport factor would multiply in
     # any other shock active on the same day, so two overlapping shocks of 0.5 and 0.2 would
     # both read 0.10.
-    subject = f"site:{shock.site}" if shock.site else "road:transport"
+    subject, metric = "road:transport", f"{shock.name.lower().replace(' ', '_')}_factor"
+    if shock.good is not None:
+        subject, metric = f"market:{shock.good}", metric.removesuffix("_factor")
+    elif shock.site:
+        subject = f"site:{shock.site}"
     index = next(i for i, s in enumerate(walk.world.modifiers.shocks) if s is shock)
     own = ("shock_factor", str(index))
     return Evidence(
         shock.start,
         PRESSURE_KINDS.get(shock.source, "shock"),
         subject,
-        f"{shock.name.lower().replace(' ', '_')}_factor",
+        metric,
         measure(walk.world, own, shock.start),
         baseline=1.0,
         measure=(own, shock.start),

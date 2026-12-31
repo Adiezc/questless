@@ -4,15 +4,28 @@
 
 import dataclasses
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from questless import Simulation, story
-from questless.audit import without_story
+from questless.audit import cited_shock_indexes, without_story
 from questless.cli import main
-from questless.config import ConfigError, load_raw, load_scenario, parse_scenario, to_dict
+from questless.config import (
+    ConfigError,
+    ShockEffect,
+    load_raw,
+    load_scenario,
+    parse_scenario,
+    to_dict,
+)
+from questless.contracts import causes
 from questless.contracts.summary import summarise
+from questless.export import _event_rows
 from questless.player import ActionError
+from questless.sim.ledger import Asset
+from questless.sim.market import anyone_wants_more, hoarded, stock_target, usual_target
+from questless.sim.shocks import Modifiers, Shock
 from tests.conftest import SCENARIOS, drought, mine_collapse
 
 TOWN = SCENARIOS / "storytellers_town.toml"
@@ -91,6 +104,7 @@ def test_points_are_places_times_days_at_a_standstill():
         "flooded_mine": 0.8,
         "snowed_in": 1.4,  # the road carries both the farms' and the mine's goods
         "good_harvest": 0.3,
+        "bad_harvest_talk": 1,
     }
     sim.press("hard_winter", 20, "Half as bad.", strength=0.5)
     assert sim.world.modifiers.shocks[0].factor == 0.7
@@ -383,3 +397,343 @@ def test_conservation_holds_through_a_story():
         return sum(held.get("coin", 0) for held in world.ledger.snapshot().values())
 
     assert coin(sim.world) == coin(fresh.world)
+
+
+# --- rumours ------------------------------------------------------------------------------------
+
+
+TALK = {
+    "name": "Talk",
+    "effect": "hoarding",
+    "good": "food",
+    "factor": 3,
+    "days": [1, 9],
+}
+WHISPERS = [("storytellers_town", "loose_talk"), ("storytellers_station", "false_alarm")]
+
+
+def hoarding(good: str, factor: float, days: int = 20, start: int = 20, **kw) -> Shock:
+    return Shock("Talk", ShockEffect.HOARDING, start, start + days, factor, good=Asset(good), **kw)
+
+
+@pytest.mark.parametrize("scenario, plan", WHISPERS)
+def test_a_rumour_replays_exactly_and_what_it_causes_holds_up(scenario, plan, tmp_path):
+    sim = told(scenario, plan)
+    loaded = Simulation.load(sim.save(tmp_path / "told.json"))
+    assert loaded.world.state_hash() == sim.world.state_hash()
+    assert sim.contracts() and not any(sim.audit().values())
+    assert sim.story_effect()["without"]["quests"] < len(sim.contracts())
+
+
+def test_people_want_more_only_of_that_good_and_only_while_the_word_is_about():
+    sim = town()
+    sim.step(20)
+    world, food = sim.world, Asset.FOOD
+    npc = world.npcs_in_order()[0]
+    usual = {g: stock_target(world, npc, g) for g in world.goods}
+    sim.press("bad_harvest_talk", days=5, why="x", strength=0.5)
+    now = {g: stock_target(world, npc, g) for g in world.goods}
+    assert now[food] == 3 * usual[food]  # five times at full strength, so three at half
+    assert {g: n for g, n in now.items() if g != food} == {
+        g: n for g, n in usual.items() if g != food
+    }
+    sim.step(5)
+    assert stock_target(world, npc, food) == usual[food]
+
+
+def test_nobody_wants_more_than_the_factor_says():
+    assert hoarded(3, 1.5) == 4 and hoarded(1, 1.9) == 1
+    assert hoarded(100, 1.15) == 115  # 100 * 1.15 is a hair under 115 in floating point
+
+
+def test_two_rumours_about_a_good_do_not_add_up():
+    world = town().world
+    for factor in (2.0, 3.0):
+        world.modifiers.add(hoarding("food", factor, start=0))
+    assert world.modifiers.hoarding(Asset.FOOD, 0) == 3
+    assert world.modifiers.hoarding(Asset.TOOLS, 0) == 1
+
+
+def test_a_quest_names_the_rumour_and_no_failed_harvest():
+    sim = told("storytellers_town", "loose_talk")
+    talk = sim.story()[0]
+    quest = sim.contract(talk["quests"][0])
+    kinds = [e.kind for e in quest.provenance.chain]
+    assert kinds[:2] == ["pressure", "stocking_up"] and "production_drop" not in kinds
+    lines = sim.explain(quest.id)
+    assert "people wanted up to 5 times their usual stock (talk of a bad harvest, " in lines[0]
+    assert "spread by the storyteller" in lines[0]
+    assert "buyers asked for" in lines[1]
+    text = summarise(sim.world, quest)
+    assert text.startswith("Talk of a bad harvest spread on day 20. Buyers asked for ")
+    rumour = next(c for c in sim.tested_causes(quest.id) if c.name == "Talk of a bad harvest")
+    assert rumour.verdict == "needed" and rumour.cited
+    tale = next(t for t in sim.tales() if quest.id in t.quests)
+    assert any(
+        "People wanted up to 5 times their usual food. A storyteller spread this." in line
+        for line in tale.lines
+    )
+
+
+def test_a_haul_quest_names_the_rumour_too():
+    """It is posted because buyers go short while goods wait, and the rumour is why they do."""
+    sim = Simulation.from_scenario(SCENARIOS / "bandits.toml")
+    sim.step(14)
+    sim.shock("hoarding", 4, 20, "Talk", good="food")
+    sim.step(20)
+    haul = next(c for c in sim.contracts() if c.kind == "transport" and c.good == "food")
+    chain = haul.provenance.chain
+    asked = next(i for i, e in enumerate(chain) if e.kind == "stocking_up")
+    short = next(e for e in chain if e.kind == "unfilled_demand")
+    assert asked in short.caused_by and len(cited_shock_indexes(sim.world, haul)) == 2
+    assert not any(sim.audit().values())
+
+
+def test_a_true_rumour_is_named_beside_the_failed_harvest():
+    sim = town()
+    sim.step(20)
+    sim.press("hard_winter", days=13, why="x")
+    sim.press("bad_harvest_talk", days=20, why="x")
+    sim.step(20)
+    both = [c for c in sim.contracts() if len(cited_shock_indexes(sim.world, c)) == 2]
+    assert both
+    kinds = {e.kind for e in both[0].provenance.chain}
+    assert {"production_drop", "stocking_up"} <= kinds
+    assert not any(sim.audit().values())
+
+
+def test_a_quest_asks_for_what_people_usually_keep_not_what_they_would_hoard():
+    sim = told("storytellers_town", "loose_talk")
+    for c in sim.contracts():
+        for person, units in c.beneficiaries.items():
+            npc = sim.world.npcs[person]
+            assert units <= max(usual_target(sim.world, npc, c.good), 1)
+
+
+def test_a_rumour_that_is_over_or_drowned_out_is_not_a_cause():
+    sim = town()
+    sim.step(30)
+    world = sim.world
+    for shock in (
+        hoarding("food", 3, 5, 15),
+        hoarding("food", 2, 9, 25),
+        hoarding("food", 4, 9, 25),
+    ):
+        world.modifiers.add(shock)
+    world.stats[15:20] = [_asking(s, 500, 400) for s in world.stats[15:20]]
+    world.tick = 29
+    world.stats[25:] = [_asking(s, 500, 400) for s in world.stats[25:]]
+    walk = causes._Walk(world, base_tick=14, since=20)  # the first ended ten days ago
+    assert [s.factor for s in causes._rumours(walk, Asset.FOOD)] == [4]
+    assert causes._rumours(walk, Asset.TOOLS) == []
+
+
+def _asking(stats, units, put_by):
+    food = dataclasses.replace(stats.market[Asset.FOOD], demand=units, put_by=put_by)
+    return dataclasses.replace(stats, market={**stats.market, Asset.FOOD: food})
+
+
+@pytest.mark.parametrize("put_by, cited", [(20, 0), (21, 1)])
+def test_over_a_fifth_of_what_buyers_ask_for_must_be_hoarding(put_by, cited):
+    sim = town()
+    sim.step(30)
+    world = sim.world
+    world.stats[29] = _asking(world.stats[29], 100, put_by)
+    world.tick = 29  # as when a contract is posted, at the end of the day
+    world.modifiers.add(hoarding("food", 3, 9, 29))
+    walk = causes._Walk(world, base_tick=19, since=27)
+    assert len(causes._hoarding(walk, Asset.FOOD)) == cited
+
+
+def test_the_market_counts_only_what_is_asked_for_beyond_the_usual():
+    sim = town()
+    sim.step(20)
+    twin = town()
+    twin.step(20)
+    sim.press("bad_harvest_talk", days=5, why="x")
+    sim.step(1)
+    twin.step(1)
+    talk, calm = (s.world.stats[-1].market[Asset.FOOD] for s in (sim, twin))
+    # On the first day both towns still hold the same food, so the difference is the hoarding.
+    assert calm.put_by == 0 and talk.demand - talk.put_by == calm.demand
+    sim.step(5)
+    assert sim.world.stats[-1].market[Asset.FOOD].put_by == 0
+
+
+@pytest.mark.parametrize("seed", [2, 3])
+def test_a_rumour_nobody_could_afford_to_act_on_is_never_named(seed):
+    """Smiths short of coin can't ask for more ore, whatever they hear. Their real shortage must
+    not be blamed on the talk."""
+    cfg = dataclasses.replace(load_scenario(SCENARIOS / "mine_disaster.toml"), seed=seed)
+    sim, twin = Simulation.from_scenario(cfg), Simulation.from_scenario(cfg)
+    sim.step(25)
+    sim.shock("hoarding", 10, 20, "Ore talk", good="iron_ore")
+    sim.step(20)
+    twin.step(45)
+    ids = [c.id for c in sim.contracts()]
+    assert ids and ids == [c.id for c in twin.contracts()]
+    assert not any("ore talk" in line for i in ids for line in sim.explain(i))
+
+
+def test_a_rumour_in_the_first_days_is_named_too():
+    sim = town()
+    sim.press("bad_harvest_talk", days=20, why="x")
+    sim.step(20)
+    assert sim.contracts() and sim.story()[0]["quests"]
+    assert not any(sim.audit().values())
+
+
+def test_both_causes_of_an_upstream_shortage_are_linked(monkeypatch):
+    world = town().world
+    walk = causes._Walk(world, base_tick=0, since=0)
+    monkeypatch.setattr(causes, "measure", lambda w, key, tick: float(key[-1] == 3))
+    monkeypatch.setattr(causes, "_explain_scarcity", lambda *a: [4, 5])
+    i = causes._share_rise(walk, "miner", "hungry", "hunger", Asset.FOOD, 0)
+    assert walk.chain[i].caused_by == (4, 5)
+
+
+def test_an_export_says_what_was_hoarded():
+    arm = SimpleNamespace(changes={})
+    world = SimpleNamespace(modifiers=Modifiers([hoarding("food", 3)]))
+    assert _event_rows(world, arm)[0][-1] == "hoarding x3 for food (scenario)"
+
+
+def test_a_rumour_nobody_acted_on_is_never_named():
+    """A later, weaker rumour in a real shortage: buyers ask for more every day, but not for it."""
+    cfg = load_scenario(SCENARIOS / "iron_shortage.toml")
+    idle = hoarding("tools", 1.5, 80)  # one and a half spare tools is still one
+    assert not anyone_wants_more(Simulation.from_scenario(cfg).world, Asset.TOOLS, 1.5)
+    sim = Simulation.from_scenario(cfg)
+    sim.world.modifiers.add(idle)
+    sim.step(70)
+    assert any(c.good == "tools" for c in sim.contracts())
+    assert not any("talk" in line for c in sim.contracts() for line in sim.explain(c.id))
+
+
+def test_a_rumour_may_not_outlast_twenty_days():
+    with pytest.raises(ConfigError, match="at most 20 days"):
+        parse_scenario(_broken(lambda s: s["pressures"].update(t={**TALK, "days": [5, 21]})))
+
+
+def test_a_weaker_rumour_adds_nothing_while_a_stronger_one_runs():
+    weak = {**TALK, "name": "Whispers", "factor": 2}
+    sim = Simulation.from_scenario(
+        parse_scenario(_broken(lambda s: s["pressures"].update(weak=weak)))
+    )
+    sim.press("bad_harvest_talk", days=5, why="x")
+    with pytest.raises(ActionError, match="too weak"):
+        sim.press("weak", days=9, why="x")
+    sim.step(5)
+    sim.press("weak", days=9, why="x")
+
+
+def test_what_people_hoard_is_not_for_sale():
+    sim = town()
+    sim.step(20)
+    on_offer = sim.world.stats[-1].market[Asset.FOOD].supply
+    assert on_offer > 0
+    sim.press("bad_harvest_talk", days=9, why="x")
+    with pytest.raises(ActionError):
+        sim.buy("food", on_offer)
+
+
+def test_a_rumour_needs_buyers_to_have_asked_for_more():
+    sim = town()
+    sim.step(30)
+    sim.world.modifiers.add(hoarding("food", 3, 9, 28))  # added late, so nobody ever acted on it
+    sim.world.tick = 29  # as when a contract is posted
+    walk = causes._Walk(sim.world, base_tick=25, since=28)
+    assert causes._hoarding(walk, Asset.FOOD) == [] and walk.chain == []
+
+
+# What it costs
+
+
+def test_a_rumour_costs_the_days_of_use_people_put_by():
+    sim = town()
+    price = sim.story_desk()["pressures"]["bad_harvest_talk"]
+    # People keep 2 to 5 days of food, 3.5 on average, and want four times that on top: 14 days.
+    assert price["most_points"] == 14
+    talk = sim.world.config.story.pressures["bad_harvest_talk"]
+    assert story.cost(sim.world, talk, 20, 0.5) == 7
+    assert story.cost(sim.world, talk, 10) == 10  # never more than ten days with no harvest
+
+
+def test_a_rumour_about_equipment_counts_how_long_a_spare_lasts():
+    rust = {**TALK, "good": "tools", "factor": 2, "days": [1, 20]}
+    raw = _broken(lambda s: s["pressures"].update(rust=rust))
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    rust = sim.world.config.story.pressures["rust"]
+    assert story.cost(sim.world, rust, 20) == 10  # one more tool each, at a tenth a day
+    sim.press("rust", days=9, why="x")
+
+
+def test_a_rumour_too_weak_to_act_on_is_refused_and_costs_nothing():
+    raw = _broken(lambda s: s["pressures"].update(rust={**TALK, "good": "tools"}))
+    sim = Simulation.from_scenario(parse_scenario(raw))
+    with pytest.raises(ActionError, match="too weak"):
+        sim.press("rust", days=9, strength=0.4, why="x")  # 1.8 tools: still one spare
+    assert sim.story() == [] and sim.story_desk()["points"] == 20
+    assert sim.world.modifiers.shocks == []
+
+
+@pytest.mark.parametrize(
+    "change, problem",
+    [
+        ({"good": None}, "needs a good"),
+        ({"good": "moonbeams"}, "good"),
+        ({"good": "coin"}, "coin is not a good"),
+        ({"factor": 0.5}, "more than 1"),
+        ({"factor": 11}, "at most 10"),
+        ({"factor": 1.1}, "too weak"),  # nobody keeps more than five days of food
+        ({"good": "tools", "factor": 1.5}, "too weak"),  # one spare tool stays one
+        ({"site": "farms"}, "not at one place"),
+        ({"effect": "transport_capacity"}, "only hoarding is about a good"),
+    ],
+)
+def test_bad_rumours_are_refused_everywhere(change, problem):
+    table = {k: v for k, v in {**TALK, **change}.items() if v is not None}
+    with pytest.raises(ConfigError, match=problem):
+        parse_scenario(_broken(lambda s: s["pressures"].update(talk=table)))
+    days = table.pop("days")[1]
+    raw = load_raw(SCENARIOS / "baseline.toml")
+    raw["shocks"] = [{**table, "start": 1, "duration": days}]
+    with pytest.raises(ConfigError, match=problem):
+        parse_scenario(raw)
+    sim = Simulation.from_scenario(SCENARIOS / "baseline.toml")
+    with pytest.raises(ActionError):
+        sim.shock(duration=days, **table)
+    assert sim.world.modifiers.shocks == [] and sim.world.actions == []
+
+
+def test_a_rumour_about_something_nobody_keeps_is_refused():
+    raw = _broken(lambda s: s["pressures"].update(talk={**TALK, "good": "feathers"}))
+    raw["goods"]["feathers"] = {"base_price": 2, "price_floor": 0.5, "price_ceiling": 2}
+    with pytest.raises(ConfigError, match="nobody here keeps any feathers"):
+        parse_scenario(raw)
+
+
+def test_a_game_or_a_world_file_can_start_one_too(tmp_path):
+    raw = load_raw(SCENARIOS / "baseline.toml")
+    talk = {k: v for k, v in TALK.items() if k != "days"}
+    raw["shocks"] = [{**talk, "start": 3, "duration": 9}]
+    cfg = parse_scenario(raw)
+    assert parse_scenario(to_dict(cfg)) == cfg
+    sim = Simulation.from_scenario(cfg)
+    sim.step(5)
+    sim.shock("hoarding", 2, 4, "Whispers", good="tools")
+    sim.step(5)
+    assert [(s["name"], s["good"], s["ended"]) for s in sim.shocks()] == [
+        ("Talk", "food", None),
+        ("Whispers", "tools", 9),
+    ]
+    news = [e for e in sim.events() if e["type"] == "shock.started"]
+    assert [e["data"]["good"] for e in news] == ["food", "tools"]
+    loaded = Simulation.load(sim.save(tmp_path / "talk.json"))
+    assert loaded.world.state_hash() == sim.world.state_hash()
+
+
+def test_the_rumours_good_is_saved_with_the_world():
+    cfg = load_scenario(TOWN)
+    assert parse_scenario(to_dict(cfg)) == cfg
+    assert to_dict(cfg)["story"]["pressures"]["bad_harvest_talk"]["good"] == "food"

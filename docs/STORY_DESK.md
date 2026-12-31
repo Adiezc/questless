@@ -5,11 +5,13 @@ can't decide what happens because of it. The engine works out who goes short, wh
 which quests appear, and players decide the rest.
 
 This is a first version of idea W17 in [WORLDS.md](WORLDS.md). There are two worked examples, a
-fantasy town and a space station:
+fantasy town and a space station, each with a disaster and a rumour to try:
 
 ```bash
 uv run questless run scenarios/storytellers_town.toml --story scenarios/stories/first_frost.toml
+uv run questless run scenarios/storytellers_town.toml --story scenarios/stories/loose_talk.toml
 uv run questless run scenarios/storytellers_station.toml --story scenarios/stories/long_dark.toml
+uv run questless run scenarios/storytellers_station.toml --story scenarios/stories/false_alarm.toml
 ```
 
 ## The world says what a storyteller may do
@@ -31,14 +33,47 @@ factor = 0.4         # what is left of the harvest at full strength
 days = [10, 30]      # shortest and longest it may last
 ```
 
-`effect` is `site_output`, for what one place produces, or `transport_capacity`, for how much the
-roads (or shuttles, or canals) carry. A `factor` above 1 is a gift, such as a good harvest. The
-defaults are `refill = 0`, `most_saved` equal to the budget, and `at_once = 1`.
+`effect` is `site_output`, for what one place produces, `transport_capacity`, for how much the roads
+(or shuttles, or canals) carry, or `hoarding`, for a [rumour](#spread-a-rumour). For the first two,
+a `factor` above 1 is a gift, such as a good harvest. The defaults are `refill = 0`, `most_saved`
+equal to the budget, and `at_once = 1`.
 
 **One point is one place at a standstill for one day.** The engine works out the price, so nobody can
 call a disaster cheap. A winter that takes 60% of the harvest for 20 days costs 0.6 × 20 = 12
 points. The road counts once for every place whose goods travel on it, and stopping the place the
 haulers work from counts as stopping the road too. Gifts cost points as well.
+
+## Spread a rumour
+
+A rumour changes nothing except what people want. Word goes round that something will run short, and
+everyone who uses it tries to keep more than usual.
+
+```toml
+[story.pressures.bad_harvest_talk]
+name = "Talk of a bad harvest"
+effect = "hoarding"
+good = "food"
+factor = 5           # people try to keep five times what they usually do (more than 1, up to 10)
+days = [5, 20]
+```
+
+The engine doesn't ask whether the rumour is true, and doesn't tell players. They can find out, because
+the evidence behind a quest shows what was measured. If only the talk is behind a food shortage, it
+says how much of what buyers asked for was only to put by, and says nothing of a failed harvest. If the harvest
+failed as well, it says both.
+
+**A rumour costs one point for each day's use of the good that people try to put by.** In the example
+town people keep 3.5 days of food on average. Wanting five times that is 14 days extra, so 14 points.
+It never costs more than one point for each day it runs. People want whole units, rounded down, so a
+strength just under 1 can buy a little less than it costs. If two rumours about the same good run at
+once, people act on the stronger one, and each is charged in full.
+
+**A rumour from the desk may last at most 20 days.** The price counts only what people put by. They also
+keep money aside for it and buy less of everything else. In a test where talk of a bad harvest ran for 40
+days, that slowed the whole town and caused far more quests than the points paid for.
+
+When the talk dies down, people sell what they no longer want. Quests ask for what people normally keep,
+not for what they would like to hoard.
 
 ## The storyteller writes a plan
 
@@ -69,7 +104,7 @@ sim.story_effect()                  # the same run with and without the story
 
 ## What the engine guarantees
 
-- **A pressure only changes how much gets made or moved.** It moves no coin or goods, sets no price and
+- **A pressure only changes how much gets made or moved, or how much people try to keep.** It moves no coin or goods, sets no price and
   posts no quest.
 - **It can't be changed or withdrawn** once it has begun.
 - **It never passes its published strength.** The same pressure can't run twice at once. Two
@@ -107,6 +142,28 @@ It's one pair of runs per seed, and tiny changes move quests around, so read lar
 not small ones. If a player acted on a quest the story caused, that action has nothing to act on
 without the story, and `player_actions_lost` counts it.
 
+### What rumours did
+
+Each rumour ran at full strength from day 20 to 39. The same seeds and length as above:
+
+| World and story | Quests | Quests that name the rumour | Days people spent without the staple |
+|---|---|---|---|
+| Town, *Loose Talk*, nothing wrong with the harvest | 2.2, against 0.2 without it | 1.9 | 79, against 107 |
+| Station, *False Alarm*, no leak | 14.6, against 0.3 without it | 0 | 83, against 52 |
+
+Three things came out of the rules that nobody wrote:
+
+- **A false rumour can leave a town better fed.** While the talk lasted, people went without food for 16
+  to 39 days between them, in a stretch where nobody would have. But it left them with fuller cellars, and
+  over the whole run 8 of the 10 towns went hungry less than without it.
+- **A true one is far worse.** A 13-day winter by itself cost 204 days without food. With the same talk on top it
+  was 641. When food is short the market shares it equally among everyone who asks, and people with a week's
+  food at home kept asking.
+- **On the station the air held out, and the workshops didn't.** Nobody went without oxygen while the rumour
+  ran. People spent their money on it and had less for ore and parts. The quests came after it was over,
+  from day 44 on, nearly all for those and for shield cells. The engine can't trace a link that long, so
+  none of them names the rumour, and only the comparison shows it.
+
 ## Finding the true stories
 
 The best material may be something nobody planned. This lists a run's ten most dramatic true stories,
@@ -143,7 +200,9 @@ Three phrases are careful on purpose:
 
 ## What this version doesn't do
 
-- Pressures change output and transport only. A stranger with a claim, or a rumour, needs new rules.
+- A stranger with a claim needs new rules.
+- Everyone hears a rumour on the same day and believes it equally. Word that travels from person to person, and
+  people who doubt it, are planned as [M49](ROADMAP.md).
 - Tales come only from quests. Bank failures, rivalries and people's fortunes aren't in them yet.
 - There's one budget per world, not one per storyteller.
 - The dashboard has no story controls yet.
