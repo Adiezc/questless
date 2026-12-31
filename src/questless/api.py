@@ -36,8 +36,8 @@ from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
 from questless.charter import GUILD_TERMS
 from questless.config import ConfigError, ScenarioConfig, load_scenario
-from questless.contracts import causes
-from questless.contracts.model import Contract, Status
+from questless.contracts import cases, causes
+from questless.contracts.model import Contract, ContractKind, Status
 from questless.contracts.provenance import series, verify, verify_chain
 from questless.contracts.summary import summarise
 from questless.events import EventLog, visible
@@ -51,6 +51,9 @@ from questless.sim.ledger import Asset
 from questless.sim.roads import ROAD_ACTIONS
 from questless.sim.world import World, build_world
 from questless.tales import Tale, tales
+
+# What people keep to themselves in a world with ``[theft]``.
+_PRIVATE = frozenset({"state", "coin", "goods", "at_site", "hunger", "needs"})
 
 
 class UnknownIdError(KeyError):
@@ -314,6 +317,24 @@ class Simulation:
     def guard(self, contract_id: str, hands: int) -> int:
         """On a guard job, lead this many armed hands from today. Returns how many can set out."""
         return self.act("guard", contract_id=contract_id, hands=hands)
+
+    def look_into(self, contract_id: str, lead: str) -> Any:
+        """On an investigation, follow one lead: "trade", "hunger", "market", "tools" or "name". One
+        a day, and each takes a share off the pay. Returns what is true of the thief."""
+        return self.act("look_into", contract_id=contract_id, lead=lead)
+
+    def accuse(self, contract_id: str, npc_id: str) -> bool:
+        """End an investigation by naming one of its ``suspects``. Returns whether it was them."""
+        return self.act("accuse", contract_id=contract_id, npc_id=npc_id)
+
+    def suspects(self, contract_id: str) -> list[dict[str, Any]]:
+        """Whom an investigation hasn't ruled out yet, with what each lead would say of them. Empty
+        once it's closed, and for other jobs."""
+        c = self.contract(contract_id)
+        if c.kind is not ContractKind.INVESTIGATE or not c.live:
+            return []
+        left = cases.suspects(self.world, c)
+        return [{"id": p, "full_name": self.world.npcs[p].name, **f} for p, f in left.items()]
 
     def shock(
         self,
@@ -771,7 +792,9 @@ class Simulation:
             raise UnknownIdError(f"unknown npc {npc_id!r}") from None
 
         ledger = self.world.ledger
-        return {
+        # Where people steal, whose cupboard filled up overnight would give the thief away.
+        hidden = self.world.config.theft is not None
+        seen = {
             "id": n.id,
             "name": n.name,
             "profession": str(n.profession),
@@ -789,6 +812,7 @@ class Simulation:
             "traits": dataclasses.asdict(n.traits),
             "needs": {str(g): d for g, d in n.unmet_streak.items()},
         }
+        return {k: None if hidden and k in _PRIVATE else v for k, v in seen.items()}
 
     def guild(self, guild_id: str) -> dict[str, Any]:
         try:

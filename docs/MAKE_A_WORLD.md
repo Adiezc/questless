@@ -25,6 +25,7 @@ uv run questless run scenarios/reactor_failure.toml --days 40     # the same sta
 | `[guilds.<name>]` | A group of professions that pools money and posts quests for its members. |
 | `[institutions.<name>]` | A bank, court, university or mixture, built from a charter: see [INSTITUTIONS.md](INSTITUTIONS.md). |
 | `[quests]` | More kinds of job, such as guarding the road: see [QUESTS.md](QUESTS.md). |
+| `[theft]` | Hungry people may steal food at night: see [QUESTS.md](QUESTS.md#investigate-a-theft). |
 | `[story]` | What a storyteller may do to this world, and how much of it: see [STORY_DESK.md](STORY_DESK.md). |
 | `[steering]` | Who decides which of those happen: a studio, a game master, a vote, anyone or chance. It can also let players vote on taxes and laws. See [STEERING.md](STEERING.md). |
 | `[players]` | Opens the world to several people, each with their own coin and jobs: see [SHARED_WORLDS.md](SHARED_WORLDS.md). |

@@ -21,25 +21,64 @@ class GuardTerms:
 
 
 @dataclass(frozen=True)
+class InvestigateTerms:
+    """Find out who stole (``questless.contracts.cases``). Needs a world with ``[theft]``."""
+
+    coin: int = 100  # paid for the right name, before what the leads take off
+    fade: float = 0.15  # share of it that each lead followed takes off
+    thefts: int = 2  # one is posted once people were robbed this often...
+    days: int = 7  # ...in this many days
+    suspects: int = 3  # fewest suspects there must be
+
+
+@dataclass(frozen=True)
 class QuestsConfig:
     guard: GuardTerms | None = None
+    investigate: InvestigateTerms | None = None
 
 
 def parse_quests(table: Any) -> QuestsConfig:
-    from questless.config import ConfigError, _at_least, _keys, _pos_int
+    from questless.config import ConfigError, _keys
 
-    _keys(table, "quests", required=set(), optional={"guard"})
+    kinds = {"guard": _guard, "investigate": _investigate}
+    _keys(table, "quests", required=set(), optional=set(kinds))
     if not table:
         raise ConfigError("quests: say which kinds this world has, such as [quests.guard]")
-    v = _filled(table["guard"], "quests.guard", GuardTerms())
+    chosen: dict[str, Any] = {kind: kinds[kind](terms) for kind, terms in table.items()}
+    return QuestsConfig(**chosen)
+
+
+def _guard(table: Any) -> GuardTerms:
+    from questless.config import ConfigError, _at_least
+
+    v = _filled(table, "quests.guard", GuardTerms())
     pay = _at_least(v["pay"], 0.0, "quests.guard.pay")
     if not 0 < pay <= 1:
         raise ConfigError("quests.guard.pay: must be above 0 and at most 1")
-    counts = {k: _pos_int(v[k], f"quests.guard.{k}") for k in ("days", "hands", "hold")}
-    for key, most in (("days", 30), ("hands", 50), ("hold", 1000)):
-        if counts[key] > most:
-            raise ConfigError(f"quests.guard.{key}: must be at most {most}")
-    return QuestsConfig(guard=GuardTerms(pay=pay, **counts))
+    return GuardTerms(pay=pay, **_counts(v, "quests.guard", days=30, hands=50, hold=1000))
+
+
+def _investigate(table: Any) -> InvestigateTerms:
+    from questless.config import ConfigError, _at_least
+
+    v = _filled(table, "quests.investigate", InvestigateTerms())
+    fade = _at_least(v["fade"], 0.0, "quests.investigate.fade")
+    if fade >= 0.2:  # there are five leads
+        raise ConfigError("quests.investigate.fade: must be below 0.2, or five leads leave no pay")
+    counts = _counts(v, "quests.investigate", coin=1_000_000, thefts=100, days=30, suspects=1000)
+    if counts["suspects"] < 2:
+        raise ConfigError("quests.investigate.suspects: must be at least 2")
+    return InvestigateTerms(fade=fade, **counts)
+
+
+def _counts(values: Mapping[str, Any], where: str, **most: int) -> dict[str, int]:
+    from questless.config import ConfigError, _pos_int
+
+    counts = {k: _pos_int(values[k], f"{where}.{k}") for k in most}
+    for key, limit in most.items():
+        if counts[key] > limit:
+            raise ConfigError(f"{where}.{key}: must be at most {limit:,}")
+    return counts
 
 
 def _filled(table: Any, where: str, usual: Any) -> dict[str, Any]:

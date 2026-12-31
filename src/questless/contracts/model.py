@@ -6,9 +6,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from questless.contracts.provenance import Evidence, Provenance
 from questless.sim.ledger import Asset
+
+if TYPE_CHECKING:
+    from questless.contracts.cases import Case
 
 
 class ContractKind(StrEnum):
@@ -17,6 +21,7 @@ class ContractKind(StrEnum):
     TOWN_SUPPLY = "town_supply"  # the town pools its guards' needs into one contract
     TRANSPORT = "transport"  # goods stuck at production sites must be hauled to market
     GUARD = "guard"  # keep robbers off goods on their way to market (contracts/guarding.py)
+    INVESTIGATE = "investigate"  # find out who stole (contracts/cases.py)
 
     @property
     def sort(self) -> str:
@@ -50,7 +55,7 @@ class Contract:
     good: Asset
     qty: int
     # Who receives the goods: {npc_id: qty}. For transport, whose goods get hauled,
-    # and for a guard job, whose goods are at risk.
+    # for a guard job, whose goods are at risk, and for an investigation, who was robbed.
     beneficiaries: dict[str, int]
     reward: int  # coin held in escrow while live
     rep_reward: int
@@ -85,6 +90,8 @@ class Offer:
     rep_reward: int
     chain: list[Evidence]
     reason: str
+    progress: dict = field(default_factory=dict)  # as the job begins
+    case: Case | None = None  # what lies behind an investigation
 
     @property
     def key(self) -> tuple[str, str, str]:

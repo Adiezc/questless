@@ -42,6 +42,8 @@ _CONTRACT = {
 }
 
 
+_HOW = ("kept", "named")  # what else to tell of a finished job, beside the pay
+
 # What only the player it happened to may see, in a shared world.
 PRIVATE = frozenset({"player.bought", "player.sold", "caravan.ordered", "caravan.arrived"})
 PRIVATE |= {"player.left", "player.arrived"}
@@ -170,10 +172,19 @@ class EventLog:
             )
             if "paid" in c.outcome:  # it can end by itself at night
                 earned = c.outcome["paid"]
-                paid = {"paid": earned, "kept": c.outcome["kept"]}
+                paid = {"paid": earned, **{k: v for k, v in c.outcome.items() if k in _HOW}}
             who = world.display_names().get(c.requester, c.requester)
             guarded = "guarding " if c.kind is ContractKind.GUARD else ""
             job = f"{c.id} ({guarded}{c.qty} {_words(str(c.good))} for {who})"
+            if c.kind is ContractKind.INVESTIGATE:
+                job = f"{c.id} (who stole from {world.npcs[next(iter(c.beneficiaries))].name})"
+                blamed = c.outcome.get("named") or c.outcome.get("accused")
+                name = world.npcs[blamed].name if blamed else ""
+                if "named" in c.outcome:
+                    text = f"{{who}} found out {{job}}: it was {name}. That paid {{paid}} coin."
+                elif blamed:
+                    text = f"{{who}} blamed {name} on {{job}}, and it wasn't them."
+                    paid = {"accused": blamed}
             if c.status is Status.CANCELLED and world.quiet is not None:
                 text = "{job} was withdrawn: the town has gone quiet."
             if "kept" in c.outcome and c.outcome["kept"] < c.qty:
@@ -239,6 +250,9 @@ class EventLog:
 
     def _day(self, world: World) -> None:
         stats = world.stats[-1]
+        for t in stats.stolen:
+            text = f"{t.qty} {_words(str(t.good))} went missing from {world.npcs[t.victim].name}."
+            self._add(stats.tick, "theft", t.victim, text, good=str(t.good), qty=t.qty)
         self._add(
             stats.tick,
             "day.ended",

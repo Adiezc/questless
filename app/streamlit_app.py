@@ -20,6 +20,7 @@ import streamlit as st
 
 from questless import Simulation
 from questless.audit import NotReplayable
+from questless.contracts.cases import LEADS
 from questless.contracts.model import SUPPLIES, ContractKind, Status
 from questless.player import ActionError, Quote, quote_buy, quote_caravan
 from questless.sim.entities import Site
@@ -69,6 +70,7 @@ KIND_LABEL = {
     ContractKind.TOWN_SUPPLY: ("Town order", ":material/shield:"),
     ContractKind.TRANSPORT: ("Transport job", ":material/local_shipping:"),
     ContractKind.GUARD: ("Guard job", ":material/swords:"),
+    ContractKind.INVESTIGATE: ("Investigation", ":material/search:"),
 }
 EVIDENCE_GROUP = {
     "shock": ("root", "Root cause"),
@@ -201,6 +203,8 @@ def quest_title(c) -> str:
         return f"Haul {good.lower()} to market"
     if c.kind is ContractKind.GUARD:
         return f"Guard {good.lower()} on the road"
+    if c.kind is ContractKind.INVESTIGATE:
+        return f"Find who stole {good.lower()}"
     return f"{good} for {requester_label(c).split(',')[0]}"
 
 
@@ -653,6 +657,36 @@ with why_col:
                     args=(s.guard, c.id, int(hands)),
                     kwargs={"success": "{result} can set out today."},
                 )
+            elif c.kind is ContractKind.INVESTIGATE:
+                left = s.suspects(c.id)
+                st.markdown(
+                    f"**{len(left)}** suspects left. Naming the right one pays "
+                    f"{s.quote(c.id).profit} coin today; each lead takes a share off. "
+                    f"Deadline: day {c.deadline_tick}."
+                )
+                st.dataframe(pd.DataFrame(left).drop(columns="id"), hide_index=True)
+                unknown = [k for k in LEADS if k not in c.progress["leads"]]
+                lead = st.selectbox(
+                    "A lead to follow", unknown, None, LEADS.get, key=f"lead-{c.id}"
+                )
+                st.button(
+                    "Look into it",
+                    disabled=lead is None,
+                    icon=":material/search:",
+                    on_click=act,
+                    args=(s.look_into, c.id, lead),
+                    kwargs={"success": "You found out: {result}"},
+                )
+                who = {x["id"]: x["full_name"] for x in left}
+                named = st.selectbox("Who did it?", who, None, who.get, key=f"accuse-{c.id}")
+                st.button(
+                    "Accuse them",
+                    disabled=named is None,
+                    icon=":material/gavel:",
+                    on_click=act,
+                    args=(s.accuse, c.id, named),
+                    kwargs={"success": "Was it them? {result}"},
+                )
             else:
                 st.markdown(
                     f"You hold **{held}/{c.qty}** {charts.label(good).lower()}. "
@@ -687,6 +721,7 @@ with why_col:
             with st.container(horizontal=True, gap="small"):
                 st.button(
                     "Deliver",
+                    disabled=c.kind is ContractKind.INVESTIGATE,  # it ends with a name
                     type="primary",
                     icon=":material/inventory_2:",
                     on_click=act,
@@ -793,9 +828,9 @@ with npcs_tab:
                 "Name": info["name"],
                 "Profession": charts.label(info["profession"]).lower(),
                 "Guild": info["guild"] or "",
-                "State": info["state"].replace("_", " "),
+                "State": (info["state"] or "").replace("_", " "),
                 "Coin": info["coin"],
-                **{charts.label(g): info["goods"].get(str(g), 0) for g in s.world.goods},
+                **{charts.label(g): (info["goods"] or {}).get(str(g)) for g in s.world.goods},
                 "Equipment": info["equipment_condition"],
                 f"Days {names()['hungry']}": info["hunger"],
             }

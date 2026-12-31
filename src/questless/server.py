@@ -219,6 +219,7 @@ class Place:
                 **self._contract(c, self._view(who)),
                 "summary": self.sim.summarise(c.id),
                 "why": self.hub.explain(self, c.id),
+                **({"suspects": s} if (s := self.sim.suspects(c.id)) else {}),
                 **self.sim.lineage(c.id),
             }
 

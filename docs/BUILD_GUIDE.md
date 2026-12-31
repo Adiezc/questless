@@ -108,6 +108,7 @@ src/questless/
     shocks.py          time-windowed modifiers on sites and transport
     alloc.py           seeded fair splitting and rationing
     rng.py             named, seeded RNG streams
+    theft.py           hungry people who steal food at night
   contracts/
     model.py           Contract, ContractKind, Status
     needs.py           NeedTracker: how long each need has gone unmet
@@ -116,6 +117,8 @@ src/questless/
     provenance.py      Evidence, TEMPLATES, METRICS, measure(), verify()
     causes.py          the bounded causal walk back to root causes
     guarding.py        guard jobs: when one is posted, a day on the road, the pay
+    cases.py           investigations: suspects, leads, naming the thief
+    paying.py          who pays for such jobs, and paying them out
   player.py            player actions (ACTIONS registry), ActionError
   persistence.py       save = scenario + action log + state hash; load = replay + hash check
   metrics.py           timeseries for charts
@@ -134,7 +137,7 @@ tests/                 unit/, integration/, and the guarantee tests at the top l
 2. Players on guard feed and arm their hands, then transport (`transport.ship`).
 3. Town upkeep levy, then guard wages.
 4. Savings withdrawn, guild relief, then loans (before the market, so they buy food today).
-5. Market clearing and prices.
+5. Market clearing and prices, then thefts in the night (`theft.night`).
 6. Guild dues and treasury reports, then the institutions' evening: grants, repayments, wages,
    rulings, teaching, saving.
 7. `TickStats` appended (everything charts and `verify()` read), then failing institutions close.

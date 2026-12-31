@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from questless.contracts import guarding
+from questless.contracts import cases, guarding
 from questless.contracts.causes import build_chain
 from questless.contracts.model import SUPPLIES, Contract, ContractKind, Offer, Status
 from questless.contracts.needs import TRANSPORT, NeedState
@@ -149,6 +149,8 @@ class ContractBoard:
                 continue
             if world.tick >= c.deadline_tick:
                 self._close(world, c, Status.EXPIRED, report)
+            elif c.kind is ContractKind.INVESTIGATE:
+                continue  # what was done stays done
             elif c.status is Status.OPEN and _need_resolved(world, c, resolve_days):
                 self._close(world, c, Status.CANCELLED, report)
 
@@ -236,7 +238,11 @@ class ContractBoard:
     def generate(self, world: World, report: ContractTickReport) -> None:
         cfg = world.config.contracts
         live = len(self.live())  # counted once; only posting below changes it
-        cands: list[Candidate | Offer] = [*_candidates(world, self), *guarding.offers(world)]
+        cands: list[Candidate | Offer] = [
+            *_candidates(world, self),
+            *guarding.offers(world),
+            *cases.offers(world),
+        ]
         for cand in cands:
             if isinstance(cand, Candidate) and cand.covered_by and self._pool_gives_units(cand):
                 report.suppressed["covered_by_pool"] += 1
@@ -300,8 +306,11 @@ class ContractBoard:
             ),
             reason=offer.reason,
             parent_id=parent,
+            progress=offer.progress,
         )
         self.contracts[cid] = contract
+        if offer.case is not None and world.crime is not None:
+            world.crime.cases[cid] = offer.case
         return contract
 
     def _try_post(

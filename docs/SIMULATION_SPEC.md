@@ -163,6 +163,7 @@ The reward is escrowed before the contract is posted.
 - **caravan:** from outside stock at 1.25 × base price; arrives after 3 days.
 - **accept / deliver / abandon:** abandoning reopens the contract and costs reputation.
 - **guard:** on a guard job, how many armed hands to lead ([QUESTS.md](QUESTS.md)).
+- **look_into / accuse:** on an investigation, follow a lead or name the thief ([QUESTS.md](QUESTS.md)).
 - **shock:** starts today.
 - **found_guild / run_guild / close_guild:** a player's own guild ([GUILDS.md](GUILDS.md)).
 - **found / support / rescue / close / take_post / leave_post / decide:** institutions ([INSTITUTIONS.md](INSTITUTIONS.md)).

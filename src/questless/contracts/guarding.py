@@ -26,10 +26,11 @@ from typing import TYPE_CHECKING
 
 from questless.contracts.causes import RECENT_DAYS, ROBBED, raid_chain
 from questless.contracts.model import Contract, ContractKind, Offer, Status
-from questless.contracts.provenance import Evidence, measure
+from questless.contracts.paying import decision, pay_out, payer
+from questless.contracts.provenance import measure
 from questless.sim import players
 from questless.sim.alloc import allocate
-from questless.sim.entities import ESCROW, TOWN, Role, guild_account
+from questless.sim.entities import TOWN, Role, guild_account
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
@@ -79,33 +80,14 @@ def _offer(world: World, good: Asset, terms: GuardTerms) -> Offer | None:
     guild = world.guilds.get(guild_ids.pop() or "") if len(guild_ids) == 1 else None
     if guild is not None and not guild.is_open:
         guild = None
-    payers = []
-    if guild is not None:
-        held = world.ledger.balance(guild.account, Asset.COIN)
-        payers.append((guild.account, int(held * guild.policy.max_contract_share)))
-    if not world.below_reserve():
-        share = world.config.contracts.town_max_share
-        payers.append((TOWN, int(world.ledger.balance(TOWN, Asset.COIN) * share)))
-    # The first who can pay for everything, or else whoever can pay for most.
-    funder, cap = next(
-        (p for p in payers if p[1] >= wanted * each),
-        max(payers, key=lambda p: p[1], default=(TOWN, 0)),
-    )
+    funder, cap = payer(world, guild, wanted * each)
     qty = min(wanted, int(cap // each))
     reward = min(round(qty * each), cap)
     requester = guild_account(guild.id) if guild is not None else TOWN
     since = _since(world, good, crews)
     chain = []
     if qty > 0:
-        paid = Evidence(
-            world.tick,
-            "funding_decision",
-            funder,
-            "escrowed_coin",
-            reward,
-            threshold=cap,
-            baseline=world.ledger.balance(funder, Asset.COIN),
-        )
+        paid = decision(world, funder, cap, reward)
         chain = raid_chain(world, good, since, crews, paid)
     return Offer(
         kind=ContractKind.GUARD,
@@ -322,10 +304,7 @@ def finish(world: World, c: Contract) -> int:
     if not kept:
         raise ValueError(f"you haven't kept any {c.good} safe yet")
     pay = c.reward * kept // c.qty
-    world.ledger.transfer(ESCROW, holder, Asset.COIN, pay, tick=world.tick, reason=c.id)
-    world.ledger.transfer(
-        ESCROW, c.funder, Asset.COIN, c.reward - pay, tick=world.tick, reason=f"refund {c.id}"
-    )
+    pay_out(world, c, pay)
     c.status, c.closed_tick = Status.FULFILLED, world.tick
     c.progress["hands"] = c.progress["out"] = 0
     c.outcome = {
