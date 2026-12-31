@@ -1,0 +1,20 @@
+# A town cut off by bandits, where players vote on taxes and laws. Every law must say what it's for and
+# ends by itself, so people have to look at the result and vote again.
+# Expect: the same as bandits, until somebody proposes something and it carries.
+# See "Laws that say what they're for" in docs/STEERING.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "bandits.toml"
+name = "Proving Town"
+description = "Bandits on the road, and players whose laws need an aim, an end and a result."
+
+[steering.vote]
+voting_days = 3
+quorum = 3
+laws_end_within = 90
+
+[steering.vote.rules]
+"town.market_tax" = [0.0, 0.2]        # share of every sale; starts at 0.05
+"town.upkeep_exempt" = [60, 200]      # coin nobody is taxed on; starts at 60
+"town.guard_wage" = [4, 12]           # starts at 7

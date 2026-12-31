@@ -72,7 +72,7 @@ costs `min(days, strength × (factor - 1) × usual stock ÷ daily use)`. Rules i
 [STORY_DESK.md](STORY_DESK.md). A `[steering]` table says who may use `press`. Votes that carried and
 the day's dice are applied at the start of the day's tick, votes first. A vote can also change one of
 the rules in `[steering.vote.rules]`, from that tick on; the save keeps the rules the world began with
-and the vote in its log. Rules in
+and the vote in its log. A law with an end is put back as the day after its last one runs, once that day's votes are applied. Rules in
 [STEERING.md](STEERING.md).
 
 ## Hoarding

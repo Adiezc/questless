@@ -289,13 +289,20 @@ def _without_shocks(
 
 
 def _replay_lenient(
-    real: World, config: ScenarioConfig, actions: list[dict[str, Any]], until: int
+    real: World,
+    config: ScenarioConfig,
+    actions: list[dict[str, Any]],
+    until: int,
+    prepare: Callable[[World], None] | None = None,
 ) -> tuple[World, list[int], list[int]]:
     """``persistence.replay`` for a counterfactual. Contract ids are sequential, so once a shock
     is gone the same id names a different contract: an action on a contract is redirected to the
     counterfactual contract with the same need posted on the same day. Returns the world and the
-    ticks of dropped actions (no such contract) and rejected ones (the world refused them)."""
+    ticks of dropped actions (no such contract) and rejected ones (the world refused them).
+    ``prepare`` is called with the new world before anything happens in it."""
     world = build_world(config)
+    if prepare is not None:
+        prepare(world)
     world.steers_itself = False  # its votes and dice are in the log; a removed one must stay out
     by_tick: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in actions:

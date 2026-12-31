@@ -660,6 +660,8 @@ def _print_rules(sim: Simulation) -> None:
     print(f"Rules changed by vote: {len(seen['rule_changes']) or 'none'}")
     for c in seen["rule_changes"]:
         print(f"  Day {c['day']}: {c['text']} Proposed by {c['by']}: {c['why']}")
+    for law in seen["laws"]:
+        print(f"  {law['proposal']} ({law['status'].replace('_', ' ')}): {law['result']}")
     print()
 
 
