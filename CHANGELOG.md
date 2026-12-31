@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Realms: several towns that trade by road. A realm file lists towns, each any world file with changes, and
+  the roads between them. On each road a trading house buys where a good is cheap and sells where it's dear,
+  and towns can pool part of their taxes. `questless.Realm` in Python, and `questless run three_valleys`.
+  New realms: `three_valleys.toml` and `two_stations.toml`. Guide and test results: [docs/REALMS.md](docs/REALMS.md).
+  Worlds on their own keep their state hashes.
 - Laws that say what they're for. A proposal to change a rule can carry an aim, such as at most 5% of people
   going hungry, and a number of days. It ends by itself, the world publishes the figures before and
   during, and `Simulation.law_effect()` replays the run without it to ask whether it was the law. A world can

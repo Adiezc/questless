@@ -12,7 +12,8 @@ the original design; the differences are listed at the end.
   `outside` (the next town); `in_transit` (paid-for caravan goods).
 - **Operations:** `transfer`, `produce` (goods only), `consume` (goods only), and genesis.
 - **Invariant, checked every tick:** for every asset, `sum(balances) == genesis + produced -
-  consumed`. Coin supply is fixed. No balance is ever negative.
+  consumed`. Coin supply is fixed. No balance is ever negative. A town in a [realm](REALMS.md) adds
+  what arrived by road and subtracts what left, and the realm checks that the two match everywhere.
 
 ## NPCs and production
 

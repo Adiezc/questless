@@ -9,6 +9,7 @@ questless run scenarios/drought.toml --days 60 --json
 questless run scenarios/drought.toml --tales          # its most dramatic true stories
 questless run scenarios/drought.toml --causes         # and which shocks each one needed
 questless run scenarios/storytellers_town.toml --story scenarios/stories/first_frost.toml
+questless run three_valleys                           # a realm of several towns that trade
 questless run scenarios/baseline.toml --save saves/base.json
 questless replay saves/base.json                      # rebuild and verify a save
 questless diff --base origin/main                     # economy impact of your changes
@@ -36,8 +37,11 @@ from pathlib import Path
 
 from questless import __version__, bugreport, bundled, starter
 from questless.api import Simulation
+from questless.config import ConfigError, read_toml
 from questless.persistence import ReplayMismatch
 from questless.player import ActionError
+from questless.realm import FORMAT as REALM_FORMAT
+from questless.realm import Realm
 from questless.story import PlannedPress, StoryPlan, load_plan
 
 # What an unreadable, malformed or wrong kind of input file raises while it is loaded.
@@ -440,7 +444,71 @@ def _repro(args: argparse.Namespace) -> int:
     return {bugreport.REPRODUCED: 1, bugreport.REPLAY_MISMATCH: 2}.get(outcome.status, 0)
 
 
+def _is_realm(name: str) -> bool:
+    path = Path(name)
+    if not path.is_file():
+        return name in bundled.realms() and name not in bundled.scenarios()
+    try:
+        return "realm" in read_toml(path)
+    except ConfigError:
+        return False  # reading it as a world says what's wrong
+
+
+def _run_realm(args: argparse.Namespace) -> int:
+    if args.story or args.tales or args.causes:
+        print("--story, --tales and --causes don't work with a realm yet", file=sys.stderr)
+        return 2
+    try:
+        realm = Realm.from_file(args.scenario, seed=args.seed)
+    except BAD_INPUT as exc:
+        return _bad_input(args.scenario, exc)
+    days = args.days if args.days is not None else realm.config.days
+    started = time.perf_counter()
+    realm.step(days)
+    elapsed = time.perf_counter() - started
+    if args.save:
+        realm.save(args.save)
+    if args.json:
+        data = {"realm": realm.config.name, "seed": realm.config.seed, **realm.summary()}
+        print(json.dumps({**data, "runtime_s": round(elapsed, 3)}, indent=2))
+        return 0
+    cfg = realm.config
+    print(f"Questless · {cfg.name} · seed {cfg.seed} · {days} days in {elapsed:.2f}s")
+    if cfg.description:
+        print(cfg.description)
+    for s in cfg.shocks:
+        print(
+            f"  road: {s.name} ({s.route}), day {s.start}-{s.start + s.duration - 1}, x{s.factor}"
+        )
+    names = {t: c.name for t, c in cfg.towns.items()}
+    for town_id, town in realm.towns.items():
+        summary = town.summary()
+        print(
+            f"\n{names[town_id]}: {len(town.world.npcs)} people, {summary['hungry_npcs']} "
+            f"{cfg.towns[town_id].labels.hungry}, {len(town.contracts())} quests"
+        )
+        print("  prices: " + ", ".join(f"{_words(g)} {p:g}" for g, p in summary["prices"].items()))
+        for c in [] if args.brief else town.contracts():
+            print(f"  {c.id}  day {c.created_tick:>3}  {c.reason}  [{c.status.value}]")
+            for line in town.explain(c.id):
+                print(f"          · {line}")
+    print()
+    for (origin, to), load in sorted(realm.carried().items()):
+        goods = ", ".join(f"{q} {_words(g)}" for g, q in sorted(load.items()))
+        print(f"{names[origin]} sent {names[to]}: {goods}")
+    print("state hash:", realm.state_hash()[:16])
+    if args.save:
+        print("saved:", args.save)
+    return 0
+
+
+def _words(good: str) -> str:
+    return good.replace("_", " ")
+
+
 def _run(args: argparse.Namespace) -> int:
+    if _is_realm(args.scenario):
+        return _run_realm(args)
     try:
         sim = Simulation.from_scenario(args.scenario, seed=args.seed)
     except BAD_INPUT as exc:
@@ -720,6 +788,15 @@ def _demo(args: argparse.Namespace) -> int:
 def _replay(args: argparse.Namespace) -> int:
     started = time.perf_counter()
     try:
+        data = json.loads(Path(args.save).read_text())
+        if isinstance(data, dict) and data.get("format") == REALM_FORMAT:
+            realm = Realm.from_save(data)
+            print(
+                f"replayed {args.save}: day {realm.day}, {len(realm.towns)} towns, "
+                f"{len(realm.actions)} player actions, state hash {realm.state_hash()[:16]} "
+                f"verified in {time.perf_counter() - started:.2f}s"
+            )
+            return 0
         sim = Simulation.load(args.save)
     except ReplayMismatch as exc:
         print(f"replay FAILED: {exc}", file=sys.stderr)

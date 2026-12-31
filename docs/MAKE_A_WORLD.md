@@ -69,6 +69,11 @@ hungry = "without oxygen"      # "40% of ice miners went without oxygen"
 
 A few words are still fixed: money is "coin", imports are "caravans" and the market is "market".
 
+## Joining towns together
+
+Several worlds of yours can be the towns of one realm, with roads and trade between them:
+[REALMS.md](REALMS.md).
+
 ## Building from pieces
 
 A world can use institutions and crises that other people have written, and keeps their credit:

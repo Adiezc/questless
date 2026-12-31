@@ -844,8 +844,8 @@ region), `sim/ledger.py` (pooled accounts), `persistence.py`.
 
 | Task | Size | How |
 |---|---|---|
-| M34.1 Region model | L | `Region(id, places, npcs, market, prices, lod)`. The world holds regions; the tick loop runs each region's day in a fixed order (sorted ids), then delivers transit messages. |
-| M34.2 Transit ledger | M | Generalise `IN_TRANSIT`: every shipment is a message `(from, to, assets, arrive_tick)` held on a transit account. Global conservation = regions + transit. |
+| M34.1 Region model | L | `Region(id, places, npcs, market, prices, lod)`. The world holds regions; the tick loop runs each region's day in a fixed order (sorted ids), then delivers transit messages. **Built** for towns: each is a whole `World` with its own ledger, dice and log, and `questless.realm` moves them together ([REALMS.md](REALMS.md)). |
+| M34.2 Transit ledger | M | Generalise `IN_TRANSIT`: every shipment is a message `(from, to, assets, arrive_tick)` held on a transit account. Global conservation = regions + transit. **Built** as `Shipment`, with `arrive` and `leave` in each ledger. |
 | M34.3 Aggregate mode | L | Per region and profession group: total output from the group's capacity and inputs; consumption from population; one pooled account per group. Calibrate it so its daily aggregates match full mode's averages in the baseline. |
 | M34.4 Switching levels | M | Full → aggregate: move every NPC's holdings into the group pool (ledger transfers). Aggregate → full: split back with `alloc.split` by each NPC's last known share. Totals are exact by construction. |
 | M34.5 Dormant regions and fast-forward | M | Store the last tick; on wake-up, run the aggregate model for the missed days in one batch. |

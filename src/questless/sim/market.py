@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 from questless.config import hoarded
 from questless.sim import press
 from questless.sim.alloc import allocate, ration
-from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN
+from questless.sim.entities import MARKET, NPC, OUTSIDE, TOWN, trader_account
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
@@ -104,6 +104,30 @@ def _worth_buying(world: World, npc: NPC, good: Asset) -> bool:
         for out, inputs in pc.recipes.items()
         if good in inputs
     )
+
+
+def asks(world: World, asset: Asset) -> list[tuple[str, int]]:
+    """NPCs holding more ``asset`` than they want, with how many they would sell."""
+    offers = []
+    for npc in world.npcs_in_order():
+        surplus = world.ledger.balance(npc.account, asset) - stock_target(world, npc, asset)
+        if surplus > 0:
+            offers.append((npc.id, surplus))
+    return offers
+
+
+def bids(world: World, asset: Asset, price: int) -> list[tuple[str, int]]:
+    """NPCs below their stock target who would buy ``asset`` at ``price`` in today's market, with
+    how many units they can afford. Mirrors the market's bids, so the player can't sell anyone
+    something they wouldn't buy from another NPC."""
+    wants = []
+    for npc in world.npcs_in_order():
+        want = stock_target(world, npc, asset) - world.ledger.balance(npc.account, asset)
+        if want > 0 and _worth_buying(world, npc, asset):
+            bid = min(want, budget(world, npc, asset) // price)
+            if bid > 0:
+                wants.append((npc.id, bid))
+    return wants
 
 
 def clear(
@@ -238,6 +262,12 @@ def price_signal(
     return max(-1.0, min(1.0, flow + stock_weight * stock))
 
 
+def in_yards(world: World, good: Asset) -> int:
+    """Units that trading houses hold here. 0 outside a realm."""
+    houses = world.config.traders or ()
+    return sum(world.ledger.balance(trader_account(h), good) for h in houses)
+
+
 def _update_prices(
     world: World,
     reports: dict[Asset, MarketReport],
@@ -248,10 +278,13 @@ def _update_prices(
     alpha = mc.price_adjustment
     for good, r in reports.items():
         signal = price_signal(
-            r.supply,
+            # What trading houses have waiting is on offer too.
+            r.supply + in_yards(world, good),
             r.demand,
-            produced.get(good, 0),
-            consumed.get(good, 0),
+            # What came or went by road counts like making or using it, so a town fed by its
+            # neighbours isn't priced as if it were starving.
+            produced.get(good, 0) + world.came_in[good],
+            consumed.get(good, 0) + world.went_out[good],
             mc.target_cover_days,
             mc.stock_weight,
         )

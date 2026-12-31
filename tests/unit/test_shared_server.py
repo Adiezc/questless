@@ -211,6 +211,9 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
         assert table.act("ada", "buy", **args)[0] == 400
     shock = {"effect": "site_output", "site": "farms", "factor": 0.5, "duration": 5, "name": "x"}
     tries = {"join": {"player_id": "cy"}, "shock": shock, "change_rule": {"proposal": "P-0001"}}
+    tries["wagon_in"] = {"house": "a-b", "load": {"food": 9}}
+    tries["wagon_out"] = {"house": "a-b", "buy": {"food": 9}}
+    tries["fund"] = {"coin": 9}
     assert set(tries) == HOST_ONLY
     for action, args in tries.items():
         assert table.act("ada", action, **args)[0] in (400, 409), action

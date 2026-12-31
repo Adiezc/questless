@@ -276,7 +276,7 @@ reports each scenario against its targets across 10 seeds.
 
 ## Scope and limitations
 
-**What it is:** one settlement, 100 NPCs, a handful of goods, rule-based agents, a Streamlit dashboard and a
+**What it is:** one settlement of 100 NPCs, or [several towns that trade](docs/REALMS.md), a handful of goods, rule-based agents, a Streamlit dashboard and a
 Python API.
 
 **What it is not:** a finished game, an online multiplayer service, an LLM agent system, or a production-ready game
@@ -304,7 +304,7 @@ through Python or `questless serve`.
 
 Background reading: [blueprint](docs/BLUEPRINT.md) ·
 [bigger worlds](docs/WORLDS.md) · [linked worlds](docs/LINKED_WORLDS.md) ·
-[shared worlds](docs/SHARED_WORLDS.md) ·
+[shared worlds](docs/SHARED_WORLDS.md) · [realms of several towns](docs/REALMS.md) ·
 [crypto and blockchain assessment](docs/BLOCKCHAIN.md) (why there are no tokens or NFTs) ·
 [privacy and identity](docs/PRIVACY_AND_IDENTITY.md) · [real-world skills](docs/SKILLS.md) ·
 [research evidence](docs/RESEARCH.md) (peer-reviewed findings behind the levers).

@@ -309,6 +309,10 @@ class ScenarioConfig:
     steering: SteeringConfig | None = None
     # ``None``: a solo world, with one player.
     players: PlayersConfig | None = None
+    # Trading houses with a wagon yard here, and the coin each starts with. Set by the realm a town
+    # belongs to (questless.realm), never by a scenario file: goods that cross need the other town.
+    # ``None``: not in a realm.
+    traders: Mapping[str, int] | None = None
 
     @property
     def law(self) -> CharteringConfig:
@@ -349,6 +353,14 @@ def read_toml(path: Path) -> dict[str, Any]:
         raise ConfigError(f"{path}: this is a folder, not a file") from None
 
 
+def refuse_realm(data: Mapping[str, Any], path: Path) -> None:
+    if "realm" in data:
+        raise ConfigError(
+            f"{path}: this is a realm of several towns, not one world. Use `questless run`, or "
+            "questless.Realm (docs/REALMS.md)"
+        )
+
+
 def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     """The world's data with every file it is built from merged in, as ``parse_scenario`` takes
     it. ``credits`` lists who made those files."""
@@ -356,6 +368,7 @@ def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     if path in _seen:
         raise ConfigError(f"{path}: circular 'extends'")
     data = read_toml(path)
+    refuse_realm(data, path)
     if "scenario" not in data:
         raise ConfigError(
             f"{path}: this isn't a whole world, because it has no [scenario]. If it is a piece, "
@@ -1245,6 +1258,9 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     from questless.charter import charter_dict
     from questless.steering import steering_dict
     from questless.story import story_dict
+
+    if cfg.traders is not None:
+        raise ConfigError(f"{cfg.name} is a town in a realm, so save or export the whole realm")
 
     def holdings(m: Mapping[Asset, Any]) -> dict[str, Any]:
         return {str(k): v for k, v in m.items()}

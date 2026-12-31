@@ -81,6 +81,10 @@ def institution_account(institution_id: str) -> str:
     return f"institution:{institution_id}"
 
 
+def trader_account(house: str) -> str:
+    return f"trader:{house}"
+
+
 @dataclass(frozen=True, slots=True)
 class Traits:
     skill: float  # production multiplier
