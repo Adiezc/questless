@@ -1,7 +1,7 @@
 # Shared worlds: many players in one world
 
-Status: the engine and the server work (steps 1 and 2 in section 8). Giving things to each other and
-faster saving and loading are still design. It covers M31.1 and leaves alt detection (the rest of M31)
+Status: the engine, the server and fast saving work (steps 1 to 3 in section 8). Giving things to each
+other and faster loading are still design. It covers M31.1 and leaves alt detection (the rest of M31)
 for later.
 
 ```python
@@ -269,12 +269,15 @@ still needs a game server in front.
 
 ## 7. Keeping a long world
 
-The server writes the whole save after every action. Measured on one machine, a save with 1,000 actions
-takes 5 ms to write, 10,000 takes 44 ms and 100,000 takes 540 ms, while a day of the world takes
-about 5 ms. Twelve people doing twenty things a day pass 100,000 actions in 14 months of world time.
+Writing a whole save takes longer the more has happened in it. Measured on one machine, 10,000 actions
+take 41 ms and 100,000 take 512 ms, while a day of the world takes about 10 ms. Twelve people doing twenty things a day
+pass 100,000 actions in 14 months of world time.
 
-1. **A running file.** Each action and each day is added as one line to a file. The full save is written
-   now and then. A crash loses at most the line being written.
+1. **A running file** (done). The server writes the whole save when it starts and stops. In between, each
+   change adds one line to a file beside it, ending in `.log`, which takes about 2 ms after 100 actions and after
+   100,000. If the program crashes, at most the line being written is lost. A power cut can lose the last few,
+   because the server doesn't wait for the disk. Every line has the world's state hash, so opening the
+   save still proves that nothing was changed or left out.
 2. **Snapshots.** Opening a save replays it from day 0. A stored copy of the state from a recent day would
    make opening fast. The full replay stays available as the proof that nobody edited it. This is
    the largest piece, and it can wait until worlds get old.
@@ -285,7 +288,7 @@ about 5 ms. Twelve people doing twenty things a day pass 100,000 actions in 14 m
 |---|---|---|
 | 1, **done** | Accounts, `[players]`, joining, who acted, the job and buying limits, gifts at closing, the table in section 4 | Solo hashes are unchanged. A league of 12 replays to the same hash. Joining never changes a total. Blockers, patient ones included, can't stop all work |
 | 2, **done** | Player keys, `?as=`, `--when-ready`, private events | A player key can't reach any host action, or see anything in the right-hand column above, in any answer |
-| 3 | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
+| 3, **done** | The running file | Writing one action takes the same time at 100,000 actions as at 100. A server killed mid-write reopens |
 | 4 | `give`, with its attacker scripts | Results published, good or bad |
 | 5 | Snapshots | A world of ten years opens in under a second and still verifies in full |
 

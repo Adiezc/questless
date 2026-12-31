@@ -93,6 +93,7 @@ class Game:
         now: Callable[[], float] = time.monotonic,
     ) -> None:
         self.save = Path(save) if save else None
+        self.running: persistence.RunningFile | None = None  # from the first change, or write_save
         self.clock = clock  # seconds per day, or None when the game decides when a day passes
         self.lock = threading.RLock()
         self.resumed = bool(self.save and self.save.exists())
@@ -439,6 +440,7 @@ class Game:
         """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
         shared world everybody joins again, with a new key."""
         with self.lock:
+            self.close()  # so that the old save is whole
             keys = self.keys
             if self.shared:
                 self._set_keys({})
@@ -454,22 +456,37 @@ class Game:
             self.run = secrets.token_hex(4)
             if self.shared:
                 self.active, self.ready = {}, set()
+            self._changed()
             return {"day": 0, "run": self.run}
 
     def write_save(self) -> None:
-        """Write the save file, if there is one. A crash part-way leaves the last good save."""
-        if self.save is None:
-            return
-        part = self.save.with_name(self.save.name + ".part")
+        """Write the whole save file, if there is one. Later changes are added beside it, a line
+        each."""
         with self.lock:  # the clock may be running already
-            persistence.save(self.sim.world, part)
-            os.replace(part, self.save)
+            if self.save is not None:
+                if self.running:
+                    self.running.abandon()
+                self.running = None
+                self.running = persistence.RunningFile(self.sim.world, self.save)
+
+    def close(self) -> None:
+        """Leave one whole save. The game can go on afterwards."""
+        with self.lock:
+            running, self.running = self.running, None
+            if running:
+                running.close(self.sim.world)
 
     def _changed(self) -> None:
         try:
-            self.write_save()
+            if self.running:
+                self.running.add(self.sim.world)
+            else:
+                self.write_save()
         except OSError as exc:  # the change itself happened, so don't fail the request
             print(f"could not save to {self.save}: {exc}", file=sys.stderr)
+            if self.running:
+                self.running.abandon()
+            self.running = None  # write everything again next time
 
 
 def _check_args(handler: Callable[..., Any], args: dict[str, Any]) -> None:
@@ -792,3 +809,7 @@ class Server(ThreadingHTTPServer):
     def server_close(self) -> None:
         self._stop.set()
         super().server_close()
+        try:
+            self.game.close()
+        except OSError as exc:  # everything is still in the running file
+            print(f"could not save to {self.game.save}: {exc}", file=sys.stderr)
