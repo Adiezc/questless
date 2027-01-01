@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import secrets
 from typing import Any
 
@@ -39,6 +40,11 @@ def new_key() -> str:
     return secrets.token_hex(32)
 
 
+def check_key(key: Any) -> None:
+    if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{64}", key):
+        raise LinkError("that isn't the key of a link (questless.link.new_key)")
+
+
 def name_of(sim: Simulation) -> str:
     """What partners call this world."""
     if sim.world.config.port is None:
@@ -55,8 +61,7 @@ def seal(sender: str, to: str, letter: dict[str, Any] | None, key: str) -> dict[
 
 
 def _signature(envelope: dict[str, str], key: str) -> str:
-    if not isinstance(key, str) or len(key) < 32:
-        raise LinkError("that isn't the key of a link (questless.link.new_key)")
+    check_key(key)
     signed = json.dumps([envelope[f] for f in _FIELDS]).encode()
     return hmac.new(key.encode(), signed, hashlib.sha256).hexdigest()
 
@@ -68,6 +73,8 @@ def read(envelope: Any, me: str, partner: str, key: str) -> dict[str, Any] | Non
         or set(envelope) != {*_FIELDS, "signature"}
         or not all(isinstance(v, str) for v in envelope.values())
     ):
+        raise LinkError("that isn't a letter from another world")
+    if not envelope["signature"].isascii():  # or it couldn't be compared
         raise LinkError("that isn't a letter from another world")
     if envelope["protocol"] != PROTOCOL:
         raise LinkError(f"this engine only reads {PROTOCOL}")
@@ -108,6 +115,7 @@ def receive(sim: Simulation, partner: str, envelope: Any, key: str) -> str:
 def exchange(a: Simulation, b: Simulation, key: str) -> None:
     """Carry what two worlds in this program have for each other. Whatever can't be taken is left,
     like a letter to somebody who is away."""
+    check_key(key)
     for sender, to in ((a, b), (b, a)):
         try:
             envelope = outgoing(sender, name_of(to), key)

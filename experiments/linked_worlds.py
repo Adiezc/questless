@@ -90,7 +90,7 @@ class Attacker:
         for _ in range(2):  # every letter comes twice
             envelope = link.seal("harbour", "valley", letter, KEY)
             link.receive(valley, "harbour", envelope, KEY)
-        forged = link.seal("harbour", "valley", {**letter, "number": number + 1}, "x" * 64)
+        forged = link.seal("harbour", "valley", {**letter, "number": number + 1}, "0" * 64)
         try:
             link.receive(valley, "harbour", forged, KEY)
             raise AssertionError("a forged letter was taken")

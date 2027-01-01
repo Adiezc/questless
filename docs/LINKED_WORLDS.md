@@ -56,7 +56,7 @@ name = "valley"       # what partners call this world
 coin = 400            # what the port starts with, to buy with
 share = 0.1           # most of a good's usual daily use that may come in, or go out, in a day
 brake = 0.15          # how far from normal a price may be before trade stops pushing it further
-trust = 300           # most coin's worth, at normal prices, that either side may be ahead
+trust = 300           # coin's worth that may be lost to partners, or taken on credit (see below)
 trial_days = 30       # a new partner starts on trial, with
 trial_share = 0.25    # this much of the limits
 ```
@@ -117,12 +117,14 @@ link. [The full results](../experiments/results/linked_worlds.md) have more colu
 |---|---|---|---|---|---|
 | No link, but a player buys one unit of food | | | | 4% | 13% |
 | Port open, never used | 0 | 0 | 0 | 0% | 0% |
-| Honest partner | 25.5 | 63.5 | 0 | 3% | 13% |
+| Honest partner | 25.5 | 68.5 | 0 | 3.5% | 13% |
 | Link cut | 5 | 31.5 | 0 | 3.5% | 13% |
 | Partner takes and never sends | 8 | 0 | 0 | 3% | **23%** |
 | Partner sends what doesn't exist | 0 | 18 | 0 | 3.5% | 12% |
-| Honest, every limit off but the brake | 261.5 | 1,018.5 | 0 | 14% | 30% |
-| Honest, every limit off | 471.5 | 1,305 | **82.5** | 18% | **45%** |
+| Honest, every limit off but the brake | 239.5 | 1,322 | 0 | 11.5% | 33% |
+| Honest, every limit off | 361 | 1,231 | **104** | 14.5% | 37% |
+| Sends what doesn't exist, every limit off but the brake | 0 | 1,978.5 | 0 | 25% | **56%** |
+| Sends what doesn't exist, every limit off | 0 | 2,023 | **31** | 25% | **56%** |
 
 In every run both worlds kept all their coin, every unit was accounted for, and each world
 replayed exactly from its own log. Forged letters changed nothing.
@@ -131,11 +133,12 @@ replayed exactly from its own log. Forged letters changed nothing.
   so the first row is how big a difference means nothing. That is also a correction: the first version of this experiment
   reported that honest trade moved food by up to 53%. Some of that was probably this drift. Some came from the
   engine not counting what came in when it set prices, so a town that was being fed was priced as if it starved. Goods that come through a port count.
-- **The limits do more of this than the brake does.** With everything open, the brake alone kept the worst seed to 30%
-  rather than 45%. It stops trade from pushing a price further. It can't bring back a price that is moving by itself, and what was already
-  sold goes on having its effect.
-- **Safe isn't the same as useful.** Valley had 731 hungry days with honest trade and 749 without, which is nothing (the
-  one loaf gave 733). At these limits trade is a sideline. With every limit off it was 538.5. A world that wants to lean on
+- **The limits do this, far more than the brake does.** With everything else open, the brake only took the worst seed from 37%
+  to 33% with an honest partner, and made no difference against one who invents goods (56% either way). It stops trade from
+  pushing a price further. It can't bring back a price that is moving by itself, and what was already sold goes on having its effect.
+  So never raise `share` and `trust` far on the strength of the brake alone.
+- **Safe isn't the same as useful.** Valley had 732 hungry days with honest trade and 749 without, which is nothing (the
+  one loaf gave 733). At these limits trade is a sideline. With every limit off it was 503. A world that wants to lean on
   a partner has to raise `share` and `trust`, and accept what that risks.
 - **It can't hurry.** A letter goes each way every other day at best, so this isn't famine relief.
 
@@ -149,11 +152,11 @@ belongs to the world that is protected by it, and a partner can't change any of 
 | **Closed by default** | No link exists until both owners open one by name (`open_link`) | Yes |
 | **Approved goods only** | A short list of what may cross. Nothing else does | Yes |
 | **Only what was asked for** | A partner that brings anything else is **frozen**: nothing in the letter is taken, and it is kept as evidence. Only closing and opening the link again ends that | Yes |
-| **Balance** | Nobody gets further ahead than `trust`, for all partners together | Yes |
+| **Balance** | By its own normal prices, a world never gives more than it got plus `trust`, and never takes more than twice what it gave plus `trust`, for all partners together | Yes |
 | **Weekly limit** | At most `share` of a good's usual use, for all partners together, and two days' worth at once | Yes |
 | **Trial period** | A new partner gets a quarter of the limits. The owner ends it (`trust_link`), after 30 days and once goods have gone both ways | Yes |
 | **Price brake** | The further trade has helped move a price from normal, the less is let through. At `brake` there is none | Yes |
-| **Nothing people lack** | The port doesn't buy a good for export on a day when somebody here went without it | Yes |
+| **Nothing that has run out** | The port doesn't buy a good for export on a day when somebody here would have paid for it and there was none left. People too poor to buy it don't count, so food can leave a town where some go hungry | Yes |
 | **Pause and close** | `pause_link` keeps everything as it is. `close_link` ends it, and the world carries on | Yes |
 | **Debts are remembered** | Closing a link and opening it again doesn't wipe out what a partner took. `settle_link` does, on the record | Yes |
 | **Leaning on a partner** | `port()` shows what share of each good came from abroad in the last 30 days | Shown, no warning |
@@ -215,8 +218,9 @@ News comes first because it's cheap, moves no goods, and already makes a world f
 | **The worlds' clocks run at different speeds** | They take turns, so the faster one waits for a letter and carries on without it. |
 | **A world is restored from a backup** | Its letters are out of step and are refused. Both owners close the link and open it again, in a new `series` that they agree on. |
 | **A partner cheats or is hacked** | The link freezes, with the letter kept in the log. Reopening is a person's decision. |
-| **A partner shuts down** | Nothing breaks. Close the link, and what wasn't answered comes home. The history stays. |
-| **A world depends on a partner for something vital** | It gets a warning when too much of an essential good comes through one link (building on M55). |
+| **A partner shuts down** | Nothing breaks. Close the link, and what wasn't answered comes home. What they still owe keeps using up `trust` until you write it off (`settle_link`). |
+| **Trade stops although both are honest** | One side has reached its limit, and the other wants nothing more from it. In long tests this happened to some pairs after 200 to 300 days, and to one after 14. Nothing breaks. The owners can end a trial, or settle and start again from even. |
+| **A world depends on a partner for something vital** | Its owner can see how much of each good comes from abroad (`port()`). Nothing warns them yet. |
 
 IBC allows a refund only once the other chain can prove a message wasn't received. Two games run by
 separate owners can't normally prove that to each other, which is why the design makes a mistake
@@ -250,13 +254,13 @@ This is where linking becomes play and not only plumbing:
 - The letter travels as text, so what is signed is exactly what is read. The signature is HMAC-SHA256 over the JSON list
   `[protocol, from, to, letter]`, as Python's `json.dumps` writes it, with the key of that link.
 - Each world uses its own names for goods. The reader translates.
-- The receiver writes the letter to its own log (`hear_link`) **before** acting on it. Replay reads the log and
+- The receiver takes the letter as an action in its own log (`hear_link`). Replay reads the log and
   never the network. The world's own letters aren't in the log, because the replay writes them again.
 - **One shared key for each link, and no public keys.** The engine uses only Python's standard library, which has no public-key signatures,
   and home-made cryptography would be worse than none. A shared key is enough for each world to know that
   a letter is the other's. What it can't do is prove to a third world who wrote it, since either
   could have. Leagues of worlds would need that; two worlds don't.
-- **No "what if".** Once letters have crossed, replays that leave something out (`but_for` and the like) are refused,
+- **No "what if".** Once a world has written a letter, replays that leave something out (`but_for` and the like) are refused,
   because the partner would have written other letters. `verify` works as always.
 - A reason ("drought cut farm output to 40%") isn't sent yet. It would be shown as "Harbour says", never as a checked fact.
 
@@ -265,8 +269,8 @@ This is where linking becomes play and not only plumbing:
 1. A world with an unused port behaves exactly like one with no port.
 2. Totals are conserved in each world separately, every day.
 3. Each world replays from its own log with the partner switched off.
-4. A lying partner with valid keys gets no more than the port holds, and no more than the daily
-   limit each day.
+4. A lying partner with valid keys takes no more than `trust`, and no more of a good in a week than
+   `share` allows.
 5. Cutting the link on any day, with goods in transit, leaves both worlds running and conserved.
 6. Repeated, late, reordered and forged messages change nothing.
 7. No personal data appears in any message.

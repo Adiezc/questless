@@ -49,6 +49,7 @@ SPARE = 0.5  # most of what people can spare that the port buys at once
 MOST_LINKS = 20  # partners a world ever knows
 MOST_GOODS = 50  # in one letter
 MOST = 1_000_000  # units, or coin for one unit
+CHEAPEST = 0.01  # what a letter can say a unit costs
 LONGEST_WHY = 300
 
 OPEN, PAUSED, FROZEN, CLOSED = "open", "paused", "frozen", "closed"
@@ -203,6 +204,9 @@ def _goods(world: World, goods: Any) -> dict[str, str]:
             raise ConfigError("goods: coin never crosses between worlds")
         if not isinstance(ours, str) or ours not in world.config.goods:
             raise ConfigError(f"goods: this world has no {ours!r}")
+        good = world.config.goods[Asset(ours)]
+        if good.base_price * good.price_ceiling > MOST:
+            raise ConfigError(f"goods: {ours} can cost over {MOST:,} coin, too much for a letter")
     if len(set(goods.values())) < len(goods):
         raise ConfigError("goods: each of ours can stand for only one of theirs")
     return dict(sorted(goods.items()))
@@ -268,6 +272,11 @@ def take_stock(world: World) -> None:
         raise ConfigError(
             f"what is normal can only be measured after {LEAST_DAYS} days of no trade"
         )
+    for link in port.links.values():  # what it's worth must not change on the way
+        if link.held or link.asked:
+            raise ConfigError(
+                f"a letter to {link.partner} isn't answered yet: wait, or close the link"
+            )
     _measure(world, port)
 
 
@@ -309,8 +318,9 @@ def check_letter(letter: Any) -> dict[str, Any]:
                 _pos_int(value, f"letter.{key}.{good}")
             elif isinstance(value, bool) or not isinstance(value, int | float):
                 raise ConfigError(f"letter.prices.{good}: expected a number")
-            if not 0 < value <= MOST:  # also refuses nan
-                raise ConfigError(f"letter.{key}.{good}: must be above 0 and at most {MOST:,}")
+            least = CHEAPEST if key == "prices" else 1
+            if not least <= value <= MOST:  # also refuses nan
+                raise ConfigError(f"letter.{key}.{good}: must be from {least} to {MOST:,}")
         out[key] = dict(sorted(table.items()))
     return out
 
@@ -343,7 +353,8 @@ def hear_link(world: World, partner: Any, letter: Any) -> str:
     ]
     if wrong:
         link.status = FROZEN
-        link.why = f"letter {letter['number']} brought what wasn't asked for: {', '.join(wrong)}"
+        more = f" and {len(wrong) - 1} more goods" if wrong[1:] else ""
+        link.why = f"letter {letter['number']} brought what wasn't asked for: {wrong[0][:60]}{more}"
         _tell(world, link, "frozen", f"The port froze its link to {partner}: {link.why}")
         return link.status
     # An answer means that the letter before it came.
@@ -412,7 +423,7 @@ def _write(world: World, cfg: PortConfig, port: Port, link: Link) -> None:
         "number": link.number,
         "goods": dict(sorted(goods.items())),
         "asks": dict(sorted(asked.items())),
-        "prices": {g: round(world.prices[Asset(g)], 2) or 0.01 for g in sorted(ours)},
+        "prices": {g: max(round(world.prices[Asset(g)], 2), CHEAPEST) for g in sorted(ours)},
     }
     if goods:
         _tell(world, link, "sent", f"{_list(goods)} set off for {link.partner}.", goods=goods)
@@ -429,12 +440,12 @@ def _give(world: World, cfg: PortConfig, port: Port, link: Link) -> dict[str, in
             continue  # it costs more here than there, so this is no bargain
         report = world.stats[-1].market.get(asset)
         if report is None or report.unfilled:
-            continue  # people here went without today
+            continue  # somebody here would have paid for it today and went without
         spare = sum(units for _, units in asks(world, asset))
         units = min(
             link.wanted[good],
             _quota(world, cfg, port, link, good, "out"),
-            int(spare * SPARE),
+            math.ceil(spare * SPARE),
             room // _worth(port, good),
         )
         if units > 0 and (bought := roads._buy(world, PORT, asset, units)):

@@ -19,7 +19,7 @@ from questless.sim.ledger import Asset
 from questless.sim.port import GENEROUS, HOLD, PORT, PortConfig, parse_port
 from tests.conftest import SCENARIOS
 
-KEY = "k" * 64
+KEY = "a" * 64
 GOODS = ["food", "iron_ore", "tools", "weapons"]
 
 
@@ -186,7 +186,7 @@ def test_cutting_the_link_on_any_day_brings_home_what_wasnt_answered(pair, day):
         sim.world.check_invariants()
         assert replays(sim)
     with pytest.raises(link.LinkError):
-        link.receive(b, "harbour", link.seal("harbour", "valley", None, "x" * 64), KEY)
+        link.receive(b, "harbour", link.seal("harbour", "valley", None, "b" * 64), KEY)
 
 
 def test_different_names_for_the_same_good(settled):
@@ -223,7 +223,7 @@ def test_forged_repeated_and_late_letters_change_nothing(valley):
     valley.step()
     before, log = valley.world.state_hash(), len(valley.world.actions)
     with pytest.raises(link.LinkError, match="signature"):
-        say(valley, 3, key="x" * 64)
+        say(valley, 3, key="b" * 64)
     assert say(valley, 1) == "nothing new"
     for number, series in ((5, 1), (3, 2), (4, 1)):
         with pytest.raises(link.LinkError):
@@ -244,6 +244,15 @@ def test_a_letter_is_for_one_world_and_from_one(valley):
         link.receive(valley, "harbour", {**good, "extra": "x"}, KEY)
 
 
+def test_a_signature_that_cant_be_compared_is_refused(valley):
+    good = link.seal("harbour", "valley", None, KEY)
+    for field in good:
+        with pytest.raises(link.LinkError):
+            link.receive(valley, "harbour", {**good, field: "\ud800"}, KEY)
+    with pytest.raises(link.LinkError, match="key"):
+        link.exchange(valley, valley, "short")
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -255,6 +264,7 @@ def test_a_letter_is_for_one_world_and_from_one(valley):
         {"goods": {f"g{i}": 1 for i in range(99)}},
         {"goods": [["food", 1]]},
         {"prices": {"food": 0}},
+        {"prices": {"food": 5e-324}},
         {"prices": {"food": float("nan")}},
         {"prices": {"food": float("inf")}},
         {"prices": {"food": "4"}},
@@ -359,6 +369,56 @@ def test_closing_and_opening_again_doesnt_forget_a_debt(valley):
     sim.act("settle_link", partner="harbour", why="a fresh start")
     assert the_link(sim).gave == 0
     assert the_link(sim).sent  # the record stays
+
+
+def test_the_strangest_prices_dont_stop_a_world_with_many_goods():
+    """Found in review: with enough goods, one tiny price was too much for the arithmetic."""
+    data = to_dict(load_scenario(SCENARIOS / "baseline.toml"))
+    many = [f"g{i}" for i in range(46)]
+    cheapest = {"base_price": 1, "price_floor": 0.001, "price_ceiling": 1.0}
+    data["goods"] |= dict.fromkeys(many, cheapest)
+    data["port"] = {"name": "valley"}
+    sim = Simulation.from_scenario(parse_scenario(data))
+    sim.step(31)
+    sim.act("open_link", partner="harbour", goods=GOODS + many)
+    for g in many:
+        sim.world.prices[Asset(g)] = 0.001
+    for odd in (1e-307, 0.01, 1e6):
+        for rest in (0.01, 1e6):
+            x = the_link(sim)
+            x.number, x.my_turn, x.asked = 0, False, {}
+            prices = dict.fromkeys(GOODS + many, rest) | {"food": odd}
+            try:
+                say(sim, 1, prices=prices)
+            except link.LinkError:
+                assert odd == 1e-307
+            sim.step()
+
+
+def test_nothing_is_measured_again_while_goods_are_on_the_way(valley):
+    valley.step()
+    say(valley, 1, asks={"iron_ore": 50, "tools": 50}, prices=cheap(valley, "food"))
+    valley.step()
+    assert the_link(valley).held
+    while valley.day - valley.world.port.last < 31:
+        valley.step()
+    with pytest.raises(ActionError, match="isn't answered"):
+        valley.act("take_stock")
+    valley.act("close_link", partner="harbour", why="they went silent")
+
+
+def test_food_isnt_sent_away_on_a_day_when_it_ran_out(settled):
+    sim = opened(settled, "harbour")
+    sim.act("open_link", partner="valley", goods=GOODS)
+    for _ in range(150):
+        x = the_link(sim, "valley")
+        if not x.my_turn:
+            say(sim, x.number + 1, asks={"food": 99}, prices=cheap(sim, "tools"), partner="valley")
+        before = sim.world.stats[-1].market[Asset.FOOD]
+        held = the_link(sim, "valley").held["food"]
+        sim.step()
+        if the_link(sim, "valley").held["food"] > held:
+            assert not before.unfilled
 
 
 # --- the price brake ----------------------------------------------------------------------------
