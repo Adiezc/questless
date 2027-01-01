@@ -134,9 +134,9 @@ replayed exactly from its own log. Forged letters changed nothing.
   so the first row is how big a difference means nothing. That is also a correction: the first version of this experiment
   reported that honest trade moved food by up to 53%. Some of that was probably this drift. Some came from the
   engine not counting what came in when it set prices, so a town that was being fed was priced as if it starved. Goods that come through a port count.
-- **A partner that only takes does a little harm.** It can have up to `trust`, and that moved food by 23% on the worst seed, against 13%
-  for one loaf.
-- **The limits do this, far more than the brake does.** With everything else open, the brake only took the worst seed from 37%
+- **A partner that only takes stays on trial**, so here it got at most 74 coin's worth, a quarter of `trust`. The median seed moved
+  no more than with one loaf (3% against 4%), but the worst moved 23% against 13%.
+- **The limits keep prices steady, far more than the brake does.** With everything else open, the brake only took the worst seed from 37%
   to 33% with an honest partner, and made no difference against one who invents goods (56% either way). It stops trade from
   pushing a price further. It can't bring back a price that is moving by itself, and what was already sold goes on having its effect.
   So never raise `share` and `trust` far on the strength of the brake alone.
