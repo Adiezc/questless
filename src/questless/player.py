@@ -30,7 +30,7 @@ from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts import cases, guarding, truces
 from questless.contracts.engine import adjust_reputation
 from questless.contracts.model import Contract, ContractKind, Status
-from questless.sim import appeals, founded, institutions, players, posts, quiet, roads
+from questless.sim import appeals, founded, institutions, players, port, posts, quiet, roads
 from questless.sim.alloc import allocate, ration
 from questless.sim.entities import IN_TRANSIT, OUTSIDE, TOWN, Guild, Site
 from questless.sim.institutions import Decision
@@ -52,6 +52,7 @@ class ActionError(ValueError):
 
 # In a shared world: what the host does, and what a player does under their own id (``by``).
 HOST_ONLY = frozenset({"join", "shock", "change_rule", *promise.ACTIONS, *roads.ROAD_ACTIONS})
+HOST_ONLY |= port.ACTIONS
 IN_A_NAME = frozenset({"press", "propose", "propose_rule", "vote"})
 
 
@@ -881,7 +882,46 @@ def pass_power(world: World, to: str, keeper: str) -> None:
     promise.pass_power(world, to, keeper)
 
 
-def _kept(action: Callable[..., str], world: World, *args: Any) -> str:
+def open_link(world: World, partner: str, goods: Any, series: int | None = None) -> str:
+    """Let another world trade with this one's ``[port]``, on trial (docs/LINKED_WORLDS.md).
+    ``goods`` lists what may cross, or maps the partner's name for each to ours."""
+    return _kept(port.open_link, world, partner, goods, series).status
+
+
+def pause_link(world: World, partner: str, why: str) -> str:
+    return _kept(port.pause_link, world, partner, why).status
+
+
+def resume_link(world: World, partner: str) -> str:
+    return _kept(port.resume_link, world, partner).status
+
+
+def close_link(world: World, partner: str, why: str) -> str:
+    """Goods that were sent and not answered yet come back."""
+    return _kept(port.close_link, world, partner, why).status
+
+
+def trust_link(world: World, partner: str) -> str:
+    """End a partner's trial, once it has lasted ``trial_days`` and goods have gone both ways."""
+    return _kept(port.trust_link, world, partner).status
+
+
+def settle_link(world: World, partner: str, why: str) -> str:
+    """Count what either side is ahead as nothing from now on."""
+    return _kept(port.settle_link, world, partner, why).status
+
+
+def take_stock(world: World) -> None:
+    """Measure again what prices are normal here, after a while without trade."""
+    _kept(port.take_stock, world)
+
+
+def hear_link(world: World, partner: str, letter: dict[str, Any]) -> str:
+    """A partner's letter. Only ``questless.link`` takes this, once it knows who wrote it."""
+    return _kept(port.hear_link, world, partner, letter)
+
+
+def _kept(action: Callable[..., Any], world: World, *args: Any) -> Any:
     try:
         return action(world, *args)
     except ConfigError as exc:
@@ -923,6 +963,14 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "call_off_end": call_off_end,
     "hand_over": hand_over,
     "pass_power": pass_power,
+    "open_link": open_link,
+    "pause_link": pause_link,
+    "resume_link": resume_link,
+    "close_link": close_link,
+    "trust_link": trust_link,
+    "settle_link": settle_link,
+    "take_stock": take_stock,
+    "hear_link": hear_link,
     "wagon_in": wagon_in,
     "wagon_out": wagon_out,
     "fund": fund,

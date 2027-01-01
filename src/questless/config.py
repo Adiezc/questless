@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from questless.charter import Charter, CharteringConfig
     from questless.promise import PromiseConfig
     from questless.quests import QuestsConfig
+    from questless.sim.port import PortConfig
     from questless.sim.theft import TheftConfig
     from questless.steering import SteeringConfig
     from questless.story import StoryConfig
@@ -328,6 +329,7 @@ class ScenarioConfig:
     newcomers: bool = True
     quests: QuestsConfig | None = None  # jobs beyond bringing and hauling goods
     theft: TheftConfig | None = None  # hungry people may steal food (questless.sim.theft)
+    port: PortConfig | None = None  # trade with worlds other people run (questless.sim.port)
 
     @property
     def law(self) -> CharteringConfig:
@@ -439,6 +441,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     from questless.charter import parse_chartering, parse_charters  # it uses our validators
     from questless.promise import check_promise, parse_promise  # and so do these
     from questless.quests import parse_quests
+    from questless.sim.port import parse_port
     from questless.sim.theft import parse_theft
     from questless.steering import check_rules, parse_steering
     from questless.story import parse_story
@@ -477,6 +480,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "promise",
             "quests",
             "theft",
+            "port",
         },
     )
 
@@ -769,6 +773,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         promise=parse_promise(data["promise"]) if "promise" in data else None,
         quests=parse_quests(data["quests"]) if "quests" in data else None,
         theft=parse_theft(data["theft"]) if "theft" in data else None,
+        port=parse_port(data["port"]) if "port" in data else None,
     )
     if cfg.quests and cfg.quests.investigate and cfg.theft is None:
         raise ConfigError("quests.investigate: needs a [theft] table, or nobody ever steals")
@@ -1391,6 +1396,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         **({"promise": promise_dict(cfg.promise)} if cfg.promise else {}),
         **({"quests": quests_dict(cfg.quests)} if cfg.quests else {}),
         **({"theft": asdict(cfg.theft)} if cfg.theft else {}),
+        **({"port": asdict(cfg.port)} if cfg.port else {}),
         **(
             {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
             if cfg.credits

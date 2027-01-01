@@ -1,21 +1,23 @@
 # Linked worlds: joining worlds without breaking them
 
-Status: design draft with one small experiment, 2026-12-29. Part of the [blueprint](BLUEPRINT.md).
-It develops milestone M72 (cross-game federation). None of it is in the engine.
+Status: two worlds can trade. The port, its limits and the price brake are in the engine (`[port]`,
+section 4). News, visitors, shared events and treaties are still design. Part of the
+[blueprint](BLUEPRINT.md); it develops milestone M72 (cross-game federation).
 
 **The goal:** a fantasy valley and a space station, made by different people with different rules,
 can trade, visit and share a crisis. Each one is still itself afterwards, and still works if the
 other disappears.
 
-**The short answer:** never merge two worlds. Give each one a **port** that it owns and stocks in
-advance. A partner can only ever ask the port for something. It can't create goods, change a rule
-or touch anything behind the port.
+**The short answer:** never merge two worlds, and never trust one. Give each one a **port** with
+limits of its own. A partner can only answer what the port asked for. It can't change a rule, move
+coin or touch anything behind the port, and whatever it claims, the most it can cost you is set in
+advance.
 
 ## 1. Four promises to every world
 
 1. **Your rules stay yours.** Nothing from outside changes your laws, physics or prices directly.
-2. **Your losses are limited in advance.** A dishonest partner can never take more than the port
-   holds: what you stocked, plus what your own traders have sent through it.
+2. **Your losses are limited in advance.** All partners together can never have more from you than
+   they gave, plus the `trust` you set. That holds however many of them lie.
 3. **You can always leave.** The world keeps running from the moment a link closes.
 4. **Your history stays yours.** You can replay and check your world without your partner's help.
 
@@ -48,75 +50,121 @@ An indie creator can start with one town, link to a friend's, and never need a m
 
 ## 4. The port
 
-A port is an ordinary account in a world's own ledger, one for each partner. The owner fills it with
-goods the world already has.
-
-```
-   HARBOUR (its own ledger)                     VALLEY (its own ledger)
-
-   trader ──20 food──► [hold]                   [port: Harbour] ──20 food──► trader
-                         │  │                          ▲      │
-                         │  └── "20 food, number 7" ───┘      │
-                         ▼                                    │
-                  [port: Valley] ◄──────── signed receipt ────┘
+```toml
+[port]
+name = "valley"       # what partners call this world
+coin = 400            # what the port starts with, to buy with
+share = 0.1           # most of a good's usual daily use that may come in, or go out, in a day
+brake = 0.15          # how far from normal a price may be before trade stops pushing it further
+trust = 300           # coin's worth that may be lost to partners, or taken on credit (see below)
+trial_days = 30       # a new partner starts on trial, with
+trial_share = 0.25    # this much of the limits
 ```
 
-- **Sending** moves goods from a trader into a **hold** beside your own port. They stay refundable
-  there until the partner's receipt arrives, and then join the port.
-- **Arriving** moves goods out of the other world's port to the person they were sent to.
-- **No goods cross.** Only a message does. Each world's totals stay exactly the same.
-- **Trade both ways refills both ports.** If one side only takes, the other port runs dry and trade
-  stops until something comes back.
+Only `name` is needed; the rest are the defaults. They are part of the world's rules, so they are
+fixed on day 0. `share` and `trust` are for **all partners together**.
 
-Signatures prove **who** sent a message. They can't prove it is **true**, because a partner runs
-its own server and can claim anything. That is why the port's stock is the real protection.
+```python
+from questless import Simulation, link
+
+key = link.new_key()                                   # one for each link. Only the two owners have it
+harbour.act("open_link", partner="valley", goods=["food", "tools"])
+valley.act("open_link", partner="harbour", goods=["food", "tools"])
+for _ in range(100):
+    harbour.step()
+    valley.step()
+    link.exchange(harbour, valley, key)                # carries their letters, in one program
+valley.port()                                          # the brake on each good, and every link
+```
+
+A world must be 30 days old before its first link, because that is when it measures **normal**: the average
+price and daily use of each good over its last 60 days. Open it in a calm time. Trade never changes what
+is normal. `take_stock` measures it again, but only after 30 days in which the port
+traded nothing, and not while a letter that carries or asks for goods is unanswered.
+
+### What the port does every morning
+
+1. It offers what came from abroad to people who are short, at the day's price. Coin it has beyond what it
+   started with goes to the people who haul.
+2. If it's this world's turn to write, it buys what the partner asked for from people with plenty, and
+   sends it with a letter: what comes with it, what this world would like next, and its prices.
+
+Ports take turns, so a letter also says "yours came, and I took it". Until an answer comes, the goods
+sent wait in a **hold** and are still yours. Closing the link brings them back.
+
+Coins can't be compared between worlds, so a port compares goods with each other. If tools cost six loaves
+here and three there, tools are dear here and bread is dear there, and both gain by swapping. Two
+worlds that share only one good have nothing to swap.
+
+### Why the first design changed
+
+The first draft kept a stock in each port, and let a partner release only what was in it. Nothing could ever cross,
+which is very safe, and also useless for long: a port of grain is refilled only by sending grain, so a
+mining world and a farming world could never live off each other.
+
+Now goods do leave one ledger and arrive in the other, and a balance takes the place of the stock. By its own
+normal prices, a world never gives more than it got plus `trust`, and never takes in more than twice
+what it gave plus `trust`. A partner who invents goods has put no more into your town than an honest
+one could, and can take no more out of it. What is lost is that the two worlds' totals can't be added
+up by anybody, because neither can look into the other.
 
 ### What happened when I tried it
 
-[`experiments/linked_worlds.py`](../experiments/linked_worlds.py) links two copies of today's
-engine, with no engine changes: Harbour sends food to Valley during a drought. It ran on 5 seeds
-for 120 days with 200 food in each port. In the attacks, the partner sends nothing and each day
-claims a million food, some coin, and exactly the daily limit. Every message is delivered twice.
+[`experiments/linked_worlds.py`](../experiments/linked_worlds.py) links two towns on day 60, and one of them,
+Valley, has a drought from day 90. It ran on 10 seeds for 240 days. Gaps are from the same Valley with no
+link. [The full results](../experiments/results/linked_worlds.md) have more columns.
 
-| Case | Food released in Valley | Largest change in Valley's food price on any day |
-|---|---|---|
-| Port open, never used | 0 | none |
-| Honest trade | 161 on average | **53%** |
-| Link cut with goods at sea | 24 on average, and all 55 still at sea went back to the sender | 21% |
-| Partner lies, with a valid signature | **200, the whole port and no more** | 30% |
-| Partner's signature is forged | 0 | none |
+| Case | Units sent | Units taken | Traded past the brake | Food price, largest gap on a day: median seed | Worst seed |
+|---|---|---|---|---|---|
+| No link, but a player buys one unit of food | | | | 4% | 13% |
+| Port open, never used | 0 | 0 | 0 | 0% | 0% |
+| Honest partner | 25.5 | 68.5 | 0 | 3.5% | 13% |
+| Link cut | 5 | 31.5 | 0 | 3.5% | 13% |
+| Partner takes and never sends | 8 | 0 | 0 | 3% | **23%** |
+| Partner sends what doesn't exist | 0 | 18 | 0 | 3.5% | 12% |
+| Honest, every limit off but the brake | 239.5 | 1,322 | 0 | 11.5% | 33% |
+| Honest, every limit off | 361 | 1,231 | **104** | 14.5% | 37% |
+| Sends what doesn't exist, every limit off but the brake | 0 | 1,978.5 | 0 | 25% | **56%** |
+| Sends what doesn't exist, every limit off | 0 | 2,023 | **31** | 25% | **56%** |
 
-In every run, both worlds conserved all their coin and goods, and each replayed exactly from its own
-log. With an unused port or a forged partner, Valley's people ended up exactly as they would with no
-port. The coin claims were always refused.
+In every run both worlds kept all their coin, every unit was accounted for, and each world
+replayed exactly from its own log. Forged letters changed nothing.
 
-Three honest limits:
-
-- **Capped isn't the same as harmless.** Even honest trade moved Valley's food price by up to 53% on
-  one day, against the same town with no port. The port limits theft, but only a price brake (section
-  5) could limit that. **Trade shouldn't open between real worlds without one.**
-- **Safe isn't the same as useful.** Honest food shipments didn't reduce hunger: Valley averaged 477
-  hungry character-days with them and 459 without. A small, late shipment isn't famine relief.
-- **It is a paper prototype.** One good, one direction, one computer, no network, no payment and no
-  visitors. Full results: [linked_worlds.md](../experiments/results/linked_worlds.md).
+- **Within the limits, honest trade moves food prices no more than one loaf does.** A town's prices drift apart after any change at all,
+  so the first row is how big a difference means nothing. That is also a correction: the first version of this experiment
+  reported that honest trade moved food by up to 53%. Some of that was probably this drift. Some came from the
+  engine not counting what came in when it set prices, so a town that was being fed was priced as if it starved. Goods that come through a port count.
+- **A partner that only takes stays on trial**, so here it got at most 74 coin's worth, a quarter of `trust`. The median seed moved
+  no more than with one loaf (3% against 4%), but the worst moved 23% against 13%.
+- **The limits keep prices steady, far more than the brake does.** With everything else open, the brake only took the worst seed from 37%
+  to 33% with an honest partner, and made no difference against one who invents goods (56% either way). It stops trade from
+  pushing a price further. It can't bring back a price that is moving by itself, and what was already sold goes on having its effect.
+  So never raise `share` and `trust` far on the strength of the brake alone.
+- **Safe isn't the same as useful.** Valley had 732 hungry days with honest trade and 749 without, which is nothing (the
+  one loaf gave 733). At these limits trade is a sideline. With every limit off it was 503. A world that wants to lean on
+  a partner has to raise `share` and `trust`, and accept what that risks.
+- **It can't hurry.** A letter goes each way every other day at best, so this isn't famine relief.
 
 ## 5. How tightly trade is controlled
 
 Trade is the most dangerous kind of link, so it starts closed and opens slowly. Every control
 belongs to the world that is protected by it, and a partner can't change any of them.
 
-| Control | What it does | Tried in the experiment? |
+| Control | What it does | In the engine? |
 |---|---|---|
-| **Closed by default** | No link exists until both owners approve that partner by name | No, the test links are set up by hand |
-| **Approved goods only** | A short list of what may enter and leave. Everything else is refused | Yes, with one good approved |
-| **Stocked port** | A partner can never take more than the port holds. Restocking is the owner's choice | Yes |
-| **Daily limit** | A ceiling for each day, so there is time to notice a problem. A shipment over the limit is refused whole | Yes |
-| **Total limit** | One ceiling across all partners, so ten small links can't add up to a big one | No |
-| **Trial period** | A new partner starts with tiny limits. Only the owner raises them, after a clean record | No |
-| **Price brake** | Arrivals pause when a good's price moves too far from normal | **No, and the results above show it is needed** |
-| **Local industry check** | Before a limit goes up, replay the world with and without the extra trade and show who loses work | No |
-| **Pause switch** | The owner stops all links at once, and the world carries on | Yes, for a single link |
-| **Never on the list** | Coin, power, land, votes, identities and rules can't be traded between worlds | Coin only |
+| **Closed by default** | No link exists until both owners open one by name (`open_link`) | Yes |
+| **Approved goods only** | A short list of what may cross. Nothing else does | Yes |
+| **Only what was asked for** | A partner that brings anything else is **frozen**: nothing in the letter is taken, and it is kept as evidence. Only closing and opening the link again ends that | Yes |
+| **Balance** | By its own normal prices, a world never gives more than it got plus `trust`, and never takes more than twice what it gave plus `trust`, for all partners together | Yes |
+| **Weekly limit** | At most `share` of a good's usual use, for all partners together, and two days' worth at once | Yes |
+| **Trial period** | A new partner gets a quarter of the limits. The owner ends it (`trust_link`), after 30 days and once goods have gone both ways | Yes |
+| **Price brake** | The further trade has helped move a price from normal, the less is let through. At `brake` there is none | Yes |
+| **Nothing that has run out** | The port doesn't buy a good for export on a day when somebody here would have paid for it and there was none left. People too poor to buy it don't count, so food can leave a town where some go hungry | Yes |
+| **Pause and close** | `pause_link` keeps everything as it is. `close_link` ends it, and the world carries on | Yes |
+| **Debts are remembered** | Closing a link and opening it again doesn't wipe out what a partner took. `settle_link` does, on the record | Yes |
+| **Leaning on a partner** | `port()` shows what share of each good came from abroad in the last 30 days | Shown, no warning |
+| **Local industry check** | Before a limit goes up, show who would lose work | No |
+| **Never on the list** | Coin, power, land, votes, identities and rules can't be traded between worlds | Yes |
 
 **When a control is unsure, it says no.** A refused shipment is an annoyance. A broken economy can
 end a world.
@@ -132,7 +180,7 @@ Worlds choose a level for each partner and can step back at any time.
 |---|---|---|---|
 | **0. Alone** | Nothing (the default) | Every world starts here | Nothing |
 | **1. News** | Signed reports and stories | A famine in one world is in the other's newspaper | People act on false news, which is labelled with its source |
-| **2. Trade** | Goods through a port | Station parts for valley grain | The port is emptied |
+| **2. Trade** (built) | Goods through a port | Station parts for valley grain | You lose what you trusted them with |
 | **3. Visitors** | People, without their belongings | A knight visits the station as a guest | A bad guest, who can be sent home |
 | **4. Shared events** | Agreed goals and results | Both worlds fight one plague, each in its own way | A failed event, within limits set beforehand |
 | **5. Treaty** | Mutual recognition of chosen laws, licences and judgements | A doctor's licence counts in both worlds | A bad agreement, until it expires |
@@ -156,27 +204,26 @@ News comes first because it's cheap, moves no goods, and already makes a world f
 
 - **No official rate between currencies.** Coin never crosses. Rates come from what people swap at
   the port, as with foreign trade.
-- **Each world keeps a dictionary.** "Their plasma arrives here as lamp oil, 2 for 1." Both sides
-  publish theirs, and a shipment needs both to agree.
-- **No free loops.** If one iron becomes two oil and two oil becomes three iron, someone will do it
-  all day. A checker multiplies the rates around every loop in the dictionaries and rejects any
-  result above 1. Port limits cover loops through worlds the checker can't see.
-- **Something new needs a decision.** A port can only release goods the world already has. To let in
-  a truly foreign object, the owner creates a limited number, on the record. Museum loans (W18)
-  avoid the problem by sending only the story.
+- **Each world keeps a dictionary.** `goods = {"rations" = "food"}` says that their rations count as food here,
+  one for one. Each of ours can stand for only one of theirs.
+- **No free loops.** One for one, a good can't grow by going round. And since every world asks for its
+  own value back, a loop through several worlds can't drain any of them beyond its `trust`.
+- **Something new needs a decision.** What arrives must be a good that this world has. Museum loans (W18)
+  could bring a truly foreign object by sending only its story.
 
 ## 9. When things go wrong
 
 | Problem | What each world does |
 |---|---|
-| **A message arrives twice** | Every message is numbered. The second is ignored. |
-| **A message never arrives** | The goods are still in the sender's hold. They return if the partner signs a refusal, or when the link closes. |
-| **Both a refund and a delivery happen** | The trade was unfair, but neither world is broken, because each only moved goods it had. |
-| **The worlds' clocks run at different speeds** | A message takes effect on the receiver's next day. Nobody's clock controls anyone else's. |
-| **A world is restored from a backup** | The link pauses while both sides compare the last message numbers they saw, then restarts with a new series. |
-| **A partner cheats or is hacked** | The port freezes, with the evidence kept. Reopening is a person's decision. |
-| **A partner shuts down** | Visitors go home, the port's goods return to the owner's use, and the history stays. |
-| **A world depends on a partner for something vital** | It gets a warning when too much of an essential good comes through one link (building on M55). |
+| **A message arrives twice** | Every letter is numbered. The second is ignored. |
+| **A message never arrives** | The goods are still in the sender's hold. The letter is sent again until it's answered, and closing the link brings them home. |
+| **Both a refund and a delivery happen** | The trade was unfair, but neither world is broken, and the loss is within the balance. |
+| **The worlds' clocks run at different speeds** | They take turns, so the faster one waits for a letter and carries on without it. |
+| **A world is restored from a backup** | Its letters are usually out of step and are refused. Both owners close the link and open it again, in a new `series` that they agree on. |
+| **A partner cheats or is hacked** | The link freezes, with the letter kept in the log. Reopening is a person's decision. |
+| **A partner shuts down** | Nothing breaks. Close the link, and what wasn't answered comes home. What they still owe keeps using up `trust` until you write it off (`settle_link`). |
+| **Trade stops although both are honest** | Most often prices have moved for good since normal was measured, so the brake stays on. In long tests this happened to most pairs within a year. Nothing breaks. After 30 quiet days each owner can measure normal again (`take_stock`), which got trade going in 3 of 4 pairs tried. If a limit is what stops it, `port()` shows that, and the owners can end a trial or settle. |
+| **A world depends on a partner for something vital** | Its owner can see how much of each good comes from abroad (`port()`). Nothing warns them yet. |
 
 IBC allows a refund only once the other chain can prove a message wasn't received. Two games run by
 separate owners can't normally prove that to each other, which is why the design makes a mistake
@@ -200,57 +247,56 @@ This is where linking becomes play and not only plumbing:
 
 ```json
 {
-  "protocol": "questless-link/0-draft",
+  "protocol": "questless-link/1",
   "from": "harbour", "to": "valley",
-  "series": 1, "number": 7,
-  "kind": "shipment",
-  "body": {"good": "harbour:food", "qty": 20, "recipient": "visitor-83c1"},
-  "why": {"contract": "C-0012", "summary": "Drought cut farm output to 40%"},
+  "letter": "{\"asks\":{\"tools\":2},\"goods\":{\"food\":20},\"number\":7,\"prices\":{\"food\":3.9,\"tools\":31.5},\"series\":1}",
   "signature": "..."
 }
 ```
 
-- Goods carry their world's name, so two worlds can both have `food` without confusion.
-- The receiver writes the message to its own log **before** acting on it. Replay reads the log and
-  never the network.
-- Handling happens between days, through the same logged route as a player's action.
-- The experiment signs with one shared key. A real link needs a public and private key for each
-  world, because a shared key lets either side forge the other's messages.
-- `why` is a claim by the partner. It is shown as "Harbour says", never as a checked fact, unless
-  the partner publishes enough for it to be checked.
+- The letter travels as text, so what is signed is exactly what is read. The signature is HMAC-SHA256 over the JSON list
+  `[protocol, from, to, letter]`, as Python's `json.dumps` writes it, with the key of that link.
+- Each world uses its own names for goods. The reader translates.
+- The receiver takes the letter as an action in its own log (`hear_link`). Replay reads the log and
+  never the network. The world's own letters aren't in the log, because the replay writes them again.
+- **One shared key for each link, and no public keys.** The engine uses only Python's standard library, which has no public-key signatures,
+  and home-made cryptography would be worse than none. A shared key is enough for each world to know that
+  a letter is the other's. What it can't do is prove to a third world who wrote it, since either
+  could have. Leagues of worlds would need that; two worlds don't.
+- **No "what if".** Once a world has written a letter, replays that leave something out (`but_for` and the like) are refused,
+  because the partner would have written other letters. `verify` works as always.
+- A reason ("drought cut farm output to 40%") isn't sent yet. It would be shown as "Harbour says", never as a checked fact.
 
 ### Tests a link must pass
 
 1. A world with an unused port behaves exactly like one with no port.
 2. Totals are conserved in each world separately, every day.
 3. Each world replays from its own log with the partner switched off.
-4. A lying partner with valid keys gets no more than the port holds, and no more than the daily
-   limit each day.
+4. A lying partner with valid keys takes no more than `trust`, and no more of a good in a week than
+   `share` allows.
 5. Cutting the link on any day, with goods in transit, leaves both worlds running and conserved.
 6. Repeated, late, reordered and forged messages change nothing.
 7. No personal data appears in any message.
 8. No trade, honest or not, pushes prices outside the limits the owner set.
 9. When a link closes, everything without a receipt goes back to its sender.
 
-The experiment covers 1 to 5 and 9 in a narrow form, and repeated and forged messages from 6. The
-prototype would fail 8 today, because it has no price brake. Late and reordered messages, and 7, are
-untested.
+[`tests/unit/test_port.py`](../tests/unit/test_port.py) has all nine. In 8, the limit is on trade and not on the price
+itself: nothing crosses that would push a price further once it is `brake` away from normal.
 
 ## 12. Build order
 
-1. **News between two worlds**, exchanged as a signed file. No server needed.
-2. **A port in the engine**, growing out of the current `outside` account, which already works like
-   a port with no one behind it.
-3. **Trade by file** between two worlds in different genres, once goods are defined in data (M33). All the
-   controls in section 5 come first, with attack tests.
-4. **A small network service** with real keys, freezing and limits.
-5. **Visitors**, after the engine supports more than one player (M31).
-6. **Shared events and treaties** (M39), once people are using the first steps.
+1. ~~A port in the engine, with every limit in section 5 and attack tests.~~ Built.
+2. **Connecting worlds that are really apart**: keys kept safely, letters by file and between two servers.
+3. **News between worlds**: signed reports that one world's newspaper can print about another.
+4. **Visitors**, now that the engine has several players (M31).
+5. **Shared events and treaties** (M39), once people are using the first steps.
+
+A town in a [realm](REALMS.md) can't have a port yet.
 
 ## 13. Still open
 
 - **Is it fun every day?** History says this matters more than the technology.
-- **How big should a port be?** Big enough to matter, small enough to lose.
+- **How high should the limits be?** High enough to matter, low enough to lose.
 - **Who settles a dispute between worlds** when neither accepts the other's court?
 - **How do worlds find trustworthy partners** without one directory becoming the gatekeeper?
 - **What crosses between very different games**, such as a shooter and a farming game? M72 suggests

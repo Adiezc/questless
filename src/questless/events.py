@@ -96,6 +96,7 @@ class EventLog:
         self._laws_ended: set[str] = set()
         self._ending = world.standing.ending
         self._keepers = len(world.standing.keepers)
+        self._port_news = 0
         self._guilds_seen: dict[str, tuple[bool, dict[str, Any]]] = {}
         self._purses = _purses(world)
         self._institutions(world)
@@ -119,6 +120,7 @@ class EventLog:
         self._institutions(world)
         self._rule_changes(world)
         self._promise(world)
+        self._port(world)
         self._guilds(world)
         if world.tick > self.tick:
             self._day(world)
@@ -238,6 +240,12 @@ class EventLog:
         for day, type_, text, data in promise_news(s.ending, self._ending, new, world.tick):
             self._add(day, type_, None, text, **data)
         self._ending, self._keepers = s.ending, len(s.keepers)
+
+    def _port(self, world: World) -> None:
+        news = world.port.news[self._port_news :] if world.port else []
+        for n in news:
+            self._add(n["day"], n["type"], n["partner"], n["text"], **n["data"])
+        self._port_news += len(news)
 
     def _guilds(self, world: World) -> None:
         """Guilds that players founded, changed or closed."""

@@ -26,6 +26,7 @@ from questless.sim import (
     legitimacy,
     mobility,
     players,
+    port,
     press,
     theft,
 )
@@ -142,6 +143,7 @@ class World:
     crime: theft.Crime | None = None  # None while the feature is off
     talks: dict[str, truces.Talks] = field(default_factory=dict)  # behind live truce jobs
     appeals: dict[str, Appeal] = field(default_factory=dict)
+    port: port.Port | None = None  # ``None`` in a world without a [port]
     pressures: list[Pressed] = field(default_factory=list)  # what a storyteller started, in order
     proposals: list[Proposal] = field(default_factory=list)  # put to the vote, in order
     rule_changes: list[RuleChange] = field(default_factory=list)  # carried by vote, in order
@@ -159,6 +161,8 @@ class World:
         self.original = self.config
         if self.config.theft is not None:
             self.crime = theft.Crime()
+        if self.config.port is not None:
+            self.port = port.Port()
 
     def step(self, days: int = 1) -> None:
         for _ in range(days):
@@ -169,6 +173,7 @@ class World:
 
         if self.config.steering is not None:
             steering.take_turn(self)
+        port.morning(self)  # before the day's counts are taken, like wagons in a realm
         stats = TickStats(
             tick=self.tick,
             landed=Counter(self.landed),
@@ -442,6 +447,7 @@ class World:
             **({"promise": standing_dict(self.standing)} if self.config.promise else {}),
             **({"quiet": by_habit.state(self)} if self.quiet is not None else {}),
             **({"road": self._road_state()} if self.config.traders is not None else {}),
+            **({"abroad": port.state(self)} if self.port is not None else {}),
         }
 
     def _road_state(self) -> dict:
@@ -527,6 +533,9 @@ def build_world(config: ScenarioConfig) -> World:
     ledger.open_account(OUTSIDE, dict(config.outside))
     for house, coin in sorted((config.traders or {}).items()):
         ledger.open_account(trader_account(house), {Asset.COIN: coin})
+    if config.port is not None:
+        ledger.open_account(port.PORT, {Asset.COIN: config.port.coin})
+        ledger.open_account(port.HOLD)
     ledger.seal()
 
     world = World(
