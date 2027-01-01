@@ -288,6 +288,10 @@ def _town(town_id: str, table: Any) -> ScenarioConfig:
             f"{where}: [promise] belongs in the realm file, which makes one for every town "
             "(docs/OUTLIVING.md)"
         )
+    if cfg.port is not None:
+        raise ConfigError(
+            f"{where}: a town in a realm can't have a [port] yet (docs/LINKED_WORLDS.md)"
+        )
     if "name" not in table:
         return cfg
     if not isinstance(table["name"], str) or not table["name"].strip():

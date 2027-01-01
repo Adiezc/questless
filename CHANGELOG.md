@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Ports: two worlds that different people run can trade, and neither can break the other. A `[port]` table sets how much
+  may cross, how far a price may be from normal before trade stops pushing it, and how far either side may be ahead. New
+  actions `open_link`, `pause_link`, `resume_link`, `close_link`, `trust_link`, `settle_link` and `take_stock`, events `link.*`,
+  `Simulation.port()` and the module `questless.link`. Existing state hashes are unchanged.
+  Guide: [docs/LINKED_WORLDS.md](docs/LINKED_WORLDS.md).
 - Truce jobs, for worlds with pirates that ask for them with `[quests.truce]`. When a crew has robbed the road every day
   for a week, a player can look for a toll that it and the owners can both live with. The truce holds while it is worth
   it to the crew, and the player is paid a share of what it saves. New action `propose_toll`, scenario

@@ -45,6 +45,7 @@ from questless.metrics import timeseries
 from questless.player import ActionError, Quote, apply_action, quote_contract
 from questless.sim import founded, players, posts
 from questless.sim import institutions as inst_kit
+from questless.sim import port as harbour
 from questless.sim.appeals import Appeal, AppealStatus
 from questless.sim.entities import NEWCOMERS, PLAYER
 from questless.sim.ledger import Asset
@@ -278,6 +279,8 @@ class Simulation:
             raise ActionError("an action has no argument called 'player'")
         if action in ROAD_ACTIONS:  # or goods could arrive that no town had sent
             raise ActionError(f"only the realm this town belongs to does that ({action})")
+        if action in harbour.LETTERS:  # or goods could arrive that no partner had sent
+            raise ActionError(f"only a partner's signed letter does that ({action})")
         return self._apply(player, action, args)
 
     def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
@@ -429,6 +432,7 @@ class Simulation:
         """Whether a law with an aim made the difference: the run replayed with and without it,
         several times each. Seven replays up to the day it ended, so it can take seconds. Raises
         ``NotReplayable`` like ``verify``."""
+        self._no_letters()
         self._replayed()
         try:
             return laws.effect(self.world, proposal)
@@ -493,6 +497,7 @@ class Simulation:
         days people spent hungry. It covers what evidence chains can't, such as trouble long after
         a pressure ended. It's one pair of runs, and small changes move quests around, so read
         large differences, not small ones. Raises ``NotReplayable`` like ``verify``."""
+        self._no_letters()
         self._replayed()
         twin, lost_actions = checks.without_story(self.world)
 
@@ -607,6 +612,7 @@ class Simulation:
     def post_record(self, institution_id: str) -> checks.PostRecord:
         """How the player's decisions there turned out, beside a replay where the usual rule
         decided. It's one pair of runs, so it shows what happened, not how good a rule is."""
+        self._no_letters()
         self._institution(institution_id)
         return checks.without_decisions(self.world, institution_id, self._id)
 
@@ -654,6 +660,7 @@ class Simulation:
 
     def without_help(self, institution_id: str) -> checks.WithoutHelp:
         """What would have happened to an institution by today without the player's coin."""
+        self._no_letters()
         self._institution(institution_id)
         self._replayed()
         return checks.without_help(self.world, institution_id, self._id)
@@ -726,6 +733,7 @@ class Simulation:
         """Counterfactual check of the shocks a contract cites: replay without each (and without
         all of them together) and report whether the same need posts within ``window`` days.
         Raises ``NotReplayable`` if this world can't be replayed."""
+        self._no_letters()
         contract = self.contract(contract_id)
         return checks.but_for(self.world, contract, window, twin=self._replayed())
 
@@ -735,12 +743,20 @@ class Simulation:
         tested, and ``[]`` means none had. The first call replays the run several times: 2 to 3
         seconds for 120 days with one shock, more with several. Later calls share the replays.
         Raises ``NotReplayable`` if this world can't be replayed."""
+        self._no_letters()
         contract = self.contract(contract_id)
         self._replayed()
         key = self.world.state_hash()
         if self._tester is None or self._tester[0] != key:
             self._tester = (key, CauseTester(self.world, replayed=True))
         return self._tester[1].test(contract)
+
+    def _no_letters(self) -> None:
+        """What-if replays leave something out and keep the rest. A partner world would have written
+        other letters, so the answer would be wrong."""
+        port = self.world.port
+        if port is not None and any(link.number for link in port.links.values()):
+            raise ActionError("what-if replays don't work once a world trades with another")
 
     def _replayed(self) -> World:
         # Keyed by the state hash (well under a millisecond), not the tick: a world changed
@@ -786,6 +802,14 @@ class Simulation:
     def _may_give(self) -> bool:
         rules = self.world.config.players
         return self._id is not None and rules is not None and rules.may_give
+
+    def port(self) -> dict[str, Any]:
+        """The world's port: its limits, how far the price brake is on for each good, and how every
+        link to another world stands (docs/LINKED_WORLDS.md). Safe to show players."""
+        try:
+            return harbour.status(self.world)
+        except ConfigError as exc:
+            raise ActionError(str(exc)) from exc
 
     def prices(self) -> dict[str, float]:
         return {str(g): round(p, 2) for g, p in self.world.prices.items()}

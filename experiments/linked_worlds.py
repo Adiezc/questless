@@ -2,16 +2,14 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Experiment: can two worlds trade without either one being able to break the other?
 
-    uv run python experiments/linked_worlds.py               # 5 seeds, 120 days
+    uv run python experiments/linked_worlds.py               # 10 seeds, 240 days, about a minute
 
-Tests the "port" design in docs/LINKED_WORLDS.md on two unmodified Questless worlds: Harbour (the
-baseline scenario) sends food to Valley (the drought scenario). It's a paper prototype. The port
-lives in this file, not in the engine, and there is no network.
+Harbour and Valley are two towns with their own seeds, each with a ``[port]``. They open a link on
+day 60, and a drought hits Valley on day 90 (docs/LINKED_WORLDS.md). Every case is compared with the
+same Valley on its own.
 
-The rule under test: each world keeps a *port* account in its own ledger, stocked in advance from
-goods it already had. Goods sent abroad wait in a *hold* until the partner's receipt arrives, then
-join the sender's port. If the link closes first, they go back to the sender. An arriving message
-can only ask the other port to release goods it already holds. No message can create anything.
+"nudge" has no link: a player buys one unit of food on day 60 and keeps it. A town's prices wander
+off after any change at all, so this shows how much of a difference means nothing.
 
 Outputs in experiments/results/: linked_worlds.csv (one row per seed and case), linked_worlds.md.
 """
@@ -19,237 +17,221 @@ Outputs in experiments/results/: linked_worlds.csv (one row per seed and case), 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import hashlib
-import hmac
 import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from questless import Simulation, link  # noqa: E402
 from questless.config import load_scenario  # noqa: E402
-from questless.contracts.model import Status  # noqa: E402
-from questless.player import ActionError, apply_action  # noqa: E402
-from questless.sim.entities import OUTSIDE, PLAYER  # noqa: E402
+from questless.persistence import replay  # noqa: E402
+from questless.player import ActionError  # noqa: E402
 from questless.sim.ledger import Asset  # noqa: E402
-from questless.sim.world import build_world  # noqa: E402
+from questless.sim.port import PortConfig  # noqa: E402
 
-FOOD = Asset.FOOD
-PORT = "port:partner"
-HOLD = "hold:partner"  # sent, but no receipt yet, so still refundable
-PORT_STOCK = 200  # food each world sets aside for the link: the most a partner can ever take
-DAILY_CAP = 40  # food the port may release in one day
-SAIL_DAYS = 3
-SHIP_PER_DAY = 20
-FIRST_DAY = 15  # Harbour starts sending on the day the drought hits Valley
-CUT_AFTER = 1  # the "cut" case closes the link this many days, plus the seed, after FIRST_DAY
-KEY = b"demo key shared by Harbour and Valley"
-CUT = "cut mid-voyage"
 RESULTS = ROOT / "experiments" / "results"
+GOODS = ["food", "iron_ore", "tools", "weapons"]
+OPENS, DROUGHT = 60, 90
+CUT = 120  # plus the seed: the day the link is cut in "cut"
+LINE = PortConfig("x").brake
+KEY = link.new_key()
+WIDE = {"share": 1.0, "trust": 100_000, "coin": 5_000, "trial_share": 1.0}
+
+CASES: dict[str, tuple[str, dict[str, Any]]] = {  # name -> how the partner behaves, and the rules
+    "alone": ("none", {}),
+    "nudge": ("none", {}),
+    "port, no link": ("none", {}),
+    "honest": ("honest", {}),
+    "cut": ("honest", {}),
+    "takes and never sends": ("taker", {}),
+    "sends what doesn't exist": ("faker", {}),
+    "no limits, brake on": ("honest", WIDE),
+    "no limits, no brake": ("honest", {**WIDE, "brake": 1.0}),
+    "no limits, brake on, faker": ("faker", WIDE),
+    "no limits, no brake, faker": ("faker", {**WIDE, "brake": 1.0}),
+}
 
 
-def sign(body: dict[str, Any], key: bytes = KEY) -> dict[str, Any]:
-    text = json.dumps(body, sort_keys=True).encode()
-    return {**body, "sig": hmac.new(key, text, hashlib.sha256).hexdigest()}
+def town(name: str, seed: int, rules: dict[str, Any] | None) -> Simulation:
+    cfg = load_scenario(
+        ROOT / "scenarios" / f"{'drought' if name == 'valley' else 'baseline'}.toml"
+    )
+    shocks = tuple(replace(s, start=DROUGHT) for s in cfg.shocks)
+    port = None if rules is None else PortConfig(name, **rules)
+    return Simulation.from_scenario(replace(cfg, shocks=shocks, port=port), seed=seed)
 
 
-class LinkedWorld:
-    """A world, its port, and a log of everything that reached it from outside a tick."""
+class Attacker:
+    """A partner with a real key and no world behind it. It answers every letter at once."""
 
-    def __init__(self, scenario: str, seed: int, port: bool = True) -> None:
-        self.args = (scenario, seed, port)
-        self.world = build_world(
-            replace(load_scenario(ROOT / "scenarios" / f"{scenario}.toml"), seed=seed)
-        )
-        self.log: list[tuple[int, str, dict[str, Any]]] = []
-        self.seen: set[int] = set()
-        self.released: dict[int, int] = {}
-        self.refused: dict[str, int] = {}
-        self.genesis = self.world.ledger.totals()
-        if port:
-            self.world.ledger.add_empty_account(PORT)
-            self.world.ledger.add_empty_account(HOLD)
-            self._move(OUTSIDE, PORT, PORT_STOCK, "stock the port")
+    def __init__(self, kind: str) -> None:
+        self.kind, self.fake = kind, 0
 
-    def _move(self, src: str, dst: str, qty: int, reason: str) -> None:
-        self.world.ledger.transfer(src, dst, FOOD, qty, tick=self.world.tick, reason=reason)
-
-    def do(self, event: str, **args: Any) -> Any:
-        """Apply one outside event. Logged, so the world can be replayed without its partner."""
-        self.log.append((self.world.tick, event, args))
-        if event == "send":
-            return self._move(PLAYER, HOLD, args["qty"], "sent abroad")
-        if event == "receipt":
-            return self._move(HOLD, PORT, args["qty"], "partner confirmed arrival")
-        if event == "close":
-            return self._move(HOLD, PLAYER, self.food(HOLD), "link closed, returned to sender")
-        if event == "receive":
-            return self._receive(args["message"])
+    def answer(self, valley: Simulation) -> None:
+        mine = link.read(link.outgoing(valley, "harbour", KEY), "harbour", "valley", KEY)
+        here = valley.prices()
+        number = mine["number"] + 1 if mine else 1
+        # Whatever it wants looks like a bargain for Valley, and so does whatever it brings.
+        wants = {g: 1_000_000 for g in GOODS[1:]} if self.kind == "taker" else {}
+        goods = mine["asks"] if mine and self.kind == "faker" else {}
+        prices = {g: here[g] * (0.01 if g == "food" else 100) for g in GOODS}
+        letter = {"series": 1, "number": number, "goods": goods, "asks": wants}
+        letter["prices"] = {g: min(max(p, 0.01), 1e6) for g, p in prices.items()}
+        for _ in range(2):  # every letter comes twice
+            envelope = link.seal("harbour", "valley", letter, KEY)
+            link.receive(valley, "harbour", envelope, KEY)
+        forged = link.seal("harbour", "valley", {**letter, "number": number + 1}, "x" * 64)
         try:
-            return apply_action(self.world, event, **args)
-        except ActionError:
-            return None
-
-    def _receive(self, message: dict[str, Any]) -> int:
-        body = {k: v for k, v in message.items() if k != "sig"}
-        today = self.world.tick
-        room = DAILY_CAP - self.released.get(today, 0)
-        qty = body["qty"]
-        why = None
-        if not hmac.compare_digest(sign(body)["sig"], message["sig"]):
-            why = "forged"
-        elif body["seq"] in self.seen:
-            why = "repeated"
-        elif body["good"] != "food":
-            why = "not an approved good"
-        elif not 0 < qty <= min(room, self.food(PORT)):
-            why = "over the limit"
-        if why:
-            self.refused[why] = self.refused.get(why, 0) + 1
-            return 0
-        self.seen.add(body["seq"])
-        self.released[today] = self.released.get(today, 0) + qty
-        self._move(PORT, PLAYER, qty, "arrived from abroad")
-        return qty
-
-    def food(self, account: str) -> int:
-        return self.world.ledger.balance(account, FOOD)
-
-    def intact(self) -> bool:
-        """Every total still equals genesis + produced - consumed, and no coin was made or lost."""
-        self.world.check_invariants()
-        return self.world.ledger.total(Asset.COIN) == self.genesis[Asset.COIN]
-
-    def replay_alone(self) -> str:
-        """Rebuild this world from its own log only, and return its state hash."""
-        twin = LinkedWorld(*self.args)
-        for tick, event, args in self.log:
-            twin.world.step(tick - twin.world.tick)
-            twin.do(event, **args)
-        twin.world.step(self.world.tick - twin.world.tick)
-        return twin.world.state_hash()
-
-    def use_food(self) -> None:
-        """Valley's player: fill food contracts first, then sell what's left to hungry NPCs."""
-        for c in list(self.world.contracts.contracts.values()):
-            wants_food = c.status is Status.OPEN and c.good is FOOD
-            if wants_food and c.kind.value != "transport" and self.food(PLAYER) >= c.qty:
-                self.do("accept", contract_id=c.id)
-                self.do("deliver", contract_id=c.id)
-        if self.food(PLAYER):
-            self.do("sell", good="food", qty=self.food(PLAYER))
+            link.receive(valley, "harbour", forged, KEY)
+            raise AssertionError("a forged letter was taken")
+        except link.LinkError:
+            pass
 
 
 def run(case: str, seed: int, days: int) -> dict[str, Any]:
-    harbour = LinkedWorld("baseline", seed)
-    valley = LinkedWorld("drought", seed, port=case != "no port")
-    at_sea: list[tuple[int, dict[str, Any]]] = []
-    seq = 0
-    arrived = 0
-    cut_day = FIRST_DAY + CUT_AFTER + seed  # a different day on each seed
+    partner, rules = CASES[case]
+    valley = town("valley", seed, None if case in ("alone", "nudge") else rules)
+    harbour = town("harbour", seed + 1000, rules) if partner == "honest" else None
+    attacker = Attacker(partner) if partner in ("taker", "faker") else None
+    most_out = most_ahead = 0
     for day in range(days):
-        if case == CUT and day == cut_day:
-            harbour.do("close")
-        trading = case == "honest" or (case == CUT and day < cut_day)
-        if trading and day >= FIRST_DAY:
-            harbour.do("buy", good="food", qty=SHIP_PER_DAY)
-            if qty := harbour.food(PLAYER):
-                harbour.do("send", qty=qty)
-                seq += 1
-                at_sea.append((day + SAIL_DAYS, {"seq": seq, "good": "food", "qty": qty}))
-        elif case in ("liar", "forger"):  # an attacker: sends nothing and claims plenty
-            for good, qty in (("food", 1_000_000), ("coin", 10), ("food", DAILY_CAP)):
-                seq += 1
-                at_sea.append((day, {"seq": seq, "good": good, "qty": qty}))
-        for body in [b for due, b in at_sea if due == day and (trading or case != CUT)]:
-            message = sign(body, b"wrong key" if case == "forger" else KEY)
-            got = valley.do("receive", message=message)
-            arrived += got
-            valley.do("receive", message=message)  # every message is also sent twice
-            if got and trading:
-                harbour.do("receipt", qty=got)
-        if case != "no port":
-            valley.use_food()
-        harbour.world.step()
-        valley.world.step()
+        if day == OPENS and case == "nudge":
+            valley.buy("food", 1)
+        if day == OPENS and partner != "none":
+            valley.act("open_link", partner="harbour", goods=GOODS)
+            if harbour:
+                harbour.act("open_link", partner="valley", goods=GOODS)
+        for sim, other in ((valley, "harbour"), (harbour, "valley")):
+            if sim and case == "cut" and day == CUT + seed:
+                sim.act("close_link", partner=other, why="a storm")
+            if sim and partner != "none" and day == OPENS + 30 and case != "cut":
+                # If goods haven't gone both ways it stays on trial.
+                with contextlib.suppress(ActionError):
+                    sim.act("trust_link", partner=other)
+        valley.step()
+        if harbour:
+            harbour.step()
+            if day >= OPENS:
+                link.exchange(harbour, valley, KEY)
+        if attacker and day >= OPENS and valley.world.port.links["harbour"].number % 2 == 0:
+            attacker.answer(valley)
+        if partner != "none" and day >= OPENS:
+            x = valley.world.port.links["harbour"]
+            most_out, most_ahead = max(most_out, x.gave - x.got), max(most_ahead, x.got - x.gave)
+    known = valley.world.port.links["harbour"] if partner != "none" else None
+    after = valley.world.stats[OPENS:]
     return {
         "case": case,
         "seed": seed,
-        "food_sent": sum(a["qty"] for _, e, a in harbour.log if e == "send"),
-        "food_released": arrived,
-        "returned_to_sender": harbour.food(PLAYER) if case == CUT else 0,
-        "left_in_hold": harbour.food(HOLD),
-        "port_left": valley.food(PORT) if case != "no port" else "",
-        "hungry_npc_days": sum(s.hungry_npcs for s in valley.world.stats),
-        "refused": json.dumps(valley.refused, sort_keys=True),
-        "both_conserved": harbour.intact() and valley.intact(),
-        "each_replays_alone": all(
-            w.replay_alone() == w.world.state_hash() for w in (harbour, valley)
-        ),
-        "npc_state": npc_fingerprint(valley),
-        "prices": [s.prices[FOOD] for s in valley.world.stats],
+        "sent": sum(known.sent.values()) if known else 0,
+        "taken": sum(known.taken.values()) if known else 0,
+        "most_out": most_out,
+        "most_ahead": most_ahead,
+        "past_the_line": past_the_line(valley),
+        "hungry_days": sum(s.hungry_npcs for s in after),
+        "conserved": all(conserved(s) for s in (valley, harbour) if s),
+        "replays_alone": all(replays(s) for s in (valley, harbour) if s),
+        "people": people(valley),
+        "prices": {g: [s.prices[Asset(g)] for s in after] for g in GOODS},
     }
 
 
-def npc_fingerprint(w: LinkedWorld) -> str:
+def past_the_line(sim: Simulation) -> int:
+    """Units sold here while the good cost over ``LINE`` less than normal, or bought while it cost
+    that much more: trade that made a price go further wrong."""
+    port, units = sim.world.port, 0
+    if port is None or port.measured is None:
+        return 0
+    for before, s in pairwise(sim.world.stats[OPENS - 1 :]):
+        for g in sim.world.goods:
+            off = before.prices[g] / port.normal[str(g)] - 1
+            units += s.came_in[g] * (off < -LINE) + s.went_out[g] * (off > LINE)
+    return units
+
+
+def conserved(sim: Simulation) -> bool:
+    sim.world.check_invariants()
+    crossed = sim.world.ledger.crossings()
+    return not crossed["left"].get(Asset.COIN) and not crossed["arrived"].get(Asset.COIN)
+
+
+def replays(sim: Simulation) -> bool:
+    world = sim.world
+    return replay(world.original, world.actions, world.tick).state_hash() == world.state_hash()
+
+
+def people(sim: Simulation) -> str:
     """Everything the town's people hold, plus prices: the world minus its port."""
-    held = {n.id: w.world.ledger.holdings(n.account) for n in w.world.npcs_in_order()}
-    text = json.dumps([held, w.world.prices], sort_keys=True)
+    held = {n.id: sim.world.ledger.holdings(n.account) for n in sim.world.npcs_in_order()}
+    text = json.dumps([held, sim.world.prices], sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-CASES = ("no port", "silent", "honest", CUT, "liar", "forger")
+def compare(row: dict[str, Any], alone: dict[str, Any]) -> None:
+    """How far prices were from the same town on its own."""
+    prices, usual = row.pop("prices"), alone["prices"]
+    for key, goods in (("food", ["food"]), ("others", GOODS[1:])):
+        gaps = [a / b - 1 for g in goods for a, b in zip(prices[g], usual[g], strict=True)]
+        row[f"{key}_gap_most"] = round(100 * max(abs(x) for x in gaps))
+        row[f"{key}_gap_mean"] = round(100 * sum(gaps) / len(gaps), 1)
+    row["same_people"] = row["people"] == alone["people"]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--seeds", type=int, default=5)
-    parser.add_argument("--days", type=int, default=120)
+    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--days", type=int, default=240)
     args = parser.parse_args()
-    jobs = [(case, seed, args.days) for case in CASES for seed in range(1, args.seeds + 1)]
+    jobs = [(case, seed, args.days) for seed in range(1, args.seeds + 1) for case in CASES]
     with ProcessPoolExecutor() as pool:  # runs are independent and deterministic
         rows = list(pool.map(run, *zip(*jobs, strict=True)))
-    normal = {r["seed"]: r["prices"] for r in rows if r["case"] == "no port"}
-    for r in rows:  # the biggest gap, on any day, from the same town with no port
-        pairs = zip(r.pop("prices"), normal[r["seed"]], strict=True)
-        r["max_price_gap_pct"] = round(max(abs(a / b - 1) for a, b in pairs) * 100)
+    alone = {r["seed"]: dict(r) for r in rows if r["case"] == "alone"}
+    for r in rows:
+        compare(r, alone[r["seed"]])
     RESULTS.mkdir(exist_ok=True)
     with (RESULTS / "linked_worlds.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    alone = {r["seed"]: r["npc_state"] for r in rows if r["case"] == "no port"}
+    n = args.seeds
     lines = [
         "# Linked worlds: results",
         "",
-        f"Generated by `experiments/linked_worlds.py`: {args.seeds} seeds, {args.days} days, "
-        f"{PORT_STOCK} food in each port. Averages per run unless it says otherwise.",
+        f"Generated by `experiments/linked_worlds.py`: {n} seeds, {args.days} days, a link from "
+        f"day {OPENS}, a drought in Valley from day {DROUGHT}. All figures are Valley's, and "
+        "medians unless they say otherwise. Gaps are from the same town on its own.",
         "",
-        "| Case | Sent by Harbour | Released in Valley | Returned to sender | Most ever released "
-        "| Hungry NPC-days in Valley | Largest food price gap on any day | Conserved "
-        "| Replays alone | Townspeople same as with no port |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Case | Units sent | Units taken | Most coin's worth out (any seed) | Most coin's worth "
+        "ahead (any seed) | Units traded past the 15% line | Hungry days | Food price: average "
+        "change | Food price: largest gap on a day, median seed | and worst seed | "
+        "Other goods: largest gap, median seed | Conserved | "
+        "Replays alone | People same as alone |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for case in CASES:
         rs = [r for r in rows if r["case"] == case]
-        n = len(rs)
-        mean = {
-            k: sum(r[k] for r in rs) / n
-            for k in ("food_sent", "food_released", "returned_to_sender", "hungry_npc_days")
-        }
-        same = sum(r["npc_state"] == alone[r["seed"]] for r in rs)
+
+        def mid(key: str, rs: list[dict[str, Any]] = rs) -> float:
+            return round(median(r[key] for r in rs), 1)
+
         lines.append(
-            f"| {case} | {mean['food_sent']:.0f} | {mean['food_released']:.0f} "
-            f"| {mean['returned_to_sender']:.0f} "
-            f"| {max(r['food_released'] for r in rs)} | {mean['hungry_npc_days']:.0f} "
-            f"| {max(r['max_price_gap_pct'] for r in rs)}% "
-            f"| {sum(r['both_conserved'] for r in rs)}/{n} "
-            f"| {sum(r['each_replays_alone'] for r in rs)}/{n} | {same}/{n} |"
+            f"| {case} | {mid('sent'):g} | {mid('taken'):g} | {max(r['most_out'] for r in rs)} "
+            f"| {max(r['most_ahead'] for r in rs)} | {mid('past_the_line'):g} "
+            f"| {mid('hungry_days'):g} "
+            f"| {mid('food_gap_mean'):+g}% | {mid('food_gap_most'):g}% "
+            f"| {max(r['food_gap_most'] for r in rs)}% | {mid('others_gap_most'):g}% "
+            f"| {sum(r['conserved'] for r in rs)}/{n} | {sum(r['replays_alone'] for r in rs)}/{n} "
+            f"| {sum(r['same_people'] for r in rs)}/{n} |"
         )
     (RESULTS / "linked_worlds.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
