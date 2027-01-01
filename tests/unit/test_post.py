@@ -376,6 +376,29 @@ def test_a_partners_server_cant_harm_ours(valley, monkeypatch, say, trouble):
         assert the_link(valley, "harbour")["status"] == "open"
 
 
+@pytest.mark.parametrize(
+    ("url", "address"),
+    [
+        ("http://harbour.example", ("harbour.example", 80)),
+        ("https://harbour.example/games", ("harbour.example", 443)),
+        ("http://[::1]", ("::1", 80)),
+        ("https://[2001:db8::abcd]", ("2001:db8::abcd", 443)),
+        ("https://[2001:db8::5]:8777/v1/", ("2001:db8::5", 8777)),
+    ],
+)
+def test_where_a_letter_goes(monkeypatch, url, address):
+    tried = []
+
+    def connect(where, *args, **options):
+        tried.append(where)
+        raise OSError("not today")
+
+    monkeypatch.setattr(socket, "create_connection", connect)
+    with pytest.raises(link.LinkError, match="not today"):
+        post.carry(post.check_url(url), {})
+    assert tried == [address]
+
+
 def test_nobody_waits_for_a_partner_who_doesnt_answer(valley):
     """Somebody listens there, and never says anything."""
     with socket.create_server(("127.0.0.1", 0)) as silent:
@@ -456,7 +479,8 @@ def test_a_restart_that_fails_changes_nothing(tmp_path, monkeypatch):
         broken.setattr(os, "replace", fails)
         with pytest.raises((ApiError, OSError)):
             game.restart()
-    assert game.day == 40
+    # Nor when the keys can't be put back in their file either.
+    assert (game.day, game.owner(key), game.book["harbour"].key) == (40, "ada", KEY)
     game.close()
 
 
@@ -498,6 +522,8 @@ def test_a_world_that_cant_be_saved_writes_to_nobody(valley, monkeypatch):
         broken.setattr(type(game.running), "add", fails)
         valley.post("/v1/step", {})
         assert game.calling() == []
+        broken.setattr(post, "carry", lambda *_: pytest.fail("it was sent"))
+        assert game.call("harbour") is True
         assert valley.post("/v1/letters", sealed())[0] == 503
     valley.post("/v1/step", {})
     assert game.calling() == ["harbour"]

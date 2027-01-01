@@ -595,8 +595,8 @@ class Game(Place):
                 raise ApiError(
                     HTTPStatus.INTERNAL_SERVER_ERROR,
                     "internal",
-                    "the links' keys couldn't be saved, so none has changed. A link that was just "
-                    "opened has no key yet. Once this is fixed, send the same again without goods",
+                    "the links' keys couldn't be saved, so none has changed. If you were opening a "
+                    "link, it has no key yet: once this is fixed, send the same without goods",
                 ) from None
         self.book = book
 
@@ -737,7 +737,7 @@ class Game(Place):
         try:
             with self.lock:
                 entry = self._entry(partner)
-                if entry is None or entry.url is None:
+                if entry is None or entry.url is None or self.unsaved:
                     return True
                 envelope = outgoing(self.sim, partner, entry.key)
             answer = post.carry(entry.url, envelope)
@@ -866,9 +866,11 @@ class Game(Place):
                 if self.save and self.save.exists():
                     os.replace(self.save, self.save.with_name(self.save.name + ".old"))
             except (OSError, ApiError):  # the old world goes on, so its players and partners do too
-                if self.keys != keys:
+                changed = self.keys != keys, self.book != book
+                self.keys, self.book = keys, book  # even if they can't be written back
+                if changed[0]:
                     self._set_keys(keys)
-                if self.book != book:
+                if changed[1]:
                     self._set_book(book)
                 raise
             if self.save:

@@ -114,7 +114,8 @@ def carry(url: str, envelope: dict[str, str]) -> Any:
     assert parts.hostname is not None  # check_url
     secure = parts.scheme == "https"
     kind = HTTPSConnection if secure else HTTPConnection
-    conn = kind(parts.hostname, parts.port, timeout=TIMEOUT)
+    # Always with a port, or it would take the end of an IPv6 address for one.
+    conn = kind(parts.hostname, parts.port or (443 if secure else 80), timeout=TIMEOUT)
     late = threading.Event()
 
     def hang_up() -> None:

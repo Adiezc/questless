@@ -125,7 +125,7 @@ From then on the post goes by itself: after each day, and every 15 seconds in be
 how the link stands, and under `post` when each partner was last heard from and what went wrong, if anything did.
 
 - **Only one of the two has to be reachable.** A partner's letter comes back in the answer to yours, so give a `url` on
-  one side and leave it out on the other. With both it works too.
+  one side and leave it out on the other. With both it works too. The post goes straight there and doesn't use a proxy.
 - **Let days pass a few at a time**, or with `--day-every`. Thirty days in one step are thirty days with one letter.
 - **Trade can take weeks to start.** Two towns as alike as these have little to swap until something goes wrong in one. In
   four tries the first goods crossed after 12 to 56 days. Until then `letter` going up in `GET /v1/port` shows that the link works.
