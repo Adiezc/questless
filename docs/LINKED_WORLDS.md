@@ -1,7 +1,7 @@
 # Linked worlds: joining worlds without breaking them
 
-Status: two worlds can trade. The port, its limits and the price brake are in the engine (`[port]`,
-section 4). News, visitors, shared events and treaties are still design. Part of the
+Status: two worlds can trade, in one program or [on two computers](#on-two-computers). The port, its limits
+and the price brake are in the engine (`[port]`, section 4). News, visitors, shared events and treaties are still design. Part of the
 [blueprint](BLUEPRINT.md); it develops milestone M72 (cross-game federation).
 
 **The goal:** a fantasy valley and a space station, made by different people with different rules,
@@ -95,6 +95,56 @@ sent wait in a **hold** and are still yours. Closing the link brings them back.
 Coins can't be compared between worlds, so a port compares goods with each other. If tools cost six loaves
 here and three there, tools are dear here and bread is dear there, and both gain by swapping. Two
 worlds that share only one good have nothing to swap.
+
+### On two computers
+
+[`questless serve`](GAME_API.md) carries the letters. Each world has its own server and its own save. To try it on one
+computer, run `questless new harbour` and `questless new valley`, change the `seed` of one, and add to each `world.toml`:
+
+```toml
+[port]
+name = "harbour"      # and "valley" in the other
+```
+
+```bash
+questless serve harbour/world.toml --save harbour.json --port 8777
+questless serve valley/world.toml --save valley.json --port 8778       # in another terminal
+
+J='Content-Type: application/json'
+for P in 8777 8778; do curl -X POST -H "$J" -d '{"days": 40}' localhost:$P/v1/step; done
+
+# Harbour opens the link and is told the key, once. Its owner passes it on in private.
+curl -X POST -H "$J" -d '{"goods": ["food", "tools", "iron_ore"]}' localhost:8777/v1/links/valley
+
+# Valley opens it with that key, and says where Harbour is.
+curl -X POST -H "$J" localhost:8778/v1/links/harbour \
+  -d '{"goods": ["food", "tools", "iron_ore"], "key": "...", "url": "http://localhost:8777"}'
+```
+
+From then on the post goes by itself: after each day, and every 15 seconds in between. `GET /v1/port` shows
+how the link stands, and under `post` when each partner was last heard from and what went wrong, if anything did.
+
+- **Only one of the two has to be reachable.** A partner's letter comes back in the answer to yours, so give a `url` on
+  one side and leave it out on the other. With both it works too.
+- **Let days pass a few at a time**, or with `--day-every`. Thirty days in one step are thirty days with one letter.
+- **A partner who is away costs nothing.** Your days pass as usual. The post tries less and less often, at most
+  10 minutes apart.
+- **Keys** are in a file beside the save that ends in `.links`, which only your user can read. They are never in
+  the save or in an [ark](OUTLIVING.md), so if you move a world, move that file too.
+  If a key leaks, close the link and open it again, which makes a new one.
+
+**Over the internet, show the world one address.** `/v1/letters` is the only one that a partner needs. It asks for no token,
+because every letter is signed, and it tells nothing to anybody without the key. Keep `questless serve` on your own computer
+(the default) and put a web server with HTTPS in front that passes on that path alone. With
+[Caddy](https://caddyserver.com):
+
+```
+harbour.example {
+    reverse_proxy /v1/letters localhost:8777
+}
+```
+
+Without HTTPS a letter can be read on its way, though not changed. It says what you send, what you would like and your prices.
 
 ### Why the first design changed
 
@@ -286,7 +336,7 @@ itself: nothing crosses that would push a price further once it is `brake` away 
 ## 12. Build order
 
 1. ~~A port in the engine, with every limit in section 5 and attack tests.~~ Built.
-2. **Connecting worlds that are really apart**: keys kept safely, letters by file and between two servers.
+2. ~~Connecting worlds that are really apart.~~ Built: `questless serve` keeps the keys and carries the letters.
 3. **News between worlds**: signed reports that one world's newspaper can print about another.
 4. **Visitors**, now that the engine has several players (M31).
 5. **Shared events and treaties** (M39), once people are using the first steps.

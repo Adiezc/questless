@@ -93,8 +93,12 @@ def read(envelope: Any, me: str, partner: str, key: str) -> dict[str, Any] | Non
 
 def outgoing(sim: Simulation, partner: str, key: str) -> dict[str, str]:
     """What to send a partner now: the last letter to them, again and again until they answer it,
-    or an empty envelope. Repeating one is harmless."""
-    return seal(name_of(sim), partner, _with(sim, partner).letter, key)
+    or an empty envelope. Repeating one is harmless. Raises ``LinkError`` while the link
+    isn't open."""
+    me, link = name_of(sim), _with(sim, partner)
+    if link.status != port.OPEN:
+        raise LinkError(f"the link to {partner} is {link.status}")
+    return seal(me, partner, link.letter, key)
 
 
 def receive(sim: Simulation, partner: str, envelope: Any, key: str) -> str:

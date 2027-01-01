@@ -46,6 +46,7 @@ KEPT = (
     ".snapshot",
     ".keys",
     ".keys.old",
+    ".links",  # questless.post
 )  # what a save and the files beside it end in
 
 

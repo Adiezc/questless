@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
   actions `open_link`, `pause_link`, `resume_link`, `close_link`, `trust_link`, `settle_link` and `take_stock`, events `link.*`,
   `Simulation.port()` and the module `questless.link`. Existing state hashes are unchanged.
   Guide: [docs/LINKED_WORLDS.md](docs/LINKED_WORLDS.md).
+- Two linked worlds can be on different computers. `questless serve` opens links (`POST /v1/links/<partner>`), keeps
+  their keys beside the save in a file ending in `.links`, and carries signed letters to the partner's server
+  (`POST /v1/letters`). Only one of the two has to be reachable. `GET /v1/port` shows the limits and how each link stands.
+  New module `questless.post`. Guide: [docs/LINKED_WORLDS.md](docs/LINKED_WORLDS.md#on-two-computers).
 - Truce jobs, for worlds with pirates that ask for them with `[quests.truce]`. When a crew has robbed the road every day
   for a week, a player can look for a toll that it and the owners can both live with. The truce holds while it is worth
   it to the crew, and the player is paid a share of what it saves. New action `propose_toll`, scenario

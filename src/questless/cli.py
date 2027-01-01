@@ -898,6 +898,8 @@ def _serve(args: argparse.Namespace) -> int:
         print(f"  Play:     {server.url}")
     several = isinstance(game.config, RealmConfig)
     print(f"  For code: {server.url}/v1/{'realm' if several else 'world'}")
+    if game.has_port:
+        print(f"  Port:     {server.url}/v1/port (docs/LINKED_WORLDS.md)")
     if game.shared:
         if server.made_key:
             print(f"  Host's key, new each time unless you set QUESTLESS_TOKEN: {server.token}")
