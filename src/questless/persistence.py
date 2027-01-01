@@ -46,6 +46,7 @@ KEPT = (
     ".snapshot",
     ".keys",
     ".keys.old",
+    ".links",  # questless.post
 )  # what a save and the files beside it end in
 
 
@@ -148,7 +149,9 @@ def running_beside(path: Path) -> Path:
 
 
 def belongs(save: Path, file: Path) -> bool:
-    """Whether ``file`` is this save or something kept beside it."""
+    """Whether ``file`` is this save or something kept beside it, or any world's link keys."""
+    if file.name.casefold().endswith((".links", ".links.part")):
+        return True
     real = Path(os.path.realpath(save))
     given = save.parent.resolve() / save.name  # the keys go by the name it was given
     names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}

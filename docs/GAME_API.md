@@ -46,6 +46,7 @@ The words "contract", "job" and "quest" all mean the same thing here.
 | `GET /v1/ark` | The whole world as one file, for those its promise lets have it. The only answer that isn't JSON. Not in a page made by `questless web` |
 | `GET /v1/appeals` | Every institution that has asked for help: how much is `left` to give, when it expects to fail, and `why` ([INSTITUTIONS.md](INSTITUTIONS.md)) |
 | `GET /v1/agenda` | What is waiting today in the post the player holds: the facts, the choices, and what the usual rule would do, and what they have `decided` so far. Empty without a post |
+| `GET /v1/port` | In a world with a [port](LINKED_WORLDS.md): its limits, how far the price brake is on for each good, and how every link to another world stands. The host also sees how the `post` is doing |
 | `GET /v1/quote?good=food&qty=10` | What that would cost today at the `market` and by `caravan`; `null` where it can't be had |
 | `GET /v1/events?since=14` | What happened after event 14 (see below) |
 
@@ -107,6 +108,8 @@ output, and the shortage and the jobs follow:
 | `POST /v1/step` with `{"days": 1}` | Lets days pass, up to 365 at once. Answers with the new `day` and the ids of jobs `posted` |
 | `POST /v1/restart` with `{}` | Starts the same world again from day 0. With `--save`, the old save is kept beside it, ending in `.old`. Refused in a shared world with a promise once somebody has joined |
 | `POST /v1/promise/check-in`, `/end`, `/stay`, `/hand-over` | In a world with a [promise](OUTLIVING.md#if-you-run-a-world): a sign of life, an end announced (`last`, `why`) or called off, or a new keeper (`keeper`, `why`). In a shared world, only with the host's key |
+| `POST /v1/links/harbour` with `{"goods": ["food", "tools"]}` | In a world with a port: opens a link to the world called `harbour`. Add the `key` its owner gave you, or pass on the one in the answer, which can't be read again. `url` says where their server is. Without `goods`, it changes the key or the `url` of a link that's there. Only for the host ([how to](LINKED_WORLDS.md#on-two-computers)) |
+| `POST /v1/letters` | For partner worlds' servers. It needs no token: the letter is signed |
 
 ## Several players
 
@@ -181,6 +184,7 @@ many points the storyteller has left):
 | 401, 403 | `unauthorized`, `forbidden` | Wrong token or key, or a wrong host name, or something only the host may do |
 | 404 | `not_found` | No such address, job, person or good |
 | 501 | none | Only GET and POST are understood |
+| 503 | `internal` | To a partner's letter while the world can't be saved. Their server tries again later |
 | 500 | `internal` | A bug in Questless, or in a shared world a problem writing the keys, which the message says. The terminal running it says more; please report a bug. |
 
 ## Events

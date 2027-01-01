@@ -35,23 +35,28 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from questless import __version__, ark, persistence, promise, snapshot
+from questless import __version__, ark, persistence, post, promise, snapshot
 from questless.api import Simulation, UnknownIdError
 from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
 from questless.events import FORMAT as EVENTS_FORMAT
+from questless.link import LinkError, check_key, name_of, new_key, outgoing, read, receive
 from questless.player import ACTIONS as ALL_ACTIONS
 from questless.player import ActionError, quote_buy, quote_caravan
+from questless.post import Entry, Post
 from questless.realm import FORMAT as REALM_FORMAT
 from questless.realm import Realm, RealmConfig, Town
 from questless.sim.players import id_of
+from questless.sim.port import LETTERS, OPEN
 from questless.sim.roads import ROAD_ACTIONS
 from questless.sim.world import World
 
-# A game can take every action but the realm's own (questless.sim.roads) and those with a real date
-# in them, which this server fills in (POST /v1/promise/...).
+# A game can take every action but the realm's own (questless.sim.roads), a partner world's (POST
+# /v1/letters) and those with a real date in them, which this server fills in (/v1/promise/...).
 ACTIONS = {
-    k: v for k, v in ALL_ACTIONS.items() if k not in ROAD_ACTIONS and k not in promise.ACTIONS
+    k: v
+    for k, v in ALL_ACTIONS.items()
+    if k not in ROAD_ACTIONS and k not in promise.ACTIONS and k not in LETTERS
 }
 
 FORMAT = "questless-api/1"
@@ -68,6 +73,7 @@ IN_TOWN = frozenset(
     {"world", "player", "players", "contracts", "people", "appeals", "agenda", "story", "steering"}
     | {"quote"}
 )
+_CANT_SAVE = "this world can't be saved right now, so it takes no letters"
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 # Fixed, because on Windows other programs can change what the system calls a script, and a browser
 # won't run one that arrives as plain text.
@@ -359,6 +365,9 @@ class Game(Place):
             self.active = dict.fromkeys(self.whole.players, now())
         self.ready: set[str] = set()  # done for today
         self.keys = self._read_keys()  # player id -> hash of their key
+        self.book = self._read_book()  # partner world -> its link's key and where its server is
+        self.calls: dict[str, dict[str, Any]] = {}  # how the last letter to or from each went
+        self.post: Post | None = None  # the server's, if this world has a port
         self._new_seal_key = self.shared and (
             self.seal_key is None or not self.seal_key.fits(self.whole)
         )
@@ -552,6 +561,199 @@ class Game(Place):
             self._new_seal_key = False
         self.keys = keys
 
+    # --- other worlds ---------------------------------------------------------------------------
+
+    @property
+    def has_port(self) -> bool:
+        return isinstance(self.whole, World) and self.whole.port is not None
+
+    def _read_book(self) -> dict[str, Entry]:
+        file = post.beside(self.save) if self.save else None
+        if self.save is None or file is None or not file.exists():
+            return {}
+        if not self.resumed:  # it belongs to a world that's gone
+            try:
+                file.unlink()
+            except OSError as exc:
+                raise ConfigError(f"{file} belongs to an older world. Delete it: {exc}") from None
+            return {}
+        try:
+            return post.read_book(self.save)
+        except ValueError as exc:
+            raise ConfigError(
+                f"{exc}. Restore it from a backup if you can. If not, delete it to start, and "
+                "agree on a new key with each partner"
+            ) from None
+
+    def _set_book(self, book: dict[str, Entry]) -> None:
+        """Write the address book, then use it."""
+        if self.save is not None:
+            try:
+                post.write_book(self.save, book)
+            except OSError as exc:
+                print(f"could not save to {post.beside(self.save)}: {exc}", file=sys.stderr)
+                raise ApiError(
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "the links' keys couldn't be saved, so none has changed. If you were opening a "
+                    "link, it has no key yet: once this is fixed, send the same without goods",
+                ) from None
+        self.book = book
+
+    def _entry(self, partner: str) -> Entry | None:
+        """What the post needs for a link, unless it was for one that has been opened again since:
+        that one's key may be why it was closed."""
+        entry, port = self.book.get(partner), self.sim.world.port
+        link = port.links.get(partner) if port else None
+        return entry if entry and link and entry.series == link.series else None
+
+    def port(self, who: str | None = None) -> dict[str, Any]:
+        """The port as anybody may see it, and for the host how the post is doing."""
+        with self.lock:
+            try:
+                found = self.sim.port()
+            except ActionError as exc:
+                raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+            if who is not None:
+                return found
+            calls = {}
+            for partner in found["links"]:
+                entry = self._entry(partner)
+                last = self.calls.get(partner, {"day": None, "trouble": None})
+                trouble = last["trouble"] if entry else "this link has no key yet"
+                url = entry.url if entry else None
+                calls[partner] = {"url": url, "last_heard": last["day"], "trouble": trouble}
+            return {**found, "post": calls}
+
+    def link(self, partner: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Open a link if ``goods`` are given, and set its key and its partner's address. Without a
+        ``key`` it makes one, which can only be read in this answer."""
+        if unknown := sorted(set(body) - {"goods", "series", "key", "url"}):
+            raise _bad(f"unknown {', '.join(map(repr, unknown))}: give goods, series, key or url")
+        key = body.get("key")
+        try:
+            if key is not None:
+                check_key(key)
+            url = None if body.get("url") is None else post.check_url(body["url"])
+        except LinkError as exc:
+            raise _bad(str(exc)) from None
+        with self.lock:
+            links = self.port()["links"]  # refuses a world without a port
+            opening = "goods" in body
+            if opening:
+                try:
+                    self.sim.act(
+                        "open_link",
+                        partner=partner,
+                        goods=body["goods"],
+                        series=body.get("series"),
+                    )
+                except ActionError as exc:
+                    raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+                self._changed()
+                links = self.port()["links"]
+            elif "series" in body:
+                raise _bad("series goes with goods, when a link is opened")
+            elif partner not in links:
+                raise ApiError(
+                    HTTPStatus.NOT_FOUND,
+                    "not_found",
+                    "there is no such link: give goods to open it",
+                )
+            if "url" not in body and partner in self.book:
+                url = self.book[partner].url
+            old, made = self._entry(partner), {}
+            if key is None and old is not None:
+                key = old.key
+            elif key is None:
+                key = new_key()
+                made = {"key": key}
+            entry = Entry(key, links[partner]["series"], url)
+            self._set_book({**self.book, partner: entry})
+            self.calls.pop(partner, None)
+            if self.post is not None:
+                self.post.forget(partner)
+            return {"partner": partner, "series": links[partner]["series"], "url": url, **made}
+
+    def letter(self, envelope: dict[str, Any]) -> dict[str, str]:
+        """What a partner's server brought. The answer is what there is for them. The signature is
+        their only key, so nothing else may be told to somebody whose letter doesn't have one."""
+        refused = ApiError(
+            HTTPStatus.FORBIDDEN,
+            "forbidden",
+            "that isn't a letter from a partner of this world. Both need the same key",
+        )
+        partner = envelope.get("from")
+        entry = self._entry(partner) if isinstance(partner, str) else None
+        if entry is None or not isinstance(partner, str):
+            raise refused
+        try:
+            read(envelope, name_of(self.sim), partner, entry.key)  # before anybody has to wait
+        except LinkError:
+            raise refused from None
+        with self.lock:
+            if self._entry(partner) != entry:  # the key changed meanwhile
+                raise refused
+            if self.unsaved:
+                raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "internal", _CANT_SAVE)
+            try:
+                self._hear(partner, envelope, entry)
+                return outgoing(self.sim, partner, entry.key)
+            except LinkError as exc:
+                self._note(partner, str(exc))
+                raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+
+    def _hear(self, partner: str, envelope: Any, entry: Entry) -> None:
+        before = self.whole.tick, len(self.whole.actions)
+        status = receive(self.sim, partner, envelope, entry.key)
+        if (self.whole.tick, len(self.whole.actions)) != before:
+            self._changed()
+        if status == "frozen":
+            raise LinkError(f"the link to {partner} is frozen")
+        self._note(partner, None)
+
+    def _note(self, partner: str, trouble: str | None) -> None:
+        last = self.calls.get(partner, {"day": None})["day"] if trouble else self.day
+        self.calls[partner] = {"day": last, "trouble": trouble}
+
+    def calling(self) -> list[str]:
+        """The partners to take letters to."""
+        with self.lock:
+            if self.unsaved:  # a partner must not be told what this world may forget
+                return []
+            links = self.sim.port()["links"]
+            ours = [p for p, x in links.items() if x["status"] == OPEN]
+            return [p for p in ours if (e := self._entry(p)) and e.url]
+
+    def _same(self, partner: str, entry: Entry | None) -> bool:
+        """Whether what somebody left with still holds: nothing was closed, started again or
+        changed since."""
+        return not self.stopped and self._entry(partner) == entry
+
+    def call(self, partner: str) -> bool:
+        """Take a partner what there is for them, and bring back what they have. Nobody has to wait
+        for the trip. False if it should be left for a while."""
+        entry = None
+        try:
+            with self.lock:
+                entry = self._entry(partner)
+                if entry is None or entry.url is None or self.unsaved:
+                    return True
+                envelope = outgoing(self.sim, partner, entry.key)
+            answer = post.carry(entry.url, envelope)
+            with self.lock:
+                if self._same(partner, entry):
+                    self._hear(partner, answer, entry)
+            return True
+        except LinkError as exc:
+            with self.lock:
+                if not self._same(partner, entry):
+                    return True
+                self._note(partner, str(exc))
+        except Exception as exc:  # a bug: say so, and try again later
+            print(f"the post to {partner}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return False
+
     # --- the founding promise -------------------------------------------------------------------
 
     def _first_sign(self) -> None:
@@ -638,6 +840,8 @@ class Game(Place):
             self.ready.clear()
             self._seal = None
             self._changed()
+            if self.post is not None:
+                self.post.soon()
             return {"day": self.day, "posted": posted}
 
     def restart(self) -> dict[str, Any]:
@@ -653,21 +857,28 @@ class Game(Place):
                 )
             if self.save:
                 self._leave_whole()  # soon the only copy; if this fails, nothing has changed
-            keys = self.keys
-            if self.shared:
-                self._set_keys({})
-            if self.save and self.save.exists():
-                try:
+            keys, book = self.keys, self.book
+            try:
+                if self.shared:
+                    self._set_keys({})
+                if book:  # the new world has no links
+                    self._set_book({})
+                if self.save and self.save.exists():
                     os.replace(self.save, self.save.with_name(self.save.name + ".old"))
-                except OSError:  # the old world goes on, so its players do too
-                    if self.shared:
-                        self._set_keys(keys)
-                    raise
+            except (OSError, ApiError):  # the old world goes on, so its players and partners do too
+                changed = self.keys != keys, self.book != book
+                self.keys, self.book = keys, book  # even if they can't be written back
+                if changed[0]:
+                    self._set_keys(keys)
+                if changed[1]:
+                    self._set_book(book)
+                raise
+            if self.save:
                 with contextlib.suppress(OSError):  # the old world's; it wouldn't fit the new one
                     snapshot.beside(self.save).unlink()
             self._make(self.config)
             self._first_sign()
-            self._copied, self._copy, self._seal = 0, None, None
+            self._copied, self._copy, self._seal, self.calls = 0, None, None, {}
             self.run = secrets.token_hex(4)
             if self.shared:
                 self.active, self.ready = {}, set()
@@ -986,6 +1197,8 @@ def _route(
                 raise _host_only("move time or start it again")
             case ["POST", "v1", "promise", *_] if not host:
                 raise _host_only("say when it closes or who runs it")
+            case ["POST", "v1", "links", *_] if not host:
+                raise _host_only("open a link")
     match [method, *path]:
         case ["GET", "v1", "promise"]:
             return game.promise(who)
@@ -993,6 +1206,10 @@ def _route(
             return game.keep_promise(what, body)
         case ["GET", "v1", "events"]:
             return game.events(number("since", 0), who)
+        case ["GET", "v1", "port"] if not isinstance(game, RealmGame):
+            return game.port(who)
+        case ["POST", "v1", "links", partner] if not isinstance(game, RealmGame):
+            return game.link(partner, body)
         case ["POST", "v1", "step"]:
             return game.step(body.get("days", 1))
         case ["POST", "v1", "restart"]:
@@ -1055,12 +1272,19 @@ class Handler(BaseHTTPRequestHandler):
         self._answer(self._preflight)
 
     def _answer(self, route: Callable[[], None]) -> None:
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):  # gone before the answer
+            self._try(route)
+            return
+        self.close_connection = True
+
+    def _try(self, route: Callable[[], None]) -> None:
         self._body_read = False
         chunked = "Transfer-Encoding" in self.headers
         if chunked or (self.command != "POST" and "Content-Length" in self.headers):
             self.close_connection = True  # nobody reads this body, so don't take it for a request
         try:
-            self._check_host()
+            if not self._is_letter():  # those are signed, so it doesn't matter how they got here
+                self._check_host()
             if chunked:
                 raise ApiError(HTTPStatus.LENGTH_REQUIRED, "bad_request", "send a Content-Length")
             route()
@@ -1087,7 +1311,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(respond(self.server.game, "GET", self.path, who=who))
 
+    def _is_letter(self) -> bool:
+        return self.command == "POST" and self.path == post.ADDRESS and self.server.game.has_port
+
     def _post(self) -> None:
+        if self._is_letter():
+            self._json(self.server.game.letter(self._body()))
+            return
         who = self._who()
         self._json(respond(self.server.game, "POST", self.path, self._body(), who))
 
@@ -1239,6 +1469,9 @@ class Server(ThreadingHTTPServer):
         super().__init__((host, port), Handler)
         if game.clock is not None:
             threading.Thread(target=self._tick, args=(game.clock,), daemon=True).start()
+        if game.has_port:
+            game.post = Post(game.calling, game.call)
+            game.post.start()
         if game.when_ready is not None:  # somebody going quiet can end the day too
             threading.Thread(target=self._watch, daemon=True).start()
 
@@ -1262,6 +1495,8 @@ class Server(ThreadingHTTPServer):
 
     def server_close(self) -> None:
         self._stop.set()
+        if self.game.post is not None:
+            self.game.post.stop()
         try:
             self.game.close()  # before another server can have the port, and the save
         except OSError as exc:

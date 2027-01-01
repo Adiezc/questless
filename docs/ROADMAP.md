@@ -1926,7 +1926,8 @@ the green queue passes M59's check.
 
 > **Design update, 2027-01-01:** [LINKED_WORLDS.md](LINKED_WORLDS.md) develops this milestone. It
 > replaces the shared bridge with a port owned by each world, so that all dishonest partners together can
-> never get further ahead than the world's owner decided. The port and its limits are built (`[port]`).
+> never get further ahead than the world's owner decided. The port and its limits are built (`[port]`),
+> and `questless serve` carries the letters between two servers.
 
 **Goal:** different games, one connected world. A shooter, a farming game, a strategy game and an
 economy game each stay their own game, made for the players who love that style, but they share
