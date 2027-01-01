@@ -79,7 +79,8 @@ valley.port()                                          # the brake on each good,
 
 A world must be 30 days old before its first link, because that is when it measures **normal**: the average
 price and daily use of each good over its last 60 days. Open it in a calm time. Trade never changes what
-is normal. `take_stock` measures it again, but only after 30 days in which the port traded nothing.
+is normal. `take_stock` measures it again, but only after 30 days in which the port
+traded nothing, and not while a letter that carries or asks for goods is unanswered.
 
 ### What the port does every morning
 
@@ -133,6 +134,8 @@ replayed exactly from its own log. Forged letters changed nothing.
   so the first row is how big a difference means nothing. That is also a correction: the first version of this experiment
   reported that honest trade moved food by up to 53%. Some of that was probably this drift. Some came from the
   engine not counting what came in when it set prices, so a town that was being fed was priced as if it starved. Goods that come through a port count.
+- **A partner that only takes does a little harm.** It can have up to `trust`, and that moved food by 23% on the worst seed, against 13%
+  for one loaf.
 - **The limits do this, far more than the brake does.** With everything else open, the brake only took the worst seed from 37%
   to 33% with an honest partner, and made no difference against one who invents goods (56% either way). It stops trade from
   pushing a price further. It can't bring back a price that is moving by itself, and what was already sold goes on having its effect.
@@ -216,10 +219,10 @@ News comes first because it's cheap, moves no goods, and already makes a world f
 | **A message never arrives** | The goods are still in the sender's hold. The letter is sent again until it's answered, and closing the link brings them home. |
 | **Both a refund and a delivery happen** | The trade was unfair, but neither world is broken, and the loss is within the balance. |
 | **The worlds' clocks run at different speeds** | They take turns, so the faster one waits for a letter and carries on without it. |
-| **A world is restored from a backup** | Its letters are out of step and are refused. Both owners close the link and open it again, in a new `series` that they agree on. |
+| **A world is restored from a backup** | Its letters are usually out of step and are refused. Both owners close the link and open it again, in a new `series` that they agree on. |
 | **A partner cheats or is hacked** | The link freezes, with the letter kept in the log. Reopening is a person's decision. |
 | **A partner shuts down** | Nothing breaks. Close the link, and what wasn't answered comes home. What they still owe keeps using up `trust` until you write it off (`settle_link`). |
-| **Trade stops although both are honest** | One side has reached its limit, and the other wants nothing more from it. In long tests this happened to some pairs after 200 to 300 days, and to one after 14. Nothing breaks. The owners can end a trial, or settle and start again from even. |
+| **Trade stops although both are honest** | Most often prices have moved for good since normal was measured, so the brake stays on. In long tests this happened to most pairs within a year. Nothing breaks. After 30 quiet days each owner can measure normal again (`take_stock`), which got trade going in 3 of 4 pairs tried. If a limit is what stops it, `port()` shows that, and the owners can end a trial or settle. |
 | **A world depends on a partner for something vital** | Its owner can see how much of each good comes from abroad (`port()`). Nothing warns them yet. |
 
 IBC allows a refund only once the other chain can prove a message wasn't received. Two games run by

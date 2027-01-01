@@ -45,7 +45,7 @@ NORMAL_DAYS = 60  # most days that what is normal is read from
 LEAST_DAYS = 30  # and the fewest
 GENEROUS = 2  # most that a world takes in for each coin's worth it gives
 MARGIN = 0.1  # least gain worth a voyage
-SPARE = 0.5  # most of what people can spare that the port buys at once
+SPARE = 0.5  # most of what people can spare that the port buys for one letter
 MOST_LINKS = 20  # partners a world ever knows
 MOST_GOODS = 50  # in one letter
 MOST = 1_000_000  # units, or coin for one unit
@@ -289,7 +289,7 @@ def _measure(world: World, port: Port) -> None:
         )
     n = len(days)
     for g in world.goods:
-        port.normal[str(g)] = round(sum(s.prices[g] for s in days) / n, 6)
+        port.normal[str(g)] = max(round(sum(s.prices[g] for s in days) / n, 6), 1e-6)
         made, used = sum(s.produced[g] for s in days), sum(s.consumed[g] for s in days)
         port.usual[str(g)] = round(max(made, used) / n, 6)
     port.measured = world.tick
