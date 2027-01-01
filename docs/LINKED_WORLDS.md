@@ -127,11 +127,14 @@ how the link stands, and under `post` when each partner was last heard from and 
 - **Only one of the two has to be reachable.** A partner's letter comes back in the answer to yours, so give a `url` on
   one side and leave it out on the other. With both it works too.
 - **Let days pass a few at a time**, or with `--day-every`. Thirty days in one step are thirty days with one letter.
+- **Trade can take weeks to start.** Two towns as alike as these have little to swap until something goes wrong in one. In
+  four tries the first goods crossed after 12 to 56 days. Until then `letter` going up in `GET /v1/port` shows that the link works.
 - **A partner who is away costs nothing.** Your days pass as usual. The post tries less and less often, at most
   10 minutes apart.
 - **Keys** are in a file beside the save that ends in `.links`, which only your user can read. They are never in
   the save or in an [ark](OUTLIVING.md), so if you move a world, move that file too.
-  If a key leaks, close the link and open it again, which makes a new one.
+- **If a key leaks**, both owners close the link and open it again, which makes a new key. Don't use an old key
+  again, above all not after starting a world again from day 0: old letters would fit.
 
 **Over the internet, show the world one address.** `/v1/letters` is the only one that a partner needs. It asks for no token,
 because every letter is signed, and it tells nothing to anybody without the key. Keep `questless serve` on your own computer
@@ -144,7 +147,9 @@ harbour.example {
 }
 ```
 
-Without HTTPS a letter can be read on its way, though not changed. It says what you send, what you would like and your prices.
+Without HTTPS a letter can be read on its way, though not changed. It says what you send, what you would like and your
+prices. Whoever copies one can also send it again, which changes nothing but is answered with your newest letter. With
+HTTPS nobody can copy one.
 
 ### Why the first design changed
 

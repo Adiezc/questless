@@ -9,16 +9,19 @@ servers has to be reachable. What a letter may do is up to ``questless.link`` an
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import socket
+import ssl
+import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from http.client import HTTPException
+from http import HTTPStatus
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -38,6 +41,7 @@ class Entry:
     """What one link needs besides what the world keeps."""
 
     key: str
+    series: int  # of the link it was made for. One that is opened again needs a new key
     url: str | None = None  # None: the partner calls us
 
 
@@ -78,6 +82,8 @@ def read_book(save: Path) -> dict[str, Entry]:
         book = {partner: Entry(**entry) for partner, entry in data["links"].items()}
         for entry in book.values():
             check_key(entry.key)
+            if type(entry.series) is not int:
+                raise ValueError
             if entry.url is not None:
                 check_url(entry.url)
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
@@ -98,64 +104,73 @@ def write_book(save: Path, book: dict[str, Entry]) -> None:
 # --- carrying letters -----------------------------------------------------------------------------
 
 
-class _Stay(urllib.request.HTTPRedirectHandler):
-    """A partner's server can't send us on to another address, such as one inside this network."""
-
-    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
-        return None
-
-
-_opener = urllib.request.build_opener(_Stay)
-
-
 def carry(url: str, envelope: dict[str, str]) -> Any:
     """Take a letter to a partner's server, and return what it answers, which nobody has checked
-    yet. Raises ``LinkError`` with why it didn't work."""
-    request = urllib.request.Request(
-        url + ADDRESS,
-        json.dumps(envelope).encode(),
-        {"Content-Type": "application/json", "User-Agent": "questless"},
-    )
-    until = time.monotonic() + TIMEOUT
+    yet. Raises ``LinkError`` with why it didn't work.
+
+    It goes to that address alone: no answer can send it on to another, such as one inside this
+    network."""
+    parts = urlsplit(url)
+    assert parts.hostname is not None  # check_url
+    secure = parts.scheme == "https"
+    kind = HTTPSConnection if secure else HTTPConnection
+    conn = kind(parts.hostname, parts.port, timeout=TIMEOUT)
+    late = threading.Event()
+
+    def hang_up() -> None:
+        late.set()
+        with contextlib.suppress(OSError):  # not SSLSocket's own, which isn't for other threads
+            socket.socket.shutdown(sock, socket.SHUT_RDWR)
+
+    # A socket's own timeout starts again with every byte, so a slow partner needs a real one.
+    clock = threading.Timer(TIMEOUT, hang_up)
+    clock.daemon = True
     try:
-        with _opener.open(request, timeout=TIMEOUT) as answer:
-            return json.loads(_read(answer, until))
-    except urllib.error.HTTPError as exc:
-        with exc:
-            raise LinkError(_refused(exc, until)) from None
+        HTTPConnection.connect(conn)
+        sock: socket.socket = conn.sock  # the connection lets go of it before the answer is read
+        if secure:
+            sock = conn.sock = ssl.create_default_context().wrap_socket(
+                sock, server_hostname=parts.hostname, do_handshake_on_connect=False
+            )
+        clock.start()
+        if isinstance(sock, ssl.SSLSocket):
+            sock.do_handshake()
+        head = {"Content-Type": "application/json", "User-Agent": "questless"}
+        conn.request("POST", parts.path + ADDRESS, json.dumps(envelope).encode(), head)
+        answer = conn.getresponse()
+        said = answer.read(LARGEST + 1)
+        if late.is_set():
+            raise TimeoutError
+        if answer.status != HTTPStatus.OK:
+            raise LinkError(f"it answered {answer.status}{_why(said)}")
+        if len(said) > LARGEST:
+            raise ValueError
+        return json.loads(said)
+    except LinkError:
+        raise
     except (OSError, HTTPException) as exc:
-        why = getattr(exc, "reason", None) or exc
-        raise LinkError(f"no answer: {one_line(str(why))[:200]}") from None
+        why = "it took too long" if late.is_set() else one_line(str(exc))[:200]
+        raise LinkError(f"no answer: {why or type(exc).__name__}") from None
     except (ValueError, RecursionError):
         raise LinkError("what answers there isn't a Questless world") from None
+    finally:
+        clock.cancel()
+        conn.close()
 
 
-def _read(answer: Any, until: float) -> bytes:
-    """Everything it says, unless that is too much or comes too slowly."""
-    said = b""
-    while piece := answer.read1(LARGEST):
-        said += piece
-        if len(said) > LARGEST:
-            raise ValueError("too long")
-        if time.monotonic() > until:
-            raise TimeoutError("it took too long")
-    return said
-
-
-def _refused(exc: urllib.error.HTTPError, until: float) -> str:
+def _why(said: bytes) -> str:
     try:
-        why = json.loads(_read(exc, until))["error"]["message"]
-    except (OSError, HTTPException, ValueError, KeyError, TypeError, RecursionError):
-        why = None
-    told = f": {one_line(why)[:200]}" if isinstance(why, str) else ""
-    return f"it answered {exc.code}{told}"
+        why = json.loads(said)["error"]["message"]
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return ""
+    return f": {one_line(why)[:200]}" if isinstance(why, str) else ""
 
 
 class Post:
     """Makes the trips, each partner's on its own, so that one who is slow holds up nobody else.
 
     ``rounds`` says which partners to call on now. ``trip`` calls on one, and returns whether that
-    worked."""
+    worked, or no longer matters."""
 
     def __init__(self, rounds: Callable[[], list[str]], trip: Callable[[str], bool]) -> None:
         self._rounds, self._trip = rounds, trip
@@ -177,6 +192,7 @@ class Post:
 
     def forget(self, partner: str) -> None:
         """Their address changed, so try at once."""
+        self._away.pop(partner, None)  # whoever is still on the way to the old one
         self._next.pop(partner, None)
         self._wait.pop(partner, None)
         self._wake.set()
@@ -187,18 +203,24 @@ class Post:
             self._wake.clear()
             if self._stop.is_set():
                 return
-            for partner in self._rounds():
-                there = self._away.get(partner)
-                if there is not None and there.is_alive():
-                    if new:  # it set off before the news, so go again when it's back
-                        self._next[partner] = 0.0
-                    continue
-                fine = self._wait.get(partner, OFTEN) <= OFTEN
-                if (new and fine) or time.monotonic() >= self._next.get(partner, 0.0):
-                    trip = threading.Thread(target=self._go, args=(partner,), daemon=True)
-                    self._away[partner] = trip
-                    self._next[partner] = time.monotonic() + self._wait.get(partner, OFTEN)
-                    trip.start()
+            try:
+                self._round(new)
+            except Exception as exc:  # a bug or no threads left, but the next round may work
+                print(f"the post: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    def _round(self, new: bool) -> None:
+        for partner in self._rounds():
+            there = self._away.get(partner)
+            if there is not None and there.is_alive():
+                if new:  # it set off before the news, so go again when it's back
+                    self._next[partner] = 0.0
+                continue
+            fine = self._wait.get(partner, OFTEN) <= OFTEN
+            if (new and fine) or time.monotonic() >= self._next.get(partner, 0.0):
+                trip = threading.Thread(target=self._go, args=(partner,), daemon=True)
+                self._away[partner] = trip
+                self._next[partner] = time.monotonic() + self._wait.get(partner, OFTEN)
+                trip.start()
 
     def _go(self, partner: str) -> None:
         if self._trip(partner):

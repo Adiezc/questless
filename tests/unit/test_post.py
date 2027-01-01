@@ -17,7 +17,7 @@ import pytest
 from questless import Simulation, link, post
 from questless.config import ConfigError, load_scenario
 from questless.persistence import replay, save
-from questless.server import ACTIONS, Game, Server
+from questless.server import ACTIONS, ApiError, Game, Server
 from questless.sim.port import PortConfig
 from tests.conftest import SCENARIOS
 from tests.unit.test_server import Client
@@ -282,7 +282,11 @@ def test_starting_the_world_again_forgets_its_partners(valley, files):
 
 def test_an_address_book_that_cant_be_used(files):
     file = files / "valley.links"
-    for text in ("", "[]", '{"format": "questless-links/1", "links": {"a": {"key": "x"}}}'):
+    for text in (
+        "",
+        "[]",
+        '{"format": "questless-links/1", "links": {"a": {"key": "x", "series": 1}}}',
+    ):
         file.write_text(text)
         with pytest.raises(ConfigError, match=r"valley\.links can't be read"):
             Game(None, save=files / "valley")
@@ -331,6 +335,13 @@ def says(body, status=200, **headers):
     return say
 
 
+def drip_heads(handler):
+    handler.wfile.write(b"HTTP/1.1 200 OK\r\nX: ")
+    for _ in range(200):
+        handler.wfile.write(b"x")
+        time.sleep(0.02)
+
+
 def drip(handler):
     handler.send_response(200)
     handler.end_headers()
@@ -351,6 +362,7 @@ def drip(handler):
         (says(b'{"error": {"message": "go\\u202e\\naway"}}', 403), "it answered 403: goaway"),
         (says(b'{"error": 5}', 500), "it answered 500"),
         (drip, "took too long"),
+        (drip_heads, "took too long"),
     ],
 )
 def test_a_partners_server_cant_harm_ours(valley, monkeypatch, say, trouble):
@@ -401,3 +413,118 @@ def test_a_trip_that_ends_after_the_link_changed_is_dropped(valley, monkeypatch)
     monkeypatch.setattr(post, "carry", slow)
     assert game.call("harbour") is True
     assert the_link(valley, "harbour")["waiting_for"] == "harbour"
+
+
+def test_a_link_opened_again_never_goes_on_with_the_old_key(valley, monkeypatch):
+    """That key may have leaked, which may be why it was closed."""
+    valley.post("/v1/links/harbour", {"goods": GOODS, "key": KEY})
+    url = "http://127.0.0.1:9"
+    valley.post("/v1/links/harbour", {"url": url})
+    valley.act("close_link", partner="harbour", why="it leaked")
+    assert valley.act("open_link", partner="harbour", goods=GOODS)[0] == 200  # not our address
+    assert valley.post("/v1/letters", sealed(series=2))[0] == 403
+    assert "no key" in valley.get("/v1/port")[1]["post"]["harbour"]["trouble"]
+    assert valley.server.game.calling() == []
+    made = valley.post("/v1/links/harbour", {})[1]
+    assert made["key"] != KEY
+    assert made["url"] == url
+
+    valley.act("close_link", partner="harbour", why="again")
+    with monkeypatch.context() as broken:
+        broken.setattr(post, "write_book", fails)
+        assert valley.post("/v1/links/harbour", {"goods": GOODS})[0] == 500
+    assert valley.post("/v1/letters", sealed(series=3, key=made["key"]))[0] == 403
+    assert valley.post("/v1/links/harbour", {})[1]["key"] not in (KEY, made["key"])
+
+
+def fails(*args):
+    raise OSError("disk full")
+
+
+def test_a_restart_that_fails_changes_nothing(tmp_path, monkeypatch):
+    cfg = load_scenario(SCENARIOS / "shared_town.toml")
+    game = Game(replace(cfg, port=PortConfig("valley")), save=tmp_path / "w")
+    game.advance(40)
+    key = game.join("ada")["key"]
+    game.link("harbour", {"goods": ["food", "tools"], "key": KEY})
+    with monkeypatch.context() as broken:
+        broken.setattr(post, "write_book", fails)
+        with pytest.raises(ApiError):
+            game.restart()
+    assert (game.day, game.owner(key), game.book["harbour"].key) == (40, "ada", KEY)
+    with monkeypatch.context() as broken:
+        broken.setattr(os, "replace", fails)
+        with pytest.raises((ApiError, OSError)):
+            game.restart()
+    assert game.day == 40
+    game.close()
+
+
+def test_a_letter_that_waited_while_the_key_changed_is_refused(valley):
+    valley.post("/v1/links/harbour", {"goods": GOODS, "key": KEY})
+    game, said = valley.server.game, []
+    with game.lock:
+        waits = threading.Thread(target=lambda: said.append(valley.post("/v1/letters", sealed())))
+        waits.start()
+        time.sleep(0.3)
+        game.link("harbour", {"key": "b" * 64})
+    waits.join(10)
+    assert said[0][0] == 403
+    assert the_link(valley, "harbour")["waiting_for"] == "harbour"
+
+
+def test_a_new_address_is_tried_at_once(files):
+    """Even while a letter is still on its way to the old one, which never answers."""
+    with (
+        socket.create_server(("127.0.0.1", 0)) as silent,
+        serving(files / "harbour") as a,
+        serving(files / "valley") as b,
+    ):
+        old = f"http://127.0.0.1:{silent.getsockname()[1]}"
+        a.post("/v1/links/valley", {"goods": GOODS, "key": KEY})
+        b.post("/v1/links/harbour", {"goods": GOODS, "key": KEY, "url": old})
+        silent.accept()[0].recv(10)
+        b.post("/v1/links/harbour", {"url": a.server.url})
+        until(lambda: b.get("/v1/port")[1]["post"]["harbour"]["last_heard"] == 40, 5)
+
+
+def test_a_world_that_cant_be_saved_writes_to_nobody(valley, monkeypatch):
+    """Or it could be behind its partner when it starts again."""
+    url = "http://127.0.0.1:9"
+    valley.post("/v1/links/harbour", {"goods": GOODS, "key": KEY, "url": url})
+    game = valley.server.game
+    assert game.calling() == ["harbour"]
+    with monkeypatch.context() as broken:
+        broken.setattr(type(game.running), "add", fails)
+        valley.post("/v1/step", {})
+        assert game.calling() == []
+        assert valley.post("/v1/letters", sealed())[0] == 503
+    valley.post("/v1/step", {})
+    assert game.calling() == ["harbour"]
+    assert valley.post("/v1/letters", sealed())[0] == 200
+
+
+def test_the_keys_of_any_worlds_links_are_never_handed_out(files):
+    (files / "index.html").write_text("a game")
+    (files / "harbour.links").write_text("another world's")
+    with serving(files / "valley", game_dir=files) as valley:
+        assert valley.raw("GET", "/index.html")[0] == 200
+        assert valley.raw("GET", "/harbour.links")[0] == 404
+
+
+def test_the_post_goes_on_after_something_unexpected(monkeypatch):
+    rounds = []
+
+    def odd():
+        rounds.append(1)
+        if len(rounds) == 1:
+            raise RuntimeError("no threads left")
+        return []
+
+    office = post.Post(odd, lambda p: True)
+    office.start()
+    office.soon()
+    until(lambda: rounds)
+    office.soon()
+    until(lambda: len(rounds) > 1)
+    office.stop()
