@@ -419,10 +419,16 @@ def copy_overdue(world: Kept, today: date) -> bool:
     """Whether the promise wants a player to have a fresher copy than any of them has. A server that
     is switched off hands out nothing, so this asks while it still runs."""
     days = _promise(world).fresh_copy_days
-    if days is None:
+    if days is None or wrong_clock(world, today):
         return False
-    taken = [_date(day, "copies") for day in world.standing.copies.values()]
-    return all((today - day).days > days for day in taken)
+    return all((today - day).days > days for _, day in _copies(world, today))
+
+
+def _copies(world: Kept, today: date | None) -> list[tuple[str, date]]:
+    """Who took a copy, and when. A day still to come was some wrong clock's, and if it counted,
+    nobody else could have one until then."""
+    taken = [(who, _date(day, "copies")) for who, day in world.standing.copies.items()]
+    return [(w, day) for w, day in taken if today is None or (day - today).days <= 2]
 
 
 def may_copy(world: Kept, player: str | None, today: date) -> bool:
@@ -507,8 +513,8 @@ def news(world: Kept, today: date | None = None) -> list[str]:
     if s.ending:
         ended = today is not None and has_ended(world, today)
         out.append(f"{'It ended on' if ended else 'It ends on'} {s.ending.last}: {s.ending.why}")
-    if s.copies:
-        who, day = max(s.copies.items(), key=lambda c: c[1])
+    if taken := _copies(world, today):
+        who, day = max(taken, key=lambda c: c[1])
         out.append(f"The newest copy that a player has is from {day} ({who}).")
     if s.last_sign:
         out.append(f"The last sign of life from whoever keeps it was on {s.last_sign}.")

@@ -36,8 +36,8 @@ continue, the new keeper steers, the game is included and the name is kept. `fre
 `lasting_town` doesn't.
 
 **Set `fresh_copy_days`.** A server that has been switched off hands out nothing, so the right to a copy after
-45 days of silence is worth little if nobody took one before. With this, a copy is always due while the world still
-runs, and the promise doesn't rest on one named successor remembering. From 7 to 3650 days.
+45 days of silence is worth little if nobody took one before. With this, every player may take one whenever none of
+them has a fresh one, while the world still runs, and the promise doesn't rest on one named successor remembering. From 7 to 3650 days.
 
 A promise that protects nobody is refused. Notice and silence are at least 7 days, somebody must be able to
 continue, and somebody must be able to have a copy before you vanish, so a world with no successors has to let
@@ -128,8 +128,9 @@ export QUESTLESS_KEY=your-key
 questless ark keep https://harbour.example --out harbour.ark
 ```
 
-It also compares the two. Whoever runs the world can add to its history, but if anything that your last copy holds was
-changed, removed or slipped in afterwards, it says so, leaves your copy alone and puts the new one beside it. To compare
+It also compares the two. Whoever runs the world can add to its history. If anything you already had of that history was
+changed, removed or slipped in afterwards, or the new copy lacks the players' keys, the key for seals or the game, it says
+so, leaves your copy alone and puts the new one beside it. To compare
 two files you already have: `questless ark check new.ark --since old.ark`.
 
 **Write down a seal now and then.** In a shared world `/v1/promise` has a `seal` such as `120:9f2c…`. It stands
@@ -181,9 +182,9 @@ already applies. So as of January 2027 the EU doesn't oblige anybody to do what 
 
 | What is asked for, or discussed | In Questless |
 |---|---|
-| The game stays playable when the publisher leaves | An ark has the world, the engine and the game, and starts with nothing but Python |
-| No switching off from afar | A copy asks nobody for permission, and `ark check` points out a game that names other computers |
-| Means to go on without the publisher | Players can hold a copy before the end, their old keys work in it, and the promise says who may carry on |
+| The game stays playable when the publisher leaves | An ark has the world and the engine, and the game if the promise includes it, and starts with nothing but Python |
+| No switching off from afar | A copy asks no server whether it may run, and `ark check` lists other computers that the game's text files name |
+| Means to go on without the publisher | Players can hold a copy before the end, their old keys work in it if the host kept them, and the promise says who may carry on |
 | Notice before the end | At least `notice_days`, from 7 to 3650 |
 | Saying at the start what may happen | `GET /v1/promise`, in words, and a world that promises nothing says that too |
 | No claim on the publisher's rights | You choose the `licence`, and may leave the game's files or its name out |

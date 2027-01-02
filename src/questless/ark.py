@@ -64,9 +64,15 @@ _SAME_DATE = (2026, 1, 1, 0, 0, 0)  # so that the same world always makes the sa
 # What a file in an ark may not be called, because some computer would put it somewhere else.
 _UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f\x7f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)', re.I)
 _TEXT = (".html", ".htm", ".js", ".mjs", ".css", ".json", ".toml", ".txt", ".cfg", ".ini")
-_ADDRESS = re.compile(r"""(?:\b(?:https?|wss?):|["'(=]\s*)//([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)""")
+_ADDRESS = re.compile(
+    r"""(?:\b(?:https?|wss?):|["'(=])//([A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8})"""
+)
+_LONGEST_HOST = 600  # bytes, with what comes before it
+MOST_TEXT = 64 * 1024**2  # bytes of a game's text that are looked through
+MOST_HOSTS = 100
 _NO_MATTER = {"www.w3.org"}  # the names of formats, which nothing ever asks for
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
+# With limits, or a long text with no @ in it would take hours.
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{1,190}")
 
 _START = """\
 # Runs the engine inside this ark. Try: python <this file> check
@@ -590,32 +596,41 @@ def check(path: str | Path, *, large: bool = False) -> Checked:
     return Checked(ark, world, keys, seal_key, _notes(ark, world))
 
 
-def _inside(ark: Ark) -> dict[str, Any]:
-    """The save in an ark that ``read`` has passed."""
-    with _opened(ark.path) as inside:
-        save = json.loads(_bytes(inside, WORLD, ark.manifest["files"][WORLD]["size"]))
-    if not isinstance(save, dict):
-        raise ArkError(f"{WORLD} isn't a whole save")
-    return save
+UNREADABLE = (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError)
 
 
-def _rules(save: dict[str, Any]) -> Any:
-    """What a world began with. Read by this engine, because another may write the same rules
-    differently."""
+def _inside(ark: Ark) -> tuple[Any, dict[str, Any], dict[str, str], promise.SealKey | None]:
+    """The rules, the save, the players' keys and the seal key in an ark that ``read`` has passed.
+    This engine reads the rules, because another may write the same ones differently."""
     from questless.config import parse_scenario
     from questless.realm import parse_realm
 
-    if save.get("format") == REALM_FORMAT:
-        return parse_realm(save["realm"])
-    return parse_scenario(save["scenario"], source="save")
+    files = ark.manifest["files"]
+    try:
+        with _opened(ark.path) as inside:
+            save = json.loads(_bytes(inside, WORLD, files[WORLD]["size"]))
+            text = _bytes(inside, KEYS, files[KEYS]["size"]).decode()
+        keys, seal_key = persistence.parse_keys(text, KEYS)
+        realm = save.get("format") == REALM_FORMAT
+        rules = parse_realm(save["realm"]) if realm else parse_scenario(save["scenario"])
+        if type(save["tick"]) is not int or not all(
+            type(a["tick"]) is int for a in save["actions"]
+        ):
+            raise ValueError("its days aren't numbers")
+    except ArkError:
+        raise
+    except UNREADABLE as exc:
+        raise ArkError(f"the world in {ark.path} can't be read: {exc}") from None
+    return rules, save, keys, seal_key
 
 
 def departs(older: Ark, newer: Ark) -> str | None:
     """Why ``newer`` isn't what became of the world in ``older``, or ``None`` if it is: the same
-    rules, everything that was done by then, and nothing slipped in since. ``check`` both first if
-    you don't know where they came from."""
-    was, now = _inside(older), _inside(newer)
-    if _rules(was) != _rules(now):
+    rules, everything that was done by then, nothing slipped in since, and whatever its players
+    need to go on with it. ``check`` the newer one as well: this doesn't replay either."""
+    rules, was, keys, seal_key = _inside(older)
+    rules_now, now, keys_now, seal_key_now = _inside(newer)
+    if rules != rules_now:
         return "this world began with other rules than the older copy, or another promise"
     if now["tick"] < was["tick"]:
         return f"this copy is from day {now['tick']}, before the older one's day {was['tick']}"
@@ -623,15 +638,48 @@ def departs(older: Ark, newer: Ark) -> str | None:
     for n, action in enumerate(done):
         if n >= len(since) or since[n] != action:
             return (
-                f"its history isn't the one in the older copy: what was done on day "
+                "its history isn't the one in the older copy: what was done on day "
                 f"{action['tick']} is different"
             )
     if since[len(done) :] and since[len(done)]["tick"] < was["tick"]:
         return (
-            f"its history isn't the one in the older copy: something was added to day "
+            "its history isn't the one in the older copy: something was added to day "
             f"{since[len(done)]['tick']}, which was over"
         )
+    if lost := sorted(set(keys) - set(keys_now)):
+        more = f" and {len(lost) - 5} more" if lost[5:] else ""
+        return f"it has no key any more for {', '.join(lost[:5])}{more}, who couldn't play in it"
+    if seal_key is not None and (seal_key_now is None or seal_key_now.key != seal_key.key):
+        return (
+            "it has another key for seals, or none, so seals that players wrote down don't fit it"
+        )
+    if _game(older) and not _game(newer):
+        return "the game isn't in it any more"
     return None
+
+
+def _game(ark: Ark) -> set[str]:
+    return {name for name in ark.manifest["files"] if name.startswith("game/")}
+
+
+def opens(ark: Ark, key: str) -> bool:
+    """Whether a player's key opens a place in an ark that ``read`` has passed."""
+    return hashlib.sha256(key.encode()).hexdigest() in _inside(ark)[2].values()
+
+
+def changes(older: Ark, newer: Ark) -> list[str]:
+    """What else is different between two copies. It can be honest, and is worth knowing."""
+    out = []
+    if gone := sorted(_game(older) - _game(newer)):
+        more = f" and {len(gone) - 5} more" if gone[5:] else ""
+        out.append(f"The game has lost files since your older copy: {', '.join(gone[:5])}{more}.")
+    engines = [
+        {n: f["sha256"] for n, f in a.manifest["files"].items() if n.startswith("engine/")}
+        for a in (older, newer)
+    ]
+    if engines[0] != engines[1]:
+        out.append("The engine inside isn't the one in your older copy.")
+    return out
 
 
 def _plausible(save: dict[str, Any], large: bool) -> None:
@@ -651,22 +699,39 @@ def _plausible(save: dict[str, Any], large: bool) -> None:
         before = day
 
 
-def addresses(ark: Ark) -> list[str]:
-    """Other computers that the game's own files name, such as ``api.harbour.example``. A game that
-    needs one stops working when that one does. It only reads text files, so it can't see into a
-    game that was built into a program."""
+def addresses(ark: Ark) -> tuple[list[str], bool]:
+    """Other computers that the game's own files name, such as ``api.harbour.example``, and whether
+    all of them were read. A game that needs one stops working when that one does. It only reads
+    text files, so it can't see into a game that was built into a program."""
     found: set[str] = set()
+    left = MOST_TEXT
     with _opened(ark.path) as inside:
-        for name, said in ark.manifest["files"].items():
-            if name.startswith("game/") and name.lower().endswith(_TEXT) and said["size"] <= _BLOCK:
-                text = _bytes(inside, name, _BLOCK).decode("utf-8", "replace")
-                found |= {host.lower().rstrip(".") for host in _ADDRESS.findall(text)}
-    return sorted(h for h in found if h not in _NO_MATTER and not h.startswith("127."))
+        for name in ark.manifest["files"]:
+            if not name.startswith("game/") or not name.lower().endswith(_TEXT):
+                continue
+            with inside.open(name) as file:
+                tail = b""
+                while block := file.read(_BLOCK):
+                    text = (tail + block).decode("utf-8", "replace")
+                    tail = block[-_LONGEST_HOST:]  # one may begin here and end in the next
+                    left -= len(block)
+                    for host in _ADDRESS.findall(text):
+                        host = host.lower()
+                        if host not in _NO_MATTER and not host.startswith("127."):
+                            found.add(host)
+                        if len(found) >= MOST_HOSTS:
+                            return sorted(found), False
+                    if left <= 0:
+                        return sorted(found), False
+    return sorted(found), True
 
 
 def _notes(ark: Ark, world: World | Realm) -> list[str]:
     out = [f"Left out: {line}" for line in ark.manifest["left_out"]]
-    if hosts := addresses(ark):
+    hosts, all_read = addresses(ark)
+    if not all_read:
+        out.append("The game has too much text to look through all of it for other computers.")
+    if hosts:
         more = f" and {len(hosts) - 5} more" if hosts[5:] else ""
         out.append(
             f"The game's files name other computers: {', '.join(hosts[:5])}{more}. If the game "

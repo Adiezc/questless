@@ -4,7 +4,11 @@
 
 import contextlib
 import json
+import re
+import socket
 import threading
+import time
+import zipfile
 from datetime import date, timedelta
 
 import pytest
@@ -220,7 +224,6 @@ def test_a_copy_this_engine_cannot_check_is_set_aside(kept, tmp_path, monkeypatc
 
 def game_save(whole, tmp_path):
     import io
-    import zipfile
 
     with zipfile.ZipFile(io.BytesIO(whole)) as inside:
         return inside.read(ark.WORLD)
@@ -242,8 +245,156 @@ def test_a_game_that_calls_home_is_pointed_out(kept, tmp_path):
     game.game_dir = folder
     (tmp_path / "g.ark").write_bytes(game.copy())
     checked = ark.check(tmp_path / "g.ark")
-    assert ark.addresses(checked.ark) == ["api.harbour.example", "cdn.example.com"]
+    assert ark.addresses(checked.ark) == (["api.harbour.example", "cdn.example.com"], True)
     assert any("name other computers: api.harbour.example" in n for n in checked.notes)
+
+
+def test_a_big_game_is_read_to_the_end_and_a_hostile_one_is_not(kept, tmp_path, monkeypatch):
+    game, _, _ = kept
+    folder = tmp_path / "game"
+    folder.mkdir()
+    for shift in range(0, 40, 9):  # the address lies across two blocks
+        start = 1024 * 1024 - shift
+        text = " " * start + "'https://login.studio.example'" + " " * 999
+        (folder / f"{shift}.js").write_text(text.replace("login", f"login{shift}"))
+    game.game_dir = folder
+    (tmp_path / "g.ark").write_bytes(game.copy())
+    hosts, all_read = ark.addresses(ark.read(tmp_path / "g.ark"))
+    assert all_read and {f"login{n}.studio.example" for n in range(0, 40, 9)} <= set(hosts)
+    (folder / "0.js").write_text(" ".join(f"http://a{n}.example" for n in range(5000)))
+    game._copy = None
+    (tmp_path / "g.ark").write_bytes(game.copy())
+    hosts, all_read = ark.addresses(ark.read(tmp_path / "g.ark"))
+    assert len(hosts) == ark.MOST_HOSTS and not all_read
+
+
+def test_a_long_text_is_searched_for_addresses_quickly():
+    began = time.monotonic()
+    assert not list(ark._emails(["a" * 2_000_000, "a@" * 500_000]))
+    assert list(ark._emails(["write to ada.b+c@mail.example now"])) == ["ada.b+c@mail.example"]
+    assert time.monotonic() - began < 5
+
+
+# --- what the review of it found -----------------------------------------------------------------
+
+
+def serve_file(game, monkeypatch, path):
+    monkeypatch.setattr(game, "copy", lambda who=None: path.read_bytes())
+
+
+@pytest.mark.parametrize("what", ["players", "ada", "seal", "game", "one file", "engine"])
+def test_a_copy_without_what_players_need_is_set_aside(kept, tmp_path, monkeypatch, what):
+    game, keys, _ = kept
+    folder = tmp_path / "game"
+    folder.mkdir()
+    for name in ("index.html", "a.png"):
+        (folder / name).write_text("x")
+    game.game_dir = folder
+    out, bad = tmp_path / "h.ark", tmp_path / "bad.zip"
+    whole = game.copy()
+    out.write_bytes(whole)
+    bad.write_bytes(whole)
+    players, seal = game.keys, game.seal_key
+    changes, drop = {}, ()
+    if what == "players":
+        players = {"ada": players["ada"]}
+    elif what == "ada":
+        players = {**players, "ada": "0" * 64}
+    elif what == "seal":
+        seal = None
+    elif what == "game":
+        drop = ("game/index.html", "game/a.png")
+    elif what == "one file":
+        drop = ("game/a.png",)
+    else:
+        changes = {"engine/evil.py": b"1"}
+    changes[ark.KEYS] = persistence.keys_text(players, seal).encode()
+    serve_file(game, monkeypatch, rewrite(bad, changes, drop=drop))
+    with served(game) as url:
+        if what in ("one file", "engine"):  # can be honest, so it only says so
+            notes = keeping.keep(url, out, key=keys["ada"]).notes
+            says = {"one file": "lost files.*game/a.png", "engine": "isn't the one in your older"}
+            assert any(re.search(says[what], n) for n in notes)
+            return
+        says = {"players": "for ben", "ada": "opens nobody's", "seal": "seals", "game": "the game"}
+        with pytest.raises(ark.ArkError, match=says[what]):
+            keeping.keep(url, out, key=keys["ada"])
+    assert out.read_bytes() == whole
+
+
+def test_a_copy_from_the_future_counts_for_nothing(kept):
+    game, _, day = kept
+    day.now = date(2099, 1, 1)
+    game.copy_sent("ada")
+    day.now = START
+    assert game.promise("ben")["you_may_copy"]
+    assert not any("2099" in line for line in game.promise()["news"])
+    game.copy_sent("ada")
+    assert not game.promise("ben")["you_may_copy"]
+
+
+def test_two_at_once_do_no_harm(kept, tmp_path):
+    game, keys, _ = kept
+    out = tmp_path / "h.ark"
+    with served(game) as url:
+        runs = [
+            threading.Thread(target=keeping.keep, args=(url, out), kwargs={"key": HOST})
+            for _ in range(4)
+        ]
+        for run in runs:
+            run.start()
+        for run in runs:
+            run.join()
+    assert ark.check(out).whose(keys["ada"]) == "ada"
+    assert [p.name for p in tmp_path.iterdir()] == ["h.ark"]
+
+
+@pytest.mark.parametrize("start", [b"", b"HTTP/1.1 200 OK\r\nContent-Length: 999\r\n\r\n"])
+def test_a_server_that_drips_is_cut_off(tmp_path, monkeypatch, start):
+    monkeypatch.setattr(keeping, "LONGEST", 0.5)
+    stop = threading.Event()
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+
+        def drip():
+            conn, _ = listening.accept()
+            with conn, contextlib.suppress(OSError):
+                conn.sendall(start)
+                while not stop.wait(0.05):
+                    conn.sendall(b"H")
+
+        threading.Thread(target=drip, daemon=True).start()
+        began = time.monotonic()
+        with pytest.raises(ark.ArkError, match="too long"):
+            keeping.keep(f"http://127.0.0.1:{listening.getsockname()[1]}", tmp_path / "h.ark")
+        stop.set()
+    assert time.monotonic() - began < 5 and not list(tmp_path.iterdir())
+
+
+def test_a_download_cut_short_says_so(tmp_path):
+    with socket.create_server(("127.0.0.1", 0)) as listening:
+
+        def answer():
+            conn, _ = listening.accept()
+            with conn:
+                conn.recv(9999)
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 999\r\n\r\nPK")
+
+        threading.Thread(target=answer, daemon=True).start()
+        with pytest.raises(ark.ArkError, match="cut short, after 2 of 999"):
+            keeping.keep(f"http://127.0.0.1:{listening.getsockname()[1]}", tmp_path / "h.ark")
+
+
+def test_an_older_copy_from_another_engine_can_be_compared(tmp_path, capsys):
+    join = {"tick": 0, "action": "join", "args": {"player_id": "ada"}}
+    made(tmp_path / "new.ark", history([join], 3))
+    made(tmp_path / "old.ark", history([join], 1))
+    with zipfile.ZipFile(tmp_path / "old.ark") as inside:
+        save = json.loads(inside.read(ark.WORLD))
+    save["state_hash"] = "0" * 64  # as if this engine's results were different
+    rewrite(tmp_path / "old.ark", {ark.WORLD: json.dumps(save).encode()})
+    new, old = str(tmp_path / "new.ark"), str(tmp_path / "old.ark")
+    assert main(["ark", "check", new, "--since", old]) == 0
+    assert "carries on from the older copy" in capsys.readouterr().out
 
 
 def test_dates_stay_the_servers(kept):

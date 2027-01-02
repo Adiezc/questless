@@ -585,22 +585,21 @@ def _ark(args: argparse.Namespace) -> int:
 
 
 def _keep(args: argparse.Namespace) -> int:
-    if args.key and args.url.startswith("http://") and not _on_this_computer(args.url):
+    where = urlsplit(args.url)
+    if args.key and where.scheme == "http" and not _is_this_computer(where.hostname):
         _say("Warning: without https, others on the way can read your key.", file=sys.stderr)
     kept = keeping.keep(args.url, args.out, key=args.key, large=args.large)
     checked = kept.checked
     _say(f"{args.out} is {checked.ark.name} on day {checked.world.tick}. Its history adds up.")
     if kept.before is not None:
         _say(f"It carries on from your copy of day {kept.before}, with nothing in that changed.")
-    if args.key and (whose := checked.whose(args.key)):
-        _say(f"Your key opens {whose}'s place in it.")
-    for line in checked.notes:
+    for line in kept.notes:
         _say(line)
     return 0
 
 
-def _on_this_computer(url: str) -> bool:
-    return urlsplit(url).hostname in ("localhost", "127.0.0.1", "::1")
+def _is_this_computer(host: str | None) -> bool:
+    return host in ("localhost", "127.0.0.1", "::1")
 
 
 def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
@@ -627,9 +626,12 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
         _say(f"That key opens {whose}'s place." if whose else "That key opens nobody's place.")
         good = whose is not None
     if args.since:
-        wrong = ark.departs(ark.check(args.since, large=args.large).ark, found)
+        older = ark.read(args.since, large=True)
+        wrong = ark.departs(older, found)
         good = good and wrong is None
         _say(f"It does NOT carry on from {args.since}: {wrong}." if wrong else _CARRIES_ON)
+        for line in ark.changes(older, found):
+            _say(line)
     if args.seal:
         true = checked.seal_matches(args.seal)
         good = good and true
