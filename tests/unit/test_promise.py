@@ -118,7 +118,7 @@ def test_a_world_without_a_promise_has_none_of_it():
     sim = Simulation.from_scenario("shared_town")
     with pytest.raises(ActionError, match="no promise"):
         sim.act("check_in", today="2032-01-01")
-    assert sim.promise() == {"promise": None, "text": []}
+    assert sim.promise() == {"promise": None, "text": [promise.NO_PROMISE]}
     assert not promise.may_copy(sim.world, "ada", date(2032, 1, 1))
 
 
