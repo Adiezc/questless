@@ -915,6 +915,23 @@ def _quoted(path: Path) -> str:
 
 
 def _serve(args: argparse.Namespace) -> int:
+    from questless.persistence import InUse, only_one
+
+    if not args.save:
+        return _serve_it(args)
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(only_one(Path(args.save)))
+        except InUse as exc:
+            print(f"{exc}, so stop that one first or choose another --save", file=sys.stderr)
+            return 2
+        except OSError as exc:
+            print(f"could not save to {args.save}: {exc}", file=sys.stderr)
+            return 2
+        return _serve_it(args)
+
+
+def _serve_it(args: argparse.Namespace) -> int:
     from questless.config import ScenarioConfig, load_scenario
     from questless.realm import RealmConfig, load_realm
     from questless.server import Server
