@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from questless import __version__, ark, persistence, post, promise, snapshot
+from questless import __version__, ark, persistence, post, promise, signing, snapshot
 from questless.api import Simulation, UnknownIdError
 from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
@@ -155,6 +155,8 @@ class Place:
                 "days": hub.config.days,  # how long its author meant it to last; it can go on
                 "last_event": hub.event_count(who),
                 "seconds_per_day": hub.clock,
+                # Whether all of it is on disk: null where nothing is kept.
+                "saved": hub.saved,
                 "labels": {
                     "town": cfg.labels.town,
                     "watch": cfg.labels.watch,
@@ -288,7 +290,23 @@ class Place:
                 "caravan": quote_caravan(self.sim.world, asset, qty),
             }
 
-    def act(self, action: Any, args: Any, who: str | None = None) -> dict[str, Any]:
+    def act_signed(self, signed: Any, who: str | None = None) -> dict[str, Any]:
+        """Do what a player signed. Whoever brings it, it's theirs, but one player's key can't
+        bring another's."""
+        try:
+            said = signing.read(signed)
+        except signing.SigningError as exc:
+            raise _bad(str(exc)) from None
+        if who is not None and said["player"] != who:
+            raise _host_only("bring what somebody else signed")
+        if not isinstance(said["player"], str) or not self.shared:
+            raise _bad("only players in a shared world sign what they do")
+        self.hub.check_player(said["player"])
+        return self.act(said["action"], said["args"], said["player"], signed)
+
+    def act(
+        self, action: Any, args: Any, who: str | None = None, signed: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         handler = ACTIONS.get(action) if isinstance(action, str) else None
         if handler is None:
             raise _bad(f"action must be one of: {', '.join(ACTIONS)}")
@@ -302,15 +320,25 @@ class Place:
         with self.lock:
             view = self._view(who)
             try:
-                result = view.act(action, **args)
+                if signed is not None and who is not None:
+                    result = self.sim.seat(who).act_signed(signed)
+                else:
+                    result = view.act(action, **args)
             except ActionError as exc:
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+            except RecursionError:  # lists in lists in lists, before anything has happened
+                raise _bad("args go too deep") from None
             self.hub._changed()
             if who is not None:  # busy again, so not done for today
                 self.hub.active[who] = self.hub.now()
                 self.hub.ready.discard(who)
             seen = None if self.shared and who is None else self.player(who)
-            return {"result": result, "day": self.sim.day, "player": seen}
+            return {
+                "result": result,
+                "day": self.sim.day,
+                "player": seen,
+                **({"saved": False} if self.hub.unsaved else {}),  # it'd be gone after a crash
+            }
 
 
 class Game(Place):
@@ -854,7 +882,8 @@ class Game(Place):
             self._changed()
             if self.post is not None:
                 self.post.soon()
-            return {"day": self.day, "posted": posted}
+            lost = {"saved": False} if self.unsaved else {}
+            return {"day": self.day, "posted": posted, **lost}
 
     def restart(self) -> dict[str, Any]:
         """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
@@ -896,6 +925,11 @@ class Game(Place):
                 self.active, self.ready = {}, set()
             self._changed()
             return {"day": 0, "run": self.run}
+
+    @property
+    def saved(self) -> bool | None:
+        """Whether everything that has happened is on disk. ``None`` where nothing is kept."""
+        return None if self.save is None else not self.unsaved
 
     def write_save(self) -> None:
         """Write the whole save file, if there is one. Later changes are added beside it, a line
@@ -1050,6 +1084,7 @@ class RealmGame(Game):
                     if known.issuperset(road.between)
                 ],
                 "may_carry": cfg.travel.carries,
+                "saved": self.saved,
                 "you": who,
                 "journey": realm.player(who) if who is not None or not self.shared else None,
             }
@@ -1269,6 +1304,10 @@ def _route(
         case ["GET", "v1", "quote"]:
             return place.quote(query.get("good", [""])[-1], number("qty", 1))
         case ["POST", "v1", "actions"]:
+            if "signed" in body:
+                if len(body) > 1:
+                    raise _bad("signed: it says everything, so send nothing beside it")
+                return place.act_signed(body["signed"], who)
             return place.act(body.get("action"), body.get("args", {}), who)
     raise _no_such(target)
 

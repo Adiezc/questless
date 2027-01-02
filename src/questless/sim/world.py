@@ -152,6 +152,8 @@ class World:
     ignored_laws: frozenset[str] = frozenset()  # proposals a what-if replay leaves without effect
     # Whether votes and dice act by themselves as days pass. Off in counterfactual replays.
     steers_itself: bool = True
+    # Whether players who sign have to. Off in counterfactual replays, which change what was done.
+    checks_signatures: bool = True
     check_every_tick: bool = True  # conservation check per tick; cheap at prototype scale
     # npcs_in_order() is called dozens of times a tick; the NPC set never changes after
     # genesis, so sort once and re-sort only if an NPC is ever added or removed.
