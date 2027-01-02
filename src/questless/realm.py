@@ -931,8 +931,9 @@ class Realm:
 
     def act(self, action: str, **args: Any) -> Any:
         """What whoever runs the realm does for all of it, to keep its ``[promise]``: ``check_in``,
-        ``announce_end``, ``call_off_end`` and ``hand_over``, with the same arguments as in one
-        world. Anything else is done in a town: ``realm.town(town_id).act(...)``."""
+        ``announce_end``, ``call_off_end``, ``hand_over`` and ``copy_taken``, with the same
+        arguments as in one world. Anything else is done in a town:
+        ``realm.town(town_id).act(...)``."""
         if action not in promise.ACTIONS:
             raise ActionError(f"{action!r} is done in a town: realm.town(town_id)")
         entry = {"tick": self.day, "action": action, "args": args}

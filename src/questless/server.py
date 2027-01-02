@@ -61,6 +61,7 @@ ACTIONS = {
 
 FORMAT = "questless-api/1"
 MAX_BODY = 64 * 1024
+BLOCK = 256 * 1024
 MAX_DAYS = 365  # per request, so one call can't hold the world for minutes
 # A world this many days old gets a copy that opens fast, and a new one this often as it runs.
 SNAPSHOT_FROM = 100
@@ -818,6 +819,17 @@ class Game(Place):
             self._copy = (self.now(), out.getvalue())
             return self._copy[1]
 
+    def copy_sent(self, who: str | None) -> None:
+        """Keep that a player has a copy now, for the promise and for everybody to see. Once a day
+        for each of them is enough."""
+        with self.lock:
+            today = str(self.today())
+            if who is None or self.config.promise is None or self.stopped:
+                return
+            if self.whole.standing.copies.get(who) != today:
+                self._keep("copy_taken", who=who, today=today)
+                self._changed()
+
     def events(self, since: int = 0, who: str | None = None) -> dict[str, Any]:
         with self.lock:
             events = self._events(since, who)
@@ -1316,6 +1328,10 @@ class Handler(BaseHTTPRequestHandler):
         who = self._who()
         if path.rstrip("/") == "/v1/ark":  # the only answer that isn't JSON
             self._send(HTTPStatus.OK, self.server.game.copy(who), "application/zip")
+            try:
+                self.server.game.copy_sent(who)
+            except Exception as exc:  # a bug, but the answer has gone, so there can't be another
+                print(f"could not record a copy: {type(exc).__name__}: {exc}", file=sys.stderr)
             return
         self._json(respond(self.server.game, "GET", self.path, who=who))
 
@@ -1438,7 +1454,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
         self._cors()
         self.end_headers()
-        self.wfile.write(body)
+        for start in range(0, len(body), BLOCK):  # the time a client has is for each of these
+            self.wfile.write(body[start : start + BLOCK])
 
     def log_message(self, format: str, *args: Any) -> None:
         """Quiet: a game polling for events would fill the terminal."""

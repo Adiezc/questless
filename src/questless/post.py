@@ -18,7 +18,7 @@ import ssl
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass
 from http import HTTPStatus
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
@@ -33,6 +33,7 @@ FORMAT = "questless-links/1"
 ADDRESS = "/v1/letters"
 LARGEST = 64 * 1024  # bytes of an answer
 TIMEOUT = 10.0  # seconds for a whole trip
+CONNECT = 20.0  # and to be let in
 OFTEN, SELDOM = 15.0, 600.0  # seconds between trips, and at most while a partner doesn't answer
 
 
@@ -104,18 +105,19 @@ def write_book(save: Path, book: dict[str, Entry]) -> None:
 # --- carrying letters -----------------------------------------------------------------------------
 
 
-def carry(url: str, envelope: dict[str, str]) -> Any:
-    """Take a letter to a partner's server, and return what it answers, which nobody has checked
-    yet. Raises ``LinkError`` with why it didn't work.
-
-    It goes to that address alone: no answer can send it on to another, such as one inside this
-    network."""
+@contextlib.contextmanager
+def reach(url: str, timeout: float, longest: float) -> Iterator[HTTPConnection]:
+    """A connection to the server at ``url``, and to no other. After ``longest`` seconds it is cut
+    off, and ``TimeoutError`` says so. A socket's own ``timeout`` isn't enough, because it starts
+    again with every byte, so a slow server could hold it for ever."""
     parts = urlsplit(url)
     assert parts.hostname is not None  # check_url
     secure = parts.scheme == "https"
     kind = HTTPSConnection if secure else HTTPConnection
     # Always with a port, or it would take the end of an IPv6 address for one.
-    conn = kind(parts.hostname, parts.port or (443 if secure else 80), timeout=TIMEOUT)
+    conn = kind(
+        parts.hostname, parts.port or (443 if secure else 80), timeout=min(timeout, CONNECT)
+    )
     late = threading.Event()
 
     def hang_up() -> None:
@@ -123,12 +125,12 @@ def carry(url: str, envelope: dict[str, str]) -> Any:
         with contextlib.suppress(OSError):  # not SSLSocket's own, which isn't for other threads
             socket.socket.shutdown(sock, socket.SHUT_RDWR)
 
-    # A socket's own timeout starts again with every byte, so a slow partner needs a real one.
-    clock = threading.Timer(TIMEOUT, hang_up)
+    clock = threading.Timer(longest, hang_up)
     clock.daemon = True
     try:
         HTTPConnection.connect(conn)
         sock: socket.socket = conn.sock  # the connection lets go of it before the answer is read
+        sock.settimeout(timeout)
         if secure:
             sock = conn.sock = ssl.create_default_context().wrap_socket(
                 sock, server_hostname=parts.hostname, do_handshake_on_connect=False
@@ -136,12 +138,31 @@ def carry(url: str, envelope: dict[str, str]) -> Any:
         clock.start()
         if isinstance(sock, ssl.SSLSocket):
             sock.do_handshake()
-        head = {"Content-Type": "application/json", "User-Agent": "questless"}
-        conn.request("POST", parts.path + ADDRESS, json.dumps(envelope).encode(), head)
-        answer = conn.getresponse()
-        said = answer.read(LARGEST + 1)
+        yield conn
         if late.is_set():
             raise TimeoutError
+    except (OSError, HTTPException) as exc:
+        if late.is_set():
+            raise TimeoutError("it took too long") from None
+        raise exc
+    finally:
+        clock.cancel()
+        conn.close()
+
+
+def carry(url: str, envelope: dict[str, str]) -> Any:
+    """Take a letter to a partner's server, and return what it answers, which nobody has checked
+    yet. Raises ``LinkError`` with why it didn't work.
+
+    It goes to that address alone: no answer can send it on to another, such as one inside this
+    network."""
+    try:
+        with reach(url, TIMEOUT, TIMEOUT) as conn:
+            head = {"Content-Type": "application/json", "User-Agent": "questless"}
+            path = urlsplit(url).path + ADDRESS
+            conn.request("POST", path, json.dumps(envelope).encode(), head)
+            answer = conn.getresponse()
+            said = answer.read(LARGEST + 1)
         if answer.status != HTTPStatus.OK:
             raise LinkError(f"it answered {answer.status}{_why(said)}")
         if len(said) > LARGEST:
@@ -150,13 +171,9 @@ def carry(url: str, envelope: dict[str, str]) -> Any:
     except LinkError:
         raise
     except (OSError, HTTPException) as exc:
-        why = "it took too long" if late.is_set() else one_line(str(exc))[:200]
-        raise LinkError(f"no answer: {why or type(exc).__name__}") from None
+        raise LinkError(f"no answer: {one_line(str(exc))[:200] or type(exc).__name__}") from None
     except (ValueError, RecursionError):
         raise LinkError("what answers there isn't a Questless world") from None
-    finally:
-        clock.cancel()
-        conn.close()
 
 
 def _why(said: bytes) -> str:
