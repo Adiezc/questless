@@ -125,12 +125,14 @@ def test_events_are_in_order_and_each_day_is_told_once(data, order):
     realm.follow()
     realm.step(50)
     before = realm.events()
-    go(realm, order[1])
+    realm.travel(order[1])
+    realm.step()
+    assert order[2] not in realm.asleep and realm.day == 51
     after = realm.events()
     assert after[: len(before)] == before
     assert [e["seq"] for e in after] == list(range(1, len(after) + 1))
     days = Counter(e["day"] for e in after if (e["town"], e["type"]) == (order[2], "day.ended"))
-    assert max(days.values()) == 1 and not set(days) & set(range(37, 50))
+    assert max(days.values()) == 1 and max(days) < 37, "not one it missed"
 
 
 def test_what_players_left_in_a_sleeping_town_is_remembered(data, order):
