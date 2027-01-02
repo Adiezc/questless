@@ -31,6 +31,7 @@ from questless.sim.market import MarketReport, in_yards, price_signal
 from questless.sim.shocks import ShockEffect
 
 if TYPE_CHECKING:
+    from questless.config import ScenarioConfig
     from questless.sim.world import TickStats, World
 
 DAYS = 30  # days in full a town needs before it can fall quiet
@@ -72,13 +73,20 @@ class Quiet:
     carry: dict[str, float] = field(default_factory=dict)  # parts of a unit, for the next day
 
 
+def never(cfg: ScenarioConfig) -> str | None:
+    """What in a world's rules keeps a town from ever running by habit, or ``None``."""
+    if cfg.institutions or cfg.claims.enabled or cfg.legitimacy.enabled or cfg.steering:
+        return "it has institutions, claims, legitimacy or votes, which need every person"
+    return None
+
+
 def why_not(world: World) -> str | None:
     """What keeps this town from running by habit, or ``None``."""
     cfg = world.config
     if cfg.traders is None:
         return "it isn't a town in a realm"
-    if world.institutions or cfg.claims.enabled or cfg.legitimacy.enabled or cfg.steering:
-        return "it has institutions, claims, legitimacy or votes, which need every person"
+    if why := never(cfg):
+        return why
     if any(g.founder for g in world.guilds.values()):
         return "a player runs a guild there"
     if any(c.accepted_by for c in world.contracts.live()):

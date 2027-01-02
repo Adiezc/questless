@@ -23,6 +23,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -31,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from questless import __version__, persistence, promise, steering
+from questless import wilds as wild_lands
 from questless.api import Seat, Simulation, UnknownIdError
 from questless.bundled import find_realm
 from questless.config import (
@@ -72,12 +74,14 @@ from questless.sim.entities import PLAYER, TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
 from questless.sim.market import asks, in_yards
 from questless.sim.world import build_world
+from questless.wilds import KindConfig, WildsConfig
 
 FORMAT = "questless-realm/1"
 MOST = 1_000_000  # units on a road, or days: far more than any realm needs
 USE_DAYS = 7  # days averaged to tell how much of a good a town gets through
 
 
+SETTLED = 30  # days in full before anybody sees a town of the wilds, so that it has quests again
 STILL_SENT = 7  # days before a road's trouble in which a good must have used it
 
 
@@ -164,6 +168,9 @@ class RealmConfig:
     players: PlayersConfig | None = None  # ``None``: one player
     quiet: QuietConfig | None = None  # ``None``: every town always runs in full
     promise: PromiseConfig | None = None  # what players are owed if whoever runs it stops
+    wilds: WildsConfig | None = None  # ``None``: only the towns listed
+    # Towns of the wilds. ``with_seed`` adds them to ``towns`` and their roads to ``routes``.
+    wild: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,10 +203,22 @@ def load_realm(path: str | Path) -> RealmConfig:
     try:
         towns = data.get("towns")
         if isinstance(towns, Mapping):
-            data["towns"] = {tid: _read_town(tid, t) for tid, t in towns.items()}
+            data["towns"] = {tid: _read_town(f"towns.{tid}", t) for tid, t in towns.items()}
+        for kind, table in _kinds(data).items():
+            where = f"wilds.kinds.{kind}"
+            _keys(table, where, required={"world"}, optional={"change", "share"})
+            world = _read_town(where, {k: v for k, v in table.items() if k != "share"})
+            _kinds(data)[kind] = world | {k: table[k] for k in ("share",) if k in table}
         return parse_realm(data)
     except ConfigError as exc:
         raise ConfigError(f"{path}: {exc}") from None
+
+
+def _kinds(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``[wilds.kinds]`` of a realm file, or none if it has the wrong form."""
+    wilds = data.get("wilds")
+    kinds = wilds.get("kinds") if isinstance(wilds, Mapping) else None
+    return kinds if isinstance(kinds, dict) else {}
 
 
 def _read_realm(path: Path, seen: tuple[Path, ...]) -> dict[str, Any]:
@@ -207,7 +226,7 @@ def _read_realm(path: Path, seen: tuple[Path, ...]) -> dict[str, Any]:
         raise ConfigError(f"{path}: circular 'extends'")
     data = read_toml(path)
     towns = data.get("towns")
-    for town in towns.values() if isinstance(towns, dict) else ():
+    for town in [*(towns.values() if isinstance(towns, dict) else ()), *_kinds(data).values()]:
         if isinstance(town, dict) and isinstance(town.get("world"), str):
             town["world"] = str(path.parent / town["world"])  # from the file that says it
     top = data.get("realm")
@@ -219,8 +238,7 @@ def _read_realm(path: Path, seen: tuple[Path, ...]) -> dict[str, Any]:
     return _deep_merge(_read_realm((path.parent / parent).resolve(), (*seen, path)), data)
 
 
-def _read_town(town_id: str, table: Any) -> dict[str, Any]:
-    where = f"towns.{town_id}"
+def _read_town(where: str, table: Any) -> dict[str, Any]:
     _keys(table, where, required={"world"}, optional={"name", "change"})
     if not isinstance(table["world"], str):
         raise ConfigError(f"{where}.world: expected the path of a world file")
@@ -239,7 +257,16 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
         data,
         "realm file",
         required={"realm", "towns", "routes"},
-        optional={"trade", "travel", "shocks", "common_fund", "players", "quiet", "promise"},
+        optional={
+            "trade",
+            "travel",
+            "shocks",
+            "common_fund",
+            "players",
+            "quiet",
+            "promise",
+            "wilds",
+        },
     )
     top = data["realm"]
     _keys(top, "realm", required={"name", "seed", "days"}, optional={"description", "start"})
@@ -249,9 +276,11 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
     if not isinstance(data["towns"], Mapping) or len(data["towns"]) < 2:
         raise ConfigError("towns: a realm needs at least two")
     seed = _int(top["seed"], "realm.seed")
-    towns = {_name(tid, "towns"): _town(tid, t) for tid, t in data["towns"].items()}
+    towns = {_name(tid, "towns"): _town(f"towns.{tid}", t) for tid, t in data["towns"].items()}
     start = _one_of(top.get("start", next(iter(towns))), towns, "realm.start")
     routes = _routes(data["routes"], towns)
+    if "wilds" in data and "quiet" not in data:
+        raise ConfigError("wilds: this needs a [quiet] table, or every town seen stays in full")
     config = with_seed(
         RealmConfig(
             name=top["name"],
@@ -268,6 +297,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
             quiet=_quiet(data["quiet"]) if "quiet" in data else None,
             players=_shared(data["players"], towns) if "players" in data else None,
             promise=promise.parse_promise(data["promise"]) if "promise" in data else None,
+            wilds=_wilds(data["wilds"], towns) if "wilds" in data else None,
         ),
         seed,
     )
@@ -275,8 +305,7 @@ def parse_realm(data: Mapping[str, Any]) -> RealmConfig:
     return config
 
 
-def _town(town_id: str, table: Any) -> ScenarioConfig:
-    where = f"towns.{town_id}"
+def _town(where: str, table: Any) -> ScenarioConfig:
     _keys(table, where, required={"world"}, optional={"name"})
     cfg = parse_scenario(table["world"], source=where)
     if cfg.players is not None:
@@ -297,6 +326,60 @@ def _town(town_id: str, table: Any) -> ScenarioConfig:
     if not isinstance(table["name"], str) or not table["name"].strip():
         raise ConfigError(f"{where}.name: expected some text")
     return dataclasses.replace(cfg, name=table["name"])
+
+
+def _wilds(table: Any, towns: Mapping[str, Any]) -> WildsConfig:
+    _keys(
+        table,
+        "wilds",
+        required={"towns", "beside", "kinds"},
+        optional={"days", "carries", "loops", "starts", "ends"},
+    )
+    count = _pos_int(table["towns"], "wilds.towns")
+    if count > wild_lands.MOST:
+        raise ConfigError(f"wilds.towns: must be at most {wild_lands.MOST:,}")
+    if not isinstance(table["kinds"], Mapping) or not table["kinds"]:
+        raise ConfigError("wilds.kinds: expected at least one, written as [wilds.kinds.farms]")
+    kinds = {}
+    for kind, k in sorted(table["kinds"].items()):
+        where = f"wilds.kinds.{_name(kind, 'wilds.kinds')}"
+        _keys(k, where, required={"world"}, optional={"share"})
+        cfg = _town(where, {"world": k["world"]})
+        if why := quiet.never(cfg):
+            raise ConfigError(f"{where}: {why}, so a town of the wilds can't have them yet")
+        kinds[kind] = KindConfig(cfg, _pos_int(k.get("share", 1), f"{where}.share"))
+    default = WildsConfig(count, _one_of(table["beside"], towns, "wilds.beside"), kinds)
+    days = table.get("days", default.days)
+    if not isinstance(days, list | tuple) or len(days) != 2:
+        raise ConfigError("wilds.days: expected the shortest and the longest, such as [1, 3]")
+    low, high = (_up_to(MOST, _pos_int(d, "wilds.days"), "wilds.days") for d in days)
+    if low > high:
+        raise ConfigError("wilds.days: the shortest comes first")
+    return dataclasses.replace(
+        default,
+        days=(low, high),
+        carries=_up_to(MOST, table.get("carries", default.carries), "wilds.carries"),
+        loops=_fraction(table.get("loops", default.loops), "wilds.loops"),
+        starts=_words(table.get("starts", default.starts), "wilds.starts", _START),
+        ends=_words(table.get("ends", default.ends), "wilds.ends", _END),
+    )
+
+
+# Parts of a name, from which a town's id is made.
+_START = re.compile(r"[A-Za-z][A-Za-z0-9 '-]{0,39}")
+_END = re.compile(r"[A-Za-z0-9 '-]{0,40}")
+
+
+def _words(value: Any, where: str, form: re.Pattern[str]) -> tuple[str, ...]:
+    if not isinstance(value, list | tuple) or not value:
+        raise ConfigError(f"{where}: expected a list of words")
+    for word in value:
+        if not isinstance(word, str) or not form.fullmatch(word):
+            raise ConfigError(
+                f"{where}: {word!r} must be at most 40 letters A to Z, digits, spaces, hyphens or "
+                "apostrophes" + (", starting with a letter" if form is _START else "")
+            )
+    return tuple(value)
 
 
 def _list(value: Any, where: str) -> list[Any]:
@@ -413,18 +496,35 @@ def _shocks(
 
 def with_seed(config: RealmConfig, seed: int) -> RealmConfig:
     """The realm with another seed. Each town's comes from it and the town's id, so a town rolls
-    the same dice whatever other towns there are."""
+    the same dice whatever other towns there are. Lays out the ``[wilds]`` too, which differ with
+    the seed."""
 
     def of(town_id: str) -> int:
         return int.from_bytes(hashlib.sha256(f"{seed}:{town_id}".encode()).digest()[:4], "big")
 
-    towns = {t: dataclasses.replace(c, seed=of(t)) for t, c in config.towns.items()}
-    return dataclasses.replace(config, seed=seed, towns=towns)
+    listed, routes = _listed(config)
+    towns = {t: dataclasses.replace(c, seed=of(t)) for t, c in listed.items()}
+    if (wilds := config.wilds) is None:
+        return dataclasses.replace(config, seed=seed, towns=towns, routes=routes, wild=frozenset())
+    places, roads = wild_lands.lay_out(wilds, seed, towns)
+    for p in places:
+        world = wilds.kinds[p.kind].world
+        towns[p.id] = dataclasses.replace(world, seed=of(p.id), name=p.name)
+    routes += tuple(RouteConfig((a, b), days, wilds.carries) for a, b, days in roads)
+    wild = frozenset(p.id for p in places)
+    return dataclasses.replace(config, seed=seed, towns=towns, routes=routes, wild=wild)
+
+
+def _listed(config: RealmConfig) -> tuple[dict[str, ScenarioConfig], tuple[RouteConfig, ...]]:
+    """The towns and roads that the file lists, without the wilds."""
+    towns = {t: c for t, c in config.towns.items() if t not in config.wild}
+    return towns, tuple(r for r in config.routes if config.wild.isdisjoint(r.between))
 
 
 def realm_dict(config: RealmConfig) -> dict[str, Any]:
     """``parse_realm(realm_dict(config)) == config``. A save carries this."""
-    ends = {r.id: list(r.between) for r in config.routes}
+    towns, routes = _listed(config)  # the seed gives the rest
+    ends = {r.id: list(r.between) for r in routes}
     return {
         "realm": {
             "name": config.name,
@@ -433,10 +533,9 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
             "days": config.days,
             "start": config.start,
         },
-        "towns": {t: {"world": to_dict(c)} for t, c in config.towns.items()},
+        "towns": {t: {"world": to_dict(c)} for t, c in towns.items()},
         "routes": [
-            {"between": list(r.between), "days": r.days, "carries": r.carries}
-            for r in config.routes
+            {"between": list(r.between), "days": r.days, "carries": r.carries} for r in routes
         ],
         "trade": dataclasses.asdict(config.trade),
         "shocks": [
@@ -454,7 +553,15 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
         **({"players": dataclasses.asdict(config.players)} if config.players else {}),
         **({"common_fund": dataclasses.asdict(config.fund)} if config.fund else {}),
         **({"promise": promise.promise_dict(config.promise)} if config.promise else {}),
+        **({"wilds": _wilds_dict(config.wilds)} if config.wilds else {}),
     }
+
+
+def _wilds_dict(wilds: WildsConfig) -> dict[str, Any]:
+    kinds = {k: {"world": to_dict(c.world), "share": c.share} for k, c in wilds.kinds.items()}
+    plain = {f.name: getattr(wilds, f.name) for f in dataclasses.fields(wilds)}
+    lists = {k: list(v) for k, v in plain.items() if isinstance(v, tuple)}
+    return plain | lists | {"kinds": kinds}
 
 
 class _NoWhatIf:
@@ -578,7 +685,7 @@ class News:
 @dataclass
 class Realm:
     config: RealmConfig
-    towns: dict[str, Town] = field(init=False)
+    towns: dict[str, Town] = field(init=False)  # those made so far (``[wilds]``)
     on_the_road: list[Shipment] = field(default_factory=list, init=False)
     shipments: list[Shipment] = field(default_factory=list, init=False)  # every one ever sent
     actions: list[dict[str, Any]] = field(default_factory=list, init=False)  # the player's
@@ -590,24 +697,31 @@ class Realm:
     news: list[News] | None = field(default=None, init=False)  # once somebody follows it
     _told: dict[str, int] = field(default_factory=dict, init=False)  # events heard, by town
     _seen: dict[str, tuple[int, list[News]]] = field(default_factory=dict, init=False)
+    _making: str | None = field(default=None, init=False)  # the town whose past is under way
+    _roads: dict[str, list[RouteConfig]] = field(default_factory=dict, init=False)  # by town
 
     def __post_init__(self) -> None:
         self.config = with_seed(self.config, self.config.seed)  # it may have been replaced
-        self.towns = {}
+        self._roads = {t: [] for t in self.config.towns}
+        for route in self.config.routes:
+            for town_id in route.between:
+                self._roads[town_id].append(route)
+        if self.config.players is None:
+            self.people[None] = Person(self.config.start)
+        self.towns = {t: self._new_town(t) for t in sorted(_listed(self.config)[0])}
+
+    def _new_town(self, town_id: str) -> Town:
+        """A town as it is on day 0."""
         start, rules = self.config.start, self.config.players
         wallet = self.config.towns[start].player_wallet
-        if rules is None:
-            self.people[None] = Person(start)
-        for town_id, cfg in sorted(self.config.towns.items()):
-            houses = {r.id: self.config.trade.coin for r in self._routes_of(town_id)}
-            local = dataclasses.replace(
-                cfg,
-                traders=houses,
-                player_wallet=wallet if rules is not None or town_id == start else 0,
-                players=rules,
-                newcomers=town_id == start,
-            )
-            self.towns[town_id] = Town(self, town_id, local)
+        local = dataclasses.replace(
+            self.config.towns[town_id],
+            traders={r.id: self.config.trade.coin for r in self._routes_of(town_id)},
+            player_wallet=wallet if rules is not None or town_id == start else 0,
+            players=rules,
+            newcomers=town_id == start,
+        )
+        return Town(self, town_id, local)
 
     @classmethod
     def from_file(cls, realm: str | Path | RealmConfig, *, seed: int | None = None) -> Realm:
@@ -619,7 +733,8 @@ class Realm:
     # --- time -----------------------------------------------------------------------------------
 
     def step(self, days: int = 1) -> dict[str, list[str]]:
-        """Advance every town ``days``. Returns the ids of quests posted meanwhile, by town."""
+        """Advance every town ``days``. Returns the ids of quests posted meanwhile, by town. For a
+        town of the wilds made meanwhile, they are the quests that were open when it was made."""
         if days < 0:
             raise ValueError("Days must be non-negative")
         posted: dict[str, list[str]] = {t: [] for t in self.towns}
@@ -631,7 +746,8 @@ class Realm:
                     posted[town_id] += Simulation.step(town)
                     self._heard(town)
                 self.day += 1
-                self._hush()
+                for town_id in self._hush():
+                    posted[town_id] = [c.id for c in self.towns[town_id].world.contracts.live()]
                 self._arrive()
                 self._trade()
                 self._share_taxes()
@@ -699,11 +815,16 @@ class Realm:
             self._heard(town)
 
     def _heard(self, town: Town) -> None:
+        """Note a town's new events, but not each day that ended in the past of one just made."""
         if self.news is None:
             return
         events = town._events()
         been = len(town.world.players)
-        self.news += [News(e, town.id, been) for e in events[self._told.get(town.id, 0) :]]
+        self.news += [
+            News(e, town.id, been)
+            for e in events[self._told.get(town.id, 0) :]
+            if not (town.id == self._making and e["type"] == "day.ended")
+        ]
         self._told[town.id] = len(events)
 
     # --- the founding promise -------------------------------------------------------------------
@@ -845,7 +966,8 @@ class Realm:
         if goods is not None and not isinstance(goods, Mapping):
             raise ActionError(f"goods: expected units by good, got {goods!r}")
         here = self.town(origin)
-        self.town(to)
+        if to not in self.config.towns:
+            raise UnknownIdError(f"unknown town {to!r}")
         route = next((r for r in self._routes_of(origin) if to in r.between), None)
         if route is None or to == origin:
             raise ActionError(f"no road leads from {origin} to {to}")
@@ -856,7 +978,7 @@ class Realm:
             if (
                 not isinstance(good, str)
                 or good not in here.world.goods
-                or good not in self.towns[to].world.goods
+                or good not in self.config.towns[to].goods
             ):
                 raise ActionError(f"{good!r} isn't a good that both towns know")
             if type(qty) is not int or qty < 1:
@@ -914,17 +1036,44 @@ class Realm:
         self.towns[town_id]._apply(None, "wake", {})
         self.near[town_id] = self.day
 
-    def _hush(self) -> None:
+    def _make(self, town_id: str) -> None:
+        """Make a town of the wilds that somebody is near for the first time, with the past it had
+        on its own: no wagon came, because nobody had been to the towns around it. It follows from
+        the town's seed and the day alone, whatever else happened in the realm."""
+        rules = self.config.quiet
+        assert rules is not None  # or the realm wouldn't have been read
+        self.towns[town_id] = town = self._new_town(town_id)
+        world = town.world
+        self._making = town_id
+        while town.day < self.day:
+            Simulation.step(town)
+            left = self.day - town.day
+            if world.quiet is not None:
+                if left <= SETTLED:
+                    town._apply(None, "wake", {})
+            elif town.day >= rules.after and left > SETTLED and quiet.why_not(world) is None:
+                town._apply(None, "fall_quiet", {})
+        self._heard(town)
+        self._making = None
+
+    def _hush(self) -> list[str]:
         """Wake towns that somebody is near or on the way to, and let the others fall quiet once
-        nobody has been near for a while."""
+        nobody has been near for a while. Returns the towns of the wilds made for it."""
         rules = self.config.quiet
         if rules is None:
-            return
+            return []
         busy = {
             t for p in self.people.values() for t in (p.here, p.trip.to if p.trip else None) if t
         }
-        for _ in range(min(rules.near, len(self.towns))):
-            busy |= {r.other(t) for t in busy for r in self._routes_of(t)}
+        edge = busy
+        for _ in range(rules.near):
+            edge = {r.other(t) for t in edge for r in self._routes_of(t)} - busy
+            if not edge:
+                break
+            busy |= edge
+        new = sorted(busy - self.towns.keys())
+        for town_id in new:
+            self._make(town_id)
         for town_id, town in self.towns.items():
             if town_id in busy:
                 self.near[town_id] = self.day
@@ -934,6 +1083,7 @@ class Realm:
             idle = self.day - self.near.get(town_id, 0) >= rules.after
             if idle and town.world.quiet is None and quiet.why_not(town.world) is None:
                 town._apply(None, "fall_quiet", {})
+        return new
 
     def _trade(self) -> None:
         """The morning's trade: wagons unload everywhere, then set off. Which house goes first
@@ -945,6 +1095,8 @@ class Realm:
         self.on_the_road = [s for s in self.on_the_road if s.arrives > self.day]
         n = len(self.config.routes)
         turns = [self.config.routes[(self.day + i) % n] for i in range(n)]
+        # No house sets off for a town that nobody has been near.
+        turns = [r for r in turns if r.between[0] in self.towns and r.between[1] in self.towns]
         for route in turns:
             for town_id in route.between:
                 load = dict(sorted(loads[town_id, route.id].items()))
@@ -1058,7 +1210,7 @@ class Realm:
         return factor
 
     def _routes_of(self, town_id: str) -> list[RouteConfig]:
-        return [r for r in self.config.routes if town_id in r.between]
+        return self._roads[town_id]
 
     # --- inspection -----------------------------------------------------------------------------
 
@@ -1066,7 +1218,27 @@ class Realm:
         try:
             return self.towns[town_id]
         except KeyError:
+            if town_id in self.config.towns:
+                raise UnknownIdError(f"nobody has been near {town_id} yet") from None
             raise UnknownIdError(f"unknown town {town_id!r}") from None
+
+    def known(self, player: str | None = None) -> set[str]:
+        """The towns for a map: those the file lists, those that somebody has been near, and where
+        their roads lead. ``player`` gives the ones that player knows of: where they have been
+        rather than anybody, because journeys are private. The rest of the ``[wilds]`` is left
+        out."""
+        if player is None:
+            seen = set(self.towns)
+        else:
+            self.seat(player)
+            seen = {t for t, town in self.towns.items() if player in town.world.players}
+        seen |= self.config.towns.keys() - self.config.wild
+        return seen | {r.other(t) for t in seen for r in self._routes_of(t)}
+
+    @property
+    def unseen(self) -> int:
+        """How many towns nobody has been near, so that they haven't been made."""
+        return len(self.config.towns) - len(self.towns)
 
     def prices(self) -> dict[str, dict[str, float]]:
         """What each good costs, by town."""
@@ -1232,6 +1404,7 @@ class Realm:
                 t: {"name": self.config.towns[t].name, **town.summary()}
                 for t, town in self.towns.items()
             },
+            **({"unseen": self.unseen} if self.config.wilds else {}),
             "carried": [
                 {"from": a, "to": b, "load": dict(sorted(load.items()))}
                 for (a, b), load in sorted(self.carried().items())

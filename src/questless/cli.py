@@ -680,6 +680,8 @@ def _run_realm(args: argparse.Namespace) -> int:
             print(f"  {c.id}  day {c.created_tick:>3}  {c.reason}  [{c.status.value}]")
             for line in realm.explain(town_id, c.id):
                 print(f"          · {line}")
+    if realm.unseen:
+        print(f"\nNobody has been near the other {realm.unseen:,} towns, so they aren't made yet.")
     print()
     for (origin, to), load in sorted(realm.carried().items()):
         goods = ", ".join(f"{q} {_words(g)}" for g, q in sorted(load.items()))

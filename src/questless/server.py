@@ -1011,6 +1011,9 @@ class RealmGame(Game):
         with self.lock:
             realm, cfg = self.realm, self.realm.config
             ending = realm.standing.ending
+            known = realm.known(
+                who
+            )  # of thousands of towns, only those there is something to say of
             out: dict[str, Any] = {
                 "format": FORMAT,
                 "questless": __version__,
@@ -1022,7 +1025,8 @@ class RealmGame(Game):
                 "seconds_per_day": self.clock,
                 "closes": ending.last if ending else None,
                 "start": cfg.start,
-                "towns": [{"id": t, "name": c.name} for t, c in cfg.towns.items()],
+                "towns": [{"id": t, "name": c.name} for t, c in cfg.towns.items() if t in known],
+                "unknown": len(cfg.towns) - len(known),
                 "roads": [
                     {
                         "between": list(road.between),
@@ -1030,6 +1034,7 @@ class RealmGame(Game):
                         "open": realm.road_factor(road.id) > 0,
                     }
                     for road in cfg.routes
+                    if known.issuperset(road.between)
                 ],
                 "may_carry": cfg.travel.carries,
                 "you": who,

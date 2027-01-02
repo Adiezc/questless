@@ -56,6 +56,7 @@ _PERSON, _THING, _THING_A_DAY, _REMEMBERED = 50_000, 400, 60, 30
 _EACH_DAY = {"goods": 250, "guilds": 250, "institutions": 250, "professions": 1200, "sites": 250}
 _BRACKET = 100  # of the levy, also each day
 _STOLEN = 150  # the record of one theft
+_LAID_OUT = 5_000  # a town of the wilds that nobody has been near
 MOST_GAME = 512 * 1024**2  # bytes of game files; past this they are left out, and it says so
 MOST_BYTES = 2 * 1024**3  # of everything, unpacked
 _BLOCK = 1024 * 1024
@@ -244,27 +245,21 @@ def _crowded(save: dict[str, Any]) -> str | None:
     to ask for a thousand people with a thousand things each. This only reads, and leaves whatever
     has the wrong form for the world or the realm to refuse."""
     realm, worlds, roads = save.get("realm"), [save.get("scenario")], 0
+    kinds: list[Any] = []
+    wild = made = 0
     if isinstance(realm, dict):
         towns, routes = realm.get("towns"), realm.get("routes")
         if isinstance(towns, dict):
             worlds = [t.get("world") for t in towns.values() if isinstance(t, dict)]
         roads = len(routes) if isinstance(routes, list) else 0
-    thing = _THING + _THING_A_DAY * min(save["tick"], _REMEMBERED)
-    memory = 0
-    for world in worlds:
-        if not isinstance(world, dict):
-            continue
-        trades = world.get("professions")
-        a_day = _STOLEN if world.get("theft") is not None else 0  # at most one theft each
-        for key, each in _EACH_DAY.items():
-            memory += _size(world.get(key)) * each * save["tick"]
-        if isinstance(town := world.get("town"), dict):
-            memory += _size(town.get("levy_brackets")) * _BRACKET * save["tick"]
-        for trade in trades.values() if isinstance(trades, dict) else ():
-            count = trade.get("count") if isinstance(trade, dict) else None
-            if type(count) is int and count > 0:
-                things = sum(_size(v) for v in trade.values())
-                memory += count * (_PERSON + things * thing + a_day * save["tick"])
+        if isinstance(wilds := realm.get("wilds"), dict) and type(wilds.get("towns")) is int:
+            wild = wilds["towns"]
+            made = min(wild, _made(realm.get("quiet"), save["actions"]))
+            if isinstance(table := wilds.get("kinds"), dict):
+                kinds = [k.get("world") for k in table.values() if isinstance(k, dict)]
+    days = save["tick"]
+    memory = sum(_memory(world, days) for world in worlds) + wild * _LAID_OUT
+    memory += made * max((_memory(kind, days) for kind in kinds), default=0)
     for much, most, what in (
         (len(worlds), MOST_TOWNS, "towns"),
         (roads, MOST_ROADS, "roads"),
@@ -274,6 +269,35 @@ def _crowded(save: dict[str, Any]) -> str | None:
     if memory > MOST_MEMORY:
         return f"about {memory / 1024**3:,.0f} GB of memory"
     return None
+
+
+def _made(quiet: Any, actions: list[Any]) -> int:
+    """The most towns of the wilds that these actions can have made: those around each place that
+    somebody went to, on a grid."""
+    near = quiet.get("near", 1) if isinstance(quiet, dict) else 1
+    near = near if type(near) is int and near > 0 else 0
+    went = sum(isinstance(a, dict) and a.get("action") == "travel" for a in actions)
+    return (went + 1) * (2 * near * (near + 1) + 1)
+
+
+def _memory(world: Any, days: int) -> int:
+    """Bytes that one world or town may use by then."""
+    if not isinstance(world, dict):
+        return 0
+    memory = 0
+    thing = _THING + _THING_A_DAY * min(days, _REMEMBERED)
+    trades = world.get("professions")
+    a_day = _STOLEN if world.get("theft") is not None else 0  # at most one theft each
+    for key, each in _EACH_DAY.items():
+        memory += _size(world.get(key)) * each * days
+    if isinstance(town := world.get("town"), dict):
+        memory += _size(town.get("levy_brackets")) * _BRACKET * days
+    for trade in trades.values() if isinstance(trades, dict) else ():
+        count = trade.get("count") if isinstance(trade, dict) else None
+        if type(count) is int and count > 0:
+            things = sum(_size(v) for v in trade.values())
+            memory += count * (_PERSON + things * thing + a_day * days)
+    return memory
 
 
 _LARGE = "If you trust whoever made it, and have the time and memory, add --large"
