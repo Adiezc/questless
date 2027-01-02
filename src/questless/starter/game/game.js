@@ -62,20 +62,23 @@ async function refresh() {
   news.push(...answer.events);
 
   prices.clear();
-  const goods = new Set(jobs.filter((job) => job.status === "accepted").map((job) => job.good));
+  const goods = new Set(jobs.filter((job) => job.status === "accepted" && supplied(job)).map((job) => job.good));
   await Promise.all([...goods].filter((good) => short(good) > 0).map(async (good) => {
     prices.set(good, await call(`quote?good=${good}&qty=${short(good)}`));
   }));
   draw();
 }
 
+// The further kinds in docs/QUESTS.md. This page shows them but has no buttons for doing them.
+const further = (job) => ["guard", "investigate", "truce"].includes(job.kind);
 const held = (good) => player.goods[good] ?? 0;
 const coming = (good) => player.caravans.filter((c) => c.good === good).reduce((sum, c) => sum + c.qty, 0);
-const missing = (job) => (job.kind === "transport" ? 0 : Math.max(job.qty - held(job.good), 0));
+const supplied = (job) => job.kind !== "transport" && !further(job); // you bring the goods yourself
+const missing = (job) => (!supplied(job) ? 0 : Math.max(job.qty - held(job.good), 0));
 
 // What all your jobs together still need of a good, beyond what you hold and have ordered.
 function short(good) {
-  const needed = jobs.filter((job) => job.status === "accepted" && job.good === good && job.kind !== "transport");
+  const needed = jobs.filter((job) => job.status === "accepted" && job.good === good && supplied(job));
   return needed.reduce((sum, job) => sum + job.qty, 0) - held(good) - coming(good);
 }
 
@@ -187,7 +190,10 @@ function drawBoard() {
 function card(job) {
   const mine = job.status === "accepted";
   const left = job.deadline - world.day; // it closes as this reaches 0, before that day's work
-  const task = job.kind === "transport" ? `${job.qty} ${words(job.good)} hauled to market` : `${job.qty} ${words(job.good)}`;
+  const task = job.kind === "transport" ? `${job.qty} ${words(job.good)} hauled to market`
+    : job.kind === "guard" ? `${job.qty} ${words(job.good)} guarded on the road`
+    : job.kind === "investigate" ? "someone to find a thief"
+    : job.kind === "truce" ? "a truce with the robbers" : `${job.qty} ${words(job.good)}`;
   const need = missing(job);
   const chain = why.get(job.id);
   const quote = job.quote;
@@ -197,12 +203,13 @@ function card(job) {
     el("p", { class: "terms" },
       el("span", {}, `Pays ${job.reward} coin`),
       el("span", { class: left <= 3 ? "alarm" : "" }, left < 1 ? "Time is up" : left === 1 ? "Last day" : `${left} days left`),
-      !quote && !mine && el("span", {}, "No way to get it in time"),
-      quote && !mine && el("span", {}, `${quote.profit >= 0 ? "Profit" : "Loss"} about ${Math.abs(quote.profit)}`),
-      mine && job.kind !== "transport" && el("span", {}, `You hold ${held(job.good)} of ${job.qty}`),
+      further(job) && el("span", {}, "This page can't do jobs of this kind"),
+      !quote && !mine && !further(job) && el("span", {}, "No way to get it in time"),
+      quote && !mine && !further(job) && el("span", {}, `${quote.profit >= 0 ? "Profit" : "Loss"} about ${Math.abs(quote.profit)}`),
+      mine && supplied(job) && el("span", {}, `You hold ${held(job.good)} of ${job.qty}`),
     ),
     el("div", { class: "buttons" },
-      ...(left < 1 ? [] : mine ? supply(job, need) : [
+      ...(left < 1 ? [] : mine ? supply(job, need) : further(job) ? [] : [
         button(`accept ${job.id}`, "Take the job", () => act("accept", { contract_id: job.id }).then(() => "The job is yours."), "main"),
       ]),
       button(`why ${job.id}`, chain ? "Hide why" : "Why?", () => explain(job), "link"),
@@ -214,7 +221,9 @@ function card(job) {
 // What to do next on a job you have taken.
 function supply(job, need) {
   const buttons = [];
-  if (need === 0) {
+  if (further(job)) {
+    // Only giving it back.
+  } else if (need === 0) {
     buttons.push(button(`deliver ${job.id}`, "Deliver", () => act("deliver", { contract_id: job.id }).then(() => "Delivered and paid."), "main"));
   } else {
     const lacking = short(job.good); // several jobs may need the same good

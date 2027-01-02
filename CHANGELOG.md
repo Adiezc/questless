@@ -6,11 +6,133 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Ports: two worlds that different people run can trade, and neither can break the other. A `[port]` table sets how much
+  may cross, how far a price may be from normal before trade stops pushing it, and how far either side may be ahead. New
+  actions `open_link`, `pause_link`, `resume_link`, `close_link`, `trust_link`, `settle_link` and `take_stock`, events `link.*`,
+  `Simulation.port()` and the module `questless.link`. Existing state hashes are unchanged.
+  Guide: [docs/LINKED_WORLDS.md](docs/LINKED_WORLDS.md).
+- Two linked worlds can be on different computers. `questless serve` opens links (`POST /v1/links/<partner>`), keeps
+  their keys beside the save in a file ending in `.links`, and carries signed letters to the partner's server
+  (`POST /v1/letters`). Only one of the two has to be reachable. `GET /v1/port` shows the limits and how each link stands.
+  New module `questless.post`. Guide: [docs/LINKED_WORLDS.md](docs/LINKED_WORLDS.md#on-two-computers).
+- Truce jobs, for worlds with pirates that ask for them with `[quests.truce]`. When a crew has robbed the road every day
+  for a week, a player can look for a toll that it and the owners can both live with. The truce holds while it is worth
+  it to the crew, and the player is paid a share of what it saves. New action `propose_toll`, scenario
+  `uneasy_truce.toml`. Existing state hashes are unchanged. Guide: [docs/QUESTS.md](docs/QUESTS.md#broker-a-truce).
+- Investigations, for worlds that ask for them. With `[theft]`, people who go hungry may steal food at night. With
+  `[quests.investigate]`, a guild whose members keep being robbed pays a player to find out who did it. They follow
+  leads, each of which rules out suspects and takes a share off the pay, and then name somebody. New actions
+  `look_into` and `accuse`, `Simulation.suspects()`, event `theft`, scenario `hungry_thieves.toml`. In a world with
+  `[theft]`, what a person has and how hungry they are is no longer public. Existing state hashes are unchanged.
+  Guide: [docs/QUESTS.md](docs/QUESTS.md#investigate-a-theft).
+- Guard jobs, for worlds with pirates that ask for them with `[quests.guard]`. When a crew holds up goods on the
+  road, the owners' guild or the town pays a player to lead armed hands and keep them safe. New action `guard`, new
+  scenario `guarded_road.toml`. Existing state hashes are unchanged. Guide: [docs/QUESTS.md](docs/QUESTS.md).
+- `questless serve` runs a realm of several towns, for one player or several. Every address answers for the town the
+  player is in, `POST /v1/travel` takes them to another, and `GET /v1/realm` is the map. Under a promise, players
+  download the whole realm from `/v1/ark`, write down seals, and their keys open their places in a copy. New
+  `Realm.events()`, with the town of each event. Guide: [docs/GAME_API.md](docs/GAME_API.md#several-towns).
+- Realms can outlive whoever runs them too. One `[promise]` in the realm file covers every town, `Realm.act()` checks
+  in, announces an end or hands over, and `questless ark` keeps all the towns, and everyone on the road between them, in one
+  file. `questless run our-realm.json` takes a saved realm on. New realm: `lasting_valleys.toml`.
+- Worlds that can outlive whoever runs them. A `[promise]` in a world file says how much notice players get, who may
+  take a copy and who may carry the world on. The end can't be announced with less notice, and
+  when somebody takes over, the studio's power over events ends. No vote can change a promise.
+- Arks: `questless ark make` puts a whole world in one file, with its history, its game and the engine it runs on, so
+  it starts again with nothing but Python. `questless ark check`, `drill` and `open` prove it, practise it and carry
+  it on, and players' keys still open their places. From a server: `GET /v1/ark` and `/v1/promise`. New
+  events `world.closing`, `world.stays` and `world.handed_over`, new scenario `lasting_town.toml`, and
+  `questless serve --save` runs a save that has no world file. Guide: [docs/OUTLIVING.md](docs/OUTLIVING.md).
+- Quiet towns. With `[quiet]` in a realm file, towns that no player is near run by habit, which takes about a
+  tenth of the time, and wake before a player arrives. No unit is gained or lost, and they still replay from their own
+  log. Off unless a realm asks for it. New realm: `long_road.toml`. How close they stay to towns in full:
+  [docs/REALMS.md](docs/REALMS.md).
+- Several players in one realm: `[players]` in the realm file, `Realm.join("ada")`, and a seat in the town where they
+  are. Starting coin is given once, and the limit on jobs counts all towns together. New realm:
+  `shared_valleys.toml`.
+- The player can travel between a realm's towns with coin and goods: `Realm.travel()`. `Realm.player()` says
+  where they are and what they left elsewhere. New events `player.left` and `player.arrived`.
+- Quests in a realm can name trouble in another town. `Realm.explain()` and `Realm.causes()` follow a shortage
+  into the towns that used to send the goods, and name a road that closed. A realm file can extend another.
+  New realm: `hard_winter.toml`.
+- Realms: several towns that trade by road. A realm file lists towns, each any world file with changes, and
+  the roads between them. On each road a trading house buys where a good is cheap and sells where it's dear,
+  and towns can pool part of their taxes. `questless.Realm` in Python, and `questless run three_valleys`.
+  New realms: `three_valleys.toml` and `two_stations.toml`. Guide and test results: [docs/REALMS.md](docs/REALMS.md).
+  Worlds on their own keep their state hashes.
+- Laws that say what they're for. A proposal to change a rule can carry an aim, such as at most 5% of people
+  going hungry, and a number of days. It ends by itself, the world publishes the figures before and
+  during, and `Simulation.law_effect()` replays the run without it to ask whether it was the law. A world can
+  require this with `laws_end_within`. New event `law.ended`, new scenario `proving_town.toml`. Existing
+  state hashes are unchanged.
+- Several players in one world, from Python. A `[players]` table opens a world to a number of people,
+  `Simulation.join("ada")` gives each a seat with their own coin, goods, jobs, post and private trades,
+  and the action log says who did what. Joining never makes coin. The right to hold several jobs is
+  earned, people who haven't had one lately go first, and players share one buying limit. New
+  scenario: `shared_town.toml`. Design and test results: [docs/SHARED_WORLDS.md](docs/SHARED_WORLDS.md).
+  Existing state hashes are unchanged.
+- Players can give each other coin and goods where a world sets `[players] may_give`. They must
+  still hold the coin they started with afterwards, so a second account's free coin can't be passed on. Everyone
+  sees gifts.
+- Old worlds open fast. `questless serve --save` keeps a copy of the world beside the save, ending in
+  `.snapshot`, once it is 100 days old: a ten-year world opens in half a second instead of two minutes. In
+  Python, `sim.save(path, quick=True)` and `Simulation.load(path, quick=True)`. `questless replay` and an
+  ordinary `load` still replay from day 0, which proves that a save wasn't edited.
+- `questless serve` no longer shows a save, or the files beside it, when it is kept in the game's folder.
+- `questless serve --save` adds a line per change to a file beside the save, ending in `.running`, instead of
+  writing everything again, so saving stays fast in a world with 100,000 actions. Stopping the server
+  leaves one whole save. Older saves open as before. An older Questless doesn't read the
+  second file, so stop the server before going back to one.
+- `questless serve` for several players. The host's key runs the world and adds players, and each player's
+  key only acts as them and never shows other people's coin or trades. `--when-ready` ends the day once
+  everyone there is done. New addresses `/v1/players` and `/v1/ready`. Solo worlds answer as before.
+- An institution that closes gives what's left of other people's gifts to the town, not its founder.
+- Pirate crews. A new duty, `raids`, for any institution: a crew robs goods on their way to market,
+  owners can pay to get them back, and the guards save more when they're fed and armed. Quests name
+  raids as a cause. Players can join or found one only where the world's law sets `players_may_raid`.
+  New scenario: `pirate_road.toml`.
+- Votes on taxes and laws, where a world allows them. `[steering.vote.rules]` lists the rules players may
+  change and how far, such as the tax on sales, the guards' wage or the highest loan fee. Four rights
+  are protected from any vote unless the world's creator leaves them out. New action `propose_rule`,
+  `Simulation.propose_rule()`, the event `rule.changed` and the scenario `voting_town.toml`. Existing
+  state hashes are unchanged.
+- Guilds players found. `found_guild` starts one with the player's own coin, `run_guild` changes its
+  dues and what it offers, and `close_guild` ends it. People choose between guilds by who can help
+  them and who charges less. Guide: [docs/GUILDS.md](docs/GUILDS.md).
+- Newspapers. A new duty, `news`, for any institution: reporters check a rumour against what the town
+  really made and sell what they found, and readers stop hoarding if there's no shortage. A player can
+  be the editor. New scenario: `gazette_town.toml`.
+- Insurers. A new duty, `cover`, for any institution: members pay a weekly premium and are paid when
+  their work dries up. People weigh the premium against what they'd lose, and a disaster makes
+  everyone claim at once. A player can work there and choose whom to cover. New scenario: `insured_town.toml`.
+- Worlds say who steers them. A `[steering]` table opens the story desk to a studio, a campaign's game
+  master with d20 checks, a vote of the players (simple, or a qualified majority of members and
+  people), anyone in turn, chance, or a mixture. Each can have a first and last day, so a studio can
+  hand its world over on a published date. New actions `propose` and `vote`, `Simulation.steering()`
+  and `GET /v1/steering`. New scenarios: `campaign_town.toml`, `council_station.toml` and
+  `wild_town.toml`. Guide: [docs/STEERING.md](docs/STEERING.md). Off unless used: existing scenarios
+  and saves keep their state hashes.
+- Jobs for players. `take_post` gives the player a seat as judge, lender or teacher,
+  `Simulation.agenda()` lists what is waiting with the facts and the usual rule, and `decide` acts
+  on it inside the charter. They're paid only for days when a decision
+  was carried out. `post_record()`
+  compares their decisions with a replay by the usual rule. On the dashboard and over HTTP
+  (`/v1/agenda`), along with appeals (`/v1/appeals`). Existing state hashes are unchanged.
+- Appeals. An institution in trouble asks for help before it fails, with re-measurable reasons. A
+  player can `rescue` it, in full or in part, and is paid back with 20% on top if it recovers, or
+  after its customers if it fails. A bank that asked for help stops lending until it's sound.
+  `[chartering]` also limits court fees and how long any term in a charter may run.
+  `Simulation.without_help()` replays the run without the player's coin. The dashboard shows
+  appeals on the quest board and has an Institutions tab, and offers `bank_run` and
+  `chartered_town`. State hashes change only in worlds with institutions.
 - A way in for game makers. `questless new my-world` makes a folder with a world of your own (from
   the town or the space station) and a small browser game that runs on it. `questless serve` runs
   a world that any game can connect to over HTTP, with saves (`--save`) and days that can pass on
   their own (`--day-every`). It answers only this computer unless a token is set. Guide:
   [docs/GAME_API.md](docs/GAME_API.md). For one player, and not a production game server.
+- `questless web`: a world and its game as a folder of plain files that plays in a browser, phones
+  included, with no server and nothing to install. The page runs the same engine and gives exactly
+  the same world. Guide: [docs/GAME_API.md](docs/GAME_API.md#share-it-as-a-web-page).
 - `Simulation.events()`: what happened in a world as a numbered list, in a documented format
   (`questless-events/1`). It only reads the world, so state hashes and saves are unchanged.
 - Built-in worlds by name, such as `questless run iron_shortage`, in the CLI and in
@@ -37,6 +159,15 @@ All notable changes to this project are documented here. The format follows
   `storytellers_town.toml` and `storytellers_station.toml`. Guide:
   [docs/STORY_DESK.md](docs/STORY_DESK.md). Off unless used: existing
   scenarios keep their state hashes.
+- Tales: `questless run --tales` and `Simulation.tales()` list a run's ten most dramatic true
+  stories, ranked by the days people had a quest open for them and told from the quests' own records.
+  Works in every world. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#finding-the-true-stories).
+- Rumours: a new shock effect, `hoarding`, makes people try to keep up to ten times their usual stock of one
+  good. A storyteller can spread one from the story desk, a world file can schedule one, and a game can start one with
+  `shock(..., good=...)`. Quests name it in their evidence beside a new kind, `stocking_up`, and
+  show a failed harvest only if there was one. Two new stories: `loose_talk.toml` and
+  `false_alarm.toml`. A rumour from the desk lasts at most 20 days. `story_desk()` also gives each pressure's `most_points`. Existing scenarios keep their
+  state hashes. Guide: [docs/STORY_DESK.md](docs/STORY_DESK.md#spread-a-rumour).
 - The institution kit, first version (W1 in [docs/WORLDS.md](docs/WORLDS.md)). `[institutions]` in
   a scenario builds banks, courts, universities or mixtures from one charter format: staff,
   duties (`deposits`, `loans`, `hearings`, `courses`) and a required rule for who is paid if it

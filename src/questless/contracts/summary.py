@@ -13,13 +13,23 @@ from typing import TYPE_CHECKING
 
 from questless.contracts.model import ContractKind
 from questless.contracts.provenance import Evidence, _num
+from questless.sim.shocks import ROOT_KINDS
 
 if TYPE_CHECKING:
     from questless.contracts.model import Contract
     from questless.sim.world import World
 
 # The middle step that best explains the shortage, in order of preference.
-MIDDLE = ("production_drop", "transport_backlog", "price_spike", "unfilled_demand")
+MIDDLE = (
+    "production_drop",
+    "imports_fell",
+    "robbed",
+    "held_up",
+    "transport_backlog",
+    "stocking_up",
+    "price_spike",
+    "unfilled_demand",
+)
 
 
 def summarise(world: World, contract: Contract) -> str:
@@ -28,10 +38,11 @@ def summarise(world: World, contract: Contract) -> str:
     chain = contract.provenance.chain
     good = str(contract.good).replace("_", " ")
     parts = []
-    root = next((e for e in chain if e.kind in ("shock", "pressure")), None)
+    root = next((e for e in chain if e.kind in ROOT_KINDS), None)
     if root is not None:
         name = root.metric.removesuffix("_factor").replace("_", " ")
-        parts.append(f"{name.capitalize()} struck on day {root.tick}.")
+        verb = "spread" if root.is_hoarding else "struck"
+        parts.append(f"{name.capitalize()} {verb} on day {root.tick}.")
     middles = [e for kind in MIDDLE for e in chain if e.kind == kind]
     middle = next(
         (e for e in middles if e.subject.partition(":")[2] == str(contract.good)),
@@ -45,6 +56,12 @@ def summarise(world: World, contract: Contract) -> str:
         task = (
             f"to haul {contract.qty} {good} to market"
             if contract.kind is ContractKind.TRANSPORT
+            else f"to keep {contract.qty} {good} safe on the way to market"
+            if contract.kind is ContractKind.GUARD
+            else f"to find out who stole {contract.qty} {good}"
+            if contract.kind is ContractKind.INVESTIGATE
+            else "at most for a truce"
+            if contract.kind is ContractKind.TRUCE
             else f"for {contract.qty} {good}"
         )
         parts.append(f"{who} will pay {_num(funding.value)} coin {task}.")
@@ -59,6 +76,18 @@ def _middle(e: Evidence) -> str:
         )
     if e.kind == "transport_backlog":
         return f"{_num(e.value)} {good} sat waiting at the sites."
+    if e.kind == "imports_fell":
+        now, usual = _num(e.value), _num(e.baseline or 0)
+        return f"{good.capitalize()} coming by road fell to {now}/day from {usual}."
+    if e.kind == "robbed":
+        return f"Raiders carried off {_num(e.value)} {good} a day."
+    if e.kind == "held_up":
+        return f"Raiders held up {_num(e.value)} {good} a day on the road."
+    if e.kind == "stocking_up":
+        return (
+            f"Buyers asked for {_num(e.baseline or 0)} {good} a day, {_num(e.value)} of them only "
+            "to put by."
+        )
     if e.kind == "price_spike":
         return f"The {good} price rose to {_num(e.value)} from {_num(e.baseline or 0)}."
     return f"{_num(e.value)} {good} went unsold to buyers who could pay."

@@ -1,0 +1,20 @@
+# The baseline town with a pirate crew on its road. Owners can buy their goods back for half of what
+# they're worth. The guards save some of the rest, as long as they are fed and armed.
+# See docs/INSTITUTIONS.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "baseline.toml"
+name = "Pirate Road"
+description = "A pirate crew robs goods on their way to market, and the guards can't stop it all."
+days = 200
+
+[chartering]
+players_may_raid = true
+
+[institutions.crew]
+name = "The Black Lantern"
+treasury = 150
+staff = { title = "pirate", seats = 5, wage = 2 }
+raids = { reach = 10, ransom = 0.5 }
+if_it_fails = { grace_days = 7, remainder = "town" }

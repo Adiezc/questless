@@ -19,7 +19,8 @@ Questless has two halves:
 | **The engine** | A small, tested Python engine (one settlement, 100 NPCs, 4 goods) with a dashboard, API and CLI. Coin and goods are conserved every simulated day, every quest is funded and carries a checkable explanation, and every run replays exactly. | **Working today** (v0.3.0, 500+ tests) |
 | **The blueprint** | A public [roadmap](docs/ROADMAP.md) and [build guide](docs/BUILD_GUIDE.md) for the systems a 2030s megaserver MMO would need: futures and central banks, courts, elections, diplomacy, ecology, fair automation instead of bots, privacy by design, AI steward NPCs, and real-world skills taught through play. | **Planned and open for contributors** (v0.2 to v0.6, about 70 milestones) |
 
-It is **not a game**: there's no 3D client, no combat and no multiplayer server. It's the
+It is **not a game**: there's no 3D client, no combat, and its small server is for
+friends on one network, not an online game. It's the
 groundwork: working proofs of the hard systems at small scale, and a detailed plan for the rest.
 Built as a systems-design study by one person with AI-assisted development; MIT licensed.
 
@@ -47,9 +48,14 @@ are the ones Questless works on:
 The setting is data: a world file names its own goods, jobs and places, so the same engine runs a
 fantasy mining town or [a space station that makes its own air](scenarios/station.toml). See
 [Make your own world](docs/MAKE_A_WORLD.md). Worlds can also have banks, courts and universities
-that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md). And a
+that really can fail: see [Build a bank, a court or a university](docs/INSTITUTIONS.md),
+or [found your own guild](docs/GUILDS.md). When pirates rob the road, players can
+[be paid to guard it](docs/QUESTS.md) or to broker a truce, and when hungry people steal, to find out who did. And a
 storyteller can add a hard winter without deciding how it ends: see
-[Tell a story without writing the ending](docs/STORY_DESK.md).
+[Tell a story without writing the ending](docs/STORY_DESK.md). Each world says who steers it: a game
+master with dice, its players by qualified majority, one studio, anyone at all, or chance. It can let
+players vote on taxes and laws too, with rights that no vote can remove. See
+[Who steers the world](docs/STEERING.md).
 
 Worlds, institutions and crises can be [shared as single files](community/README.md) that other
 worlds reuse, with their authors' credit attached.
@@ -85,13 +91,16 @@ uv tool install git+https://github.com/Adiezc/questless
 questless new my-world                       # or: --template station
 cd my-world
 questless serve                              # then open http://localhost:8777
+questless web                                # or make a web page of it that needs no server
 ```
 
 ![The starter game: a guild's job with the reasons it exists, and the town's market](docs/images/starter_game.png)
 
 Change `world.toml` and the town changes; change `game/` and the game does. A game in any other
 engine can use the same world through a small web interface: see
-[Connect a game](docs/GAME_API.md). Questless isn't on PyPI yet, so `pip install questless` doesn't
+[Connect a game](docs/GAME_API.md). `questless web` puts the world, the engine and the game in one
+folder that you can [share as a web page](docs/GAME_API.md#share-it-as-a-web-page), and it plays on
+a phone. Questless isn't on PyPI yet, so `pip install questless` doesn't
 work.
 
 ## Quickstart from the source
@@ -268,11 +277,12 @@ reports each scenario against its targets across 10 seeds.
 
 ## Scope and limitations
 
-**What it is:** one settlement, 100 NPCs, a handful of goods, rule-based agents, a Streamlit dashboard and a
+**What it is:** one settlement of 100 NPCs, or [several towns that trade](docs/REALMS.md), a handful of goods, rule-based agents, a Streamlit dashboard and a
 Python API.
 
-**What it is not:** a finished game, multiplayer, an LLM agent system, or a production-ready game
-server. The starter game and the web interface are for one player.
+**What it is not:** a finished game, an online multiplayer service, an LLM agent system, or a production-ready game
+server. The starter game and the web interface are for one player; [several can share a world](docs/SHARED_WORLDS.md)
+through Python or `questless serve`.
 
 **What's next:** the [roadmap](docs/ROADMAP.md) runs from v0.2 to v0.6:
 - **v0.2:** relief and loan quests, futures, smuggling, a central bank, run reports, a clearer
@@ -295,6 +305,7 @@ server. The starter game and the web interface are for one player.
 
 Background reading: [blueprint](docs/BLUEPRINT.md) ·
 [bigger worlds](docs/WORLDS.md) · [linked worlds](docs/LINKED_WORLDS.md) ·
+[shared worlds](docs/SHARED_WORLDS.md) · [worlds that outlive their studio](docs/OUTLIVING.md) · [realms of several towns](docs/REALMS.md) ·
 [crypto and blockchain assessment](docs/BLOCKCHAIN.md) (why there are no tokens or NFTs) ·
 [privacy and identity](docs/PRIVACY_AND_IDENTITY.md) · [real-world skills](docs/SKILLS.md) ·
 [research evidence](docs/RESEARCH.md) (peer-reviewed findings behind the levers).

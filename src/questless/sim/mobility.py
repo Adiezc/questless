@@ -21,16 +21,15 @@ moves while they are a beneficiary of a live contract, since contracts are poole
 
 from __future__ import annotations
 
-import bisect
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from questless.contracts.model import MOVES_GOODS
 from questless.sim.entities import Profession, Site
-from questless.sim.guilds import LOAN
-from questless.sim.ledger import Asset
+from questless.sim.guilds import enrol, home_guild, take_over_debt
 
 if TYPE_CHECKING:
-    from questless.sim.entities import NPC
+    from questless.sim.entities import NPC, Guild
     from questless.sim.world import World
 
 UNTIL = "mobility_until"  # NPC.carry key: first tick the NPC may switch again
@@ -92,7 +91,7 @@ def step(world: World) -> list[Move]:
     """Run today's switches. Called at the start of the tick, before anyone works."""
     cfg = world.config.mobility
     mobile = [p for p in world.config.professions if p in cfg.professions]
-    live = {b for c in world.contracts.live() for b in c.beneficiaries}
+    live = {b for c in world.contracts.live() if c.kind in MOVES_GOODS for b in c.beneficiaries}
     # What each trade's members actually earn, per unit of skill: the evidence a newcomer would
     # go on. The median, so a few rich survivors don't advertise a trade most members can't live by.
     going_rate = {p: _going_rate(world, p, cfg.window) for p in mobile}
@@ -132,28 +131,12 @@ def step(world: World) -> list[Move]:
 def _switch(world: World, npc: NPC, target: Profession) -> bool:
     ledger = world.ledger
     old_guild = world.guilds.get(npc.guild_id) if npc.guild_id else None
-    new_gid = next(
-        (gid for gid, gc in sorted(world.config.guilds.items()) if target in gc.professions),
-        None,
-    )
-    new_guild = world.guilds.get(new_gid) if new_gid else None
-    debt = int(npc.carry.get(LOAN, 0))
-    if debt and old_guild is not new_guild:
-        # The new guild buys the loan from the old one; with no guild to take it on, or one that
-        # can't afford it while keeping half its reserve, the NPC stays where it is.
-        if new_guild is None or old_guild is None:
-            return False
-        spare = ledger.balance(new_guild.account, Asset.COIN) - new_guild.policy.reserve // 2
-        if spare < debt:
-            return False
-        ledger.transfer(
-            new_guild.account,
-            old_guild.account,
-            Asset.COIN,
-            debt,
-            tick=world.tick,
-            reason=f"loan taken over {npc.id}",
-        )
+    if old_guild is not None and target in old_guild.professions:
+        new_guild: Guild | None = old_guild  # a player's guild that takes the new trade too
+    else:
+        new_guild = home_guild(world, target)
+    if not take_over_debt(world, npc, new_guild):
+        return False
     old_site = npc.site_account
     if old_site != npc.account:
         for good, qty in ledger.holdings(old_site).items():
@@ -162,11 +145,6 @@ def _switch(world: World, npc: NPC, target: Profession) -> bool:
     npc.site = world.config.professions[target].site
     if not ledger.has_account(npc.site_account):
         ledger.add_empty_account(npc.site_account)
-    if old_guild is not new_guild:
-        if old_guild is not None:
-            old_guild.members.remove(npc.id)
-        if new_guild is not None:
-            bisect.insort(new_guild.members, npc.id)
-        npc.guild_id = new_gid if new_guild is not None else None
+    enrol(world, npc, new_guild)
     npc.unmet_streak.clear()
     return True

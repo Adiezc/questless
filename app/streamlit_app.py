@@ -11,6 +11,7 @@ can only show what the engine computed. The simulation lives in ``st.session_sta
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
 import charts
@@ -19,7 +20,8 @@ import streamlit as st
 
 from questless import Simulation
 from questless.audit import NotReplayable
-from questless.contracts.model import ContractKind, Status
+from questless.contracts.cases import LEADS
+from questless.contracts.model import SUPPLIES, ContractKind, Status
 from questless.player import ActionError, Quote, quote_buy, quote_caravan
 from questless.sim.entities import Site
 
@@ -29,6 +31,11 @@ SCENARIOS = {
     "Mine Disaster": "mine_disaster.toml",
     "Drought": "drought.toml",
     "Bandits on the Road": "bandits.toml",
+    "Bank Run": "bank_run.toml",
+    "Insured Town": "insured_town.toml",
+    "Gazette Town": "gazette_town.toml",
+    "Pirate Road": "pirate_road.toml",
+    "Chartered Town (calm)": "chartered_town.toml",
     "Baseline (no shocks)": "baseline.toml",
     "Sci-fi: Reactor Failure": "reactor_failure.toml",
     "Sci-fi: Meridian Station": "station.toml",
@@ -62,16 +69,25 @@ KIND_LABEL = {
     ContractKind.GUILD_SUPPLY: ("Guild order", ":material/groups:"),
     ContractKind.TOWN_SUPPLY: ("Town order", ":material/shield:"),
     ContractKind.TRANSPORT: ("Transport job", ":material/local_shipping:"),
+    ContractKind.GUARD: ("Guard job", ":material/swords:"),
+    ContractKind.TRUCE: ("Truce", ":material/handshake:"),
+    ContractKind.INVESTIGATE: ("Investigation", ":material/search:"),
 }
 EVIDENCE_GROUP = {
     "shock": ("root", "Root cause"),
     "pressure": ("root", "Storyteller"),
+    "pressure_vote": ("root", "Voted for"),
+    "pressure_anyone": ("root", "A player's choice"),
+    "pressure_chance": ("root", "Chance"),
     "shock_aftermath": ("cause", "Aftermath"),
     "production_drop": ("cause", "Effect"),
     "equipment_shortage": ("cause", "Effect"),
     "input_shortage": ("cause", "Effect"),
     "hunger": ("cause", "Effect"),
     "price_spike": ("cause", "Market"),
+    "stocking_up": ("cause", "Market"),
+    "robbed": ("cause", "Raids"),
+    "imports_fell": ("cause", "Trade"),
     "transport_backlog": ("cause", "Bottleneck"),
     "unfilled_demand": ("cause", "Shortage"),
     "need_persisted": ("cause", "Need"),
@@ -117,7 +133,13 @@ def following_own_contract() -> bool:
 
 
 def advance(days: int) -> None:
-    created = sim().step(days)
+    created = []
+    for _ in range(days):  # stop for a new appeal: there may be only days to answer it
+        appeals = len(sim().appeals())
+        created += sim().step()
+        if len(sim().appeals()) > appeals:
+            announce_appeal()
+            break
     if created:
         if not following_own_contract():  # keep the player's own contract (and its outcome) open
             st.session_state.selected = created[-1]
@@ -125,11 +147,23 @@ def advance(days: int) -> None:
 
 
 def next_quest() -> None:
-    cid = sim().run_until_contract(max_days=60)
-    if cid:
-        st.session_state.selected = cid
-    else:
-        st.toast("No new contract in 60 days. The world is calm.", icon=":material/bedtime:")
+    for _ in range(60):
+        appeals = len(sim().appeals())
+        created = sim().step()
+        if created:
+            st.session_state.selected = created[0]
+        if len(sim().appeals()) > appeals:
+            announce_appeal()
+            return
+        if created:
+            return
+    st.toast("No new contract in 60 days. The world is calm.", icon=":material/bedtime:")
+
+
+def announce_appeal() -> None:
+    appeal = sim().appeals()[-1]
+    name = sim().institutions()[appeal.institution]["name"]
+    st.toast(f"{name} is asking for help", icon=":material/emergency:")
 
 
 def fire_shock(name: str) -> None:
@@ -168,6 +202,12 @@ def quest_title(c) -> str:
     good = charts.label(c.good)
     if c.kind is ContractKind.TRANSPORT:
         return f"Haul {good.lower()} to market"
+    if c.kind is ContractKind.GUARD:
+        return f"Guard {good.lower()} on the road"
+    if c.kind is ContractKind.TRUCE:
+        return "Broker a truce with the raiders"
+    if c.kind is ContractKind.INVESTIGATE:
+        return f"Find who stole {good.lower()}"
     return f"{good} for {requester_label(c).split(',')[0]}"
 
 
@@ -198,6 +238,177 @@ def profit_tag(quote: Quote | None) -> str:
 
 
 # --- header --------------------------------------------------------------------------------------
+
+
+def put_in(appeal_id: str, box: str, name: str) -> None:
+    coin = int(st.session_state[box])  # read now: the amount may have changed since the last run
+    plain = name.replace("{", "{{").replace("}", "}}")  # act() formats this text
+    act(sim().rescue, appeal_id, coin, success=f"You put {coin} coin into {plain}")
+
+
+def appeal_card(appeal) -> None:
+    """An institution asking for help: not a paid job, so the risk is on the card."""
+    s = sim()
+    law = s.config.law
+    name = s.institutions()[appeal.institution]["name"]
+    with st.container(key=f"quest-{appeal.id}"):
+        st.markdown(
+            f'<div class="ql-card-title">Save {html.escape(name)}</div>'
+            f'<div class="ql-card-reason">It asks for {appeal.left} coin, enough to mend '
+            f"its books and pay ten days of wages. It expects to fail around "
+            f"day {appeal.expected_failure} without it. If it recovers you get your coin "
+            f"back and {law.rescue_premium:.0%} on top, after {law.rescue_days} days at the "
+            "soonest and only from coin it can spare, so you may never see it all. If it "
+            "fails, its customers are paid before you.</div>",
+            unsafe_allow_html=True,
+        )
+        with st.expander("Why is it asking?"):
+            for line in s.explain_appeal(appeal.id):
+                st.text(line)
+        most = min(appeal.left, s.player()["coin"])
+        if not most:
+            st.caption("You have no coin to give.")
+            return
+        # A changed limit makes a new widget, so an old amount can't be above it.
+        box = f"coin-{appeal.id}-{s.day}-{most}"
+        st.number_input("Coin to put in", 1, most, most, key=box)
+        st.button(
+            "Put it in",
+            key=f"rescue-{appeal.id}",
+            icon=":material/volunteer_activism:",
+            on_click=put_in,
+            args=(appeal.id, box, name),
+        )
+
+
+def plain(text: str) -> str:
+    """Text from a charter, with Markdown switched off."""
+    return re.sub(r"([\\`*_{}\[\]()#+!|<>~:$-])", r"\\\1", text)
+
+
+def rule(question_id: str, pay_box: str, days_box: str) -> None:
+    now, days = int(st.session_state[pay_box]), int(st.session_state[days_box])
+    act(
+        lambda: sim().decide(question_id, "rule", pay_now=now, days=days),
+        success="Ruling recorded for today",
+    )
+
+
+def post_panel(inst_id: str, inst: dict) -> None:
+    """The player's seat here: take it, decide what is waiting today, or give it up."""
+    s = sim()
+    if not inst["player_has_post"]:
+        elsewhere = any(i["player_has_post"] for i in s.institutions().values())
+        law = s.config.law
+        allowed = law.players_may_raid or "raids" not in inst["duties"]
+        if not elsewhere and law.players_may_work and allowed:
+            st.button(
+                f"Work here as {plain(inst['title'])}",
+                key=f"take-{inst_id}",
+                icon=":material/badge:",
+                on_click=act,
+                args=(s.take_post, inst_id),
+                kwargs={"success": "You have the seat. Your deputy covers any day you're away"},
+            )
+        return
+    waiting = sorted(s.agenda(), key=lambda q: q["person"] is not None)  # "anyone else" first
+    st.markdown(f"**You work here as {plain(inst['title'])}.**")
+    st.caption(
+        "You're paid for days when something you decided was carried out. Your deputy does the "
+        "rest by the usual rule."
+    )
+    if hearings := s.world.institutions[inst_id].charter.hearings:
+        st.caption(
+            f"This court hears {hearings.per_day * inst['seats']} a day, the ones you decide "
+            "first. Whatever a borrower hasn't paid when their days run out is written off, so "
+            "fewer days are easier on the borrower and harder on the lender."
+        )
+    for q in waiting[:12]:
+        f, qid = q["facts"], q["id"]
+        with st.container(border=True):
+            if q["kind"] == "case":
+                late = f"{f['days_late']} days late" if f["filed"] else "may come here tonight"
+                st.text(
+                    f"{q['name']} owes {f['owed']} coin, {late}, and holds {f['held']}. You must "
+                    f"leave them {f['protects']}."
+                )
+            elif q["kind"] == "cover":
+                st.text(
+                    f"{q['name']} ({f['job']}) wants cover: {f['premium']} coin a week, for "
+                    f"{f['pays']} a day when out of work. They made nothing on "
+                    f"{f['idle_share']:.0%} of recent days."
+                )
+            elif q["kind"] == "story":
+                found = "really is running short" if f["running_short"] else "isn't running short"
+                st.text(
+                    f"Your reporters found that {f['good']} {found}: {f['made_a_day']:g} a day "
+                    f"made over the last {f['over_days']} days, against "
+                    f"{f['usual_a_day']:g} before the talk began. The talk "
+                    f"dies down in {f['ends_in_days']} days."
+                )
+            elif q["kind"] == "raid":
+                st.text(
+                    f"{qid.partition(':')[2].replace('_', ' ').capitalize()}: {f['waiting_now']} "
+                    f"waiting to come down the road, worth {f['price']} coin each. Your crew can "
+                    f"stop {f['crew_can_stop']} units a day in all, and the guards can save "
+                    f"{f['guards_can_save']}."
+                )
+            elif not q["person"]:
+                st.text("Anyone who asks for a loan today and you haven't decided on")
+            elif q["kind"] == "loan":
+                st.text(
+                    f"{q['name']} ({f['job']}) asks to borrow {f['asks_for']} coin. They hold "
+                    f"{f['holds']} and earn about {f['earns_a_day']:g} a day."
+                )
+            else:
+                st.text(
+                    f"{q['name']} ({f['job']}, skill {f['skill']:g}) wants a place. They expect to "
+                    f"end up {f['expected_gain']} coin better off."
+                )
+            if q["barred"]:
+                st.caption(f"Not yours to decide: {q['barred']}.")
+                continue
+            if done := q["decided"]:
+                terms = f", at most {done['pay_now']} coin now, {done['days']} days for the rest"
+                st.caption(
+                    f"Decided for today: {charts.label(done['choice'])}"
+                    f"{terms if q['kind'] == 'case' else ''}."
+                )
+            with st.container(horizontal=True, vertical_alignment="bottom"):
+                if q["kind"] == "case":
+                    usual = q["usual"]
+                    pay_box, days_box = f"pay-{qid}-{s.day}", f"days-{qid}-{s.day}"
+                    st.number_input(
+                        "Pay now, at most",
+                        0,
+                        usual["pay_now"],
+                        usual["pay_now"],
+                        key=pay_box,
+                        width=150,
+                    )
+                    st.number_input(
+                        "Days for the rest",
+                        1,
+                        usual["days"],
+                        usual["days"],
+                        key=days_box,
+                        width=150,
+                    )
+                    st.button(
+                        "Rule", key=f"rule-{qid}", on_click=rule, args=(qid, pay_box, days_box)
+                    )
+                    continue
+                for choice in q["choices"]:
+                    st.button(
+                        charts.label(choice),
+                        key=f"{choice}-{qid}",
+                        on_click=act,
+                        args=(s.decide, qid, choice),
+                    )
+    if len(waiting) > 12:
+        st.caption(f"And {len(waiting) - 12} more, which your deputy will handle.")
+    st.button("Leave the job", key=f"leave-{inst_id}", on_click=act, args=(s.leave_post,))
+
 
 with st.container(horizontal=True, vertical_alignment="bottom", gap="small"):
     st.markdown(
@@ -262,13 +473,16 @@ with board_col:
     else:
         shown = [c for c in contracts if not c.live]
     shown.sort(key=lambda c: (-c.created_tick, c.id))
-    if not shown:
+    if not shown and not (view == "Open" and s.appeals("open")):
         msg = {
             "Open": "No open contracts. Advance time or shock the economy to see quests emerge.",
             "Yours": "You have not taken a contract yet. Open one and accept it.",
             "History": "Nothing has closed yet.",
         }[view or "Open"]
         st.markdown(f'<div class="ql-empty">{msg}</div>', unsafe_allow_html=True)
+    if view == "Open":
+        for appeal in s.appeals("open"):
+            appeal_card(appeal)
     with st.container(height=640, border=False):
         for c in shown[:30]:
             selected = c.id == st.session_state.selected
@@ -425,11 +639,84 @@ with why_col:
                 kwargs={"success": "Accepted {result}"},
             )
         elif c.status is Status.ACCEPTED:
-            st.markdown(
-                f"You hold **{held}/{c.qty}** {charts.label(good).lower()}. "
-                f"Deadline: day {c.deadline_tick}."
-            )
-            if c.kind is not ContractKind.TRANSPORT:
+            if c.kind is ContractKind.GUARD:
+                leading = c.progress.get("hands", 0)
+                st.markdown(
+                    f"**{c.progress.get('kept', 0)}/{c.qty}** {charts.label(good).lower()} kept "
+                    f"safe, with {leading} armed hands. Deadline: day {c.deadline_tick}."
+                )
+                hands = st.number_input(
+                    "Armed hands to lead (each needs a weapon, and food every day)",
+                    0,
+                    s.config.quests.guard.hands,
+                    leading,
+                    key=f"hands-{c.id}",
+                )
+                st.button(
+                    "Send them out",
+                    disabled=hands == leading,
+                    icon=":material/swords:",
+                    on_click=act,
+                    args=(s.guard, c.id, int(hands)),
+                    kwargs={"success": "{result} can set out today."},
+                )
+            elif c.kind is ContractKind.TRUCE and "agreed" in c.progress:
+                st.markdown(
+                    f"They agreed on **{c.progress['agreed']}** coin a day. The truce has held for "
+                    f"{c.progress['held']} days and can last until day {c.progress['until']}. "
+                    "You are paid when it ends."
+                )
+            elif c.kind is ContractKind.TRUCE:
+                for o in c.progress["offers"]:
+                    st.text(
+                        f"Day {o['day']}, {o['toll']} coin a day: the crew said "
+                        f"{'yes' if o['crew'] else 'too little'}, the owners said "
+                        f"{'yes' if o['owners'] else 'too much'}."
+                    )
+                toll = st.number_input("Toll, in coin a day", 1, value=50, key=f"toll-{c.id}")
+                st.button(
+                    "Propose it to both sides",
+                    icon=":material/handshake:",
+                    on_click=act,
+                    args=(s.propose_toll, c.id, int(toll)),
+                    kwargs={"success": "You have heard both answers."},
+                )
+            elif c.kind is ContractKind.INVESTIGATE:
+                left = s.suspects(c.id)
+                st.markdown(
+                    f"**{len(left)}** suspects left. Naming the right one pays "
+                    f"{s.quote(c.id).profit} coin today; each lead takes a share off. "
+                    f"Deadline: day {c.deadline_tick}."
+                )
+                st.dataframe(pd.DataFrame(left).drop(columns="id"), hide_index=True)
+                unknown = [k for k in LEADS if k not in c.progress["leads"]]
+                lead = st.selectbox(
+                    "A lead to follow", unknown, None, LEADS.get, key=f"lead-{c.id}"
+                )
+                st.button(
+                    "Look into it",
+                    disabled=lead is None,
+                    icon=":material/search:",
+                    on_click=act,
+                    args=(s.look_into, c.id, lead),
+                    kwargs={"success": "You found out: {result}"},
+                )
+                who = {x["id"]: x["full_name"] for x in left}
+                named = st.selectbox("Who did it?", who, None, who.get, key=f"accuse-{c.id}")
+                st.button(
+                    "Accuse them",
+                    disabled=named is None,
+                    icon=":material/gavel:",
+                    on_click=act,
+                    args=(s.accuse, c.id, named),
+                    kwargs={"success": "Was it them? {result}"},
+                )
+            else:
+                st.markdown(
+                    f"You hold **{held}/{c.qty}** {charts.label(good).lower()}. "
+                    f"Deadline: day {c.deadline_tick}."
+                )
+            if c.kind in SUPPLIES:
                 missing = max(c.qty - held, 0)
                 market_cost = quote_buy(s.world, c.good, missing)
                 caravan_cost = quote_caravan(s.world, c.good, missing)
@@ -458,6 +745,7 @@ with why_col:
             with st.container(horizontal=True, gap="small"):
                 st.button(
                     "Deliver",
+                    disabled=c.kind in (ContractKind.INVESTIGATE, ContractKind.TRUCE),
                     type="primary",
                     icon=":material/inventory_2:",
                     on_click=act,
@@ -504,8 +792,8 @@ st.divider()
 # --- tabs ----------------------------------------------------------------------------------------
 
 shocks = s.world.modifiers.shocks
-econ, npcs_tab, guilds_tab, log_tab, about_tab = st.tabs(
-    ["Economy", "NPCs", "Guilds", "Event log", "How it works"]
+econ, npcs_tab, guilds_tab, inst_tab, log_tab, about_tab = st.tabs(
+    ["Economy", "NPCs", "Guilds", "Institutions", "Event log", "How it works"]
 )
 
 with econ:
@@ -564,9 +852,9 @@ with npcs_tab:
                 "Name": info["name"],
                 "Profession": charts.label(info["profession"]).lower(),
                 "Guild": info["guild"] or "",
-                "State": info["state"].replace("_", " "),
+                "State": (info["state"] or "").replace("_", " "),
                 "Coin": info["coin"],
-                **{charts.label(g): info["goods"].get(str(g), 0) for g in s.world.goods},
+                **{charts.label(g): (info["goods"] or {}).get(str(g)) for g in s.world.goods},
                 "Equipment": info["equipment_condition"],
                 f"Days {names()['hungry']}": info["hunger"],
             }
@@ -574,8 +862,9 @@ with npcs_tab:
     st.dataframe(pd.DataFrame(rows), hide_index=True, height=420)
 
 with guilds_tab:
-    cols = st.columns(len(s.world.guilds) or 1)
-    for col, gid in zip(cols, sorted(s.world.guilds), strict=False):
+    open_guilds = [gid for gid, g in sorted(s.world.guilds.items()) if g.is_open]
+    cols = st.columns(len(open_guilds) or 1)
+    for col, gid in zip(cols, open_guilds, strict=False):
         g = s.guild(gid)
         with col:
             st.metric(
@@ -591,6 +880,53 @@ with guilds_tab:
         st.plotly_chart(
             charts.treasury_chart(series, guild_names, shocks), config={"displayModeBar": False}
         )
+
+with inst_tab:
+    institutions = s.institutions()
+    if not institutions:
+        st.caption(
+            "This world has no banks, courts, universities, insurers, newspapers or pirate crews. "
+            "Load Bank Run, Insured Town, Gazette Town, Pirate Road or Chartered Town to see some."
+        )
+    for inst_id, inst in institutions.items():
+        st.subheader(inst["name"])
+        with st.container(horizontal=True):
+            st.metric("Standing", charts.label(inst["standing"]))
+            st.metric("Cash", inst["cash"])
+            st.metric("Owed to customers", inst["owed_to_customers"])
+            if "cover" in inst["duties"]:
+                st.metric("People covered", inst["members"])
+            elif "news" in inst["duties"]:
+                st.metric("Readers", inst["readers"])
+            elif "raids" in inst["duties"]:
+                books = inst["books"] or {"loot": 0}
+                st.metric("Carried off today", books["loot"])
+            else:
+                st.metric("Lent out", inst["lent_out"])
+        history = [
+            (d.tick, d.institutions[inst_id].cash, d.institutions[inst_id].owed)
+            for d in s.world.stats
+            if inst_id in d.institutions
+        ]
+        if len(history) > 1:
+            st.plotly_chart(
+                charts.institution_chart(history, shocks),
+                config={"displayModeBar": False},
+                key=f"chart-{inst_id}",
+            )
+        for line in s.why_failed(inst_id):
+            st.text(line)
+        if inst["standing"] == "open":
+            post_panel(inst_id, inst)
+        if s.helped(inst_id) and st.button(
+            "What would have happened without you?",
+            key=f"without-{inst_id}",
+            icon=":material/history:",
+        ):
+            st.text(s.without_help(inst_id).render(inst["name"]))
+        with st.expander("News"):
+            for line in reversed(s.institution_news(inst_id)[-60:]):
+                st.text(line)
 
 with log_tab:
     events = []

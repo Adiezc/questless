@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from questless.contracts.model import ContractKind
+from questless.contracts.model import MOVES_GOODS, ContractKind
 from questless.player import ActionError
 
 if TYPE_CHECKING:
@@ -34,15 +34,16 @@ class ScriptedPlayer:
 
     def act(self) -> None:
         sim = self.sim
-        for c in sim.contracts("accepted"):
+        for c in [sim.contract(cid) for cid in sim.player()["accepted"]]:
             needs_goods = c.kind is not ContractKind.TRANSPORT
             held = sim.player()["goods"].get(str(c.good), 0)
             if not needs_goods or held >= c.qty:
                 self._try(sim.deliver, c.id)
             elif c.id not in self.sourced and self._source(str(c.good), c.qty - held):
                 self.sourced.add(c.id)
-        live = len(sim.contracts("accepted"))
-        for c in sorted(sim.contracts("open"), key=lambda c: -c.reward):
+        live = len(sim.player()["accepted"])
+        jobs = [c for c in sim.contracts("open") if c.kind in MOVES_GOODS]
+        for c in sorted(jobs, key=lambda c: -c.reward):
             if live >= self.max_live:
                 break
             if self._worth_taking(c) and self._try(sim.accept, c.id):

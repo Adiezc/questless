@@ -172,6 +172,8 @@ def export(
     """
     if player is not None and player not in STRATEGIES:
         raise ConfigError(f"player: expected one of {', '.join(STRATEGIES)}, got {player!r}")
+    if player is not None and load_scenario(scenario).players is not None:
+        raise ConfigError("player: this world is for several players, so none was put in it")
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     all_arms = arms(scenario, policies)
@@ -333,7 +335,7 @@ def _event_rows(world: World, arm: Arm) -> list[list[Any]]:
         for knob, (before, after) in arm.changes.items()
     ]
     for shock in world.modifiers.shocks:
-        site = f" at {shock.site}" if shock.site else ""
+        site = f" at {shock.site}" if shock.site else f" for {shock.good}" if shock.good else ""
         detail = f"{shock.effect} x{shock.factor}{site} ({shock.source})"
         rows.append(["shock", shock.name, shock.start, shock.end, detail])
     return rows

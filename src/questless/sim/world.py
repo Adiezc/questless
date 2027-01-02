@@ -10,16 +10,33 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
+from questless import steering
 from questless.config import ScenarioConfig
+from questless.contracts import guarding, truces
 from questless.contracts.engine import ContractBoard, ContractTickReport
 from questless.contracts.needs import NeedTracker
 from questless.contracts.validation import check_board
 from questless.metrics import gini, top_share
-from questless.sim import claims, institutions, legitimacy, mobility
+from questless.promise import Standing, standing_dict
+from questless.sim import (
+    appeals,
+    claims,
+    founded,
+    institutions,
+    legitimacy,
+    mobility,
+    players,
+    port,
+    press,
+    theft,
+)
+from questless.sim import quiet as by_habit
+from questless.sim.appeals import Appeal
 from questless.sim.entities import (
     ESCROW,
     IN_TRANSIT,
     MARKET,
+    NEWCOMERS,
     NPC,
     OUTSIDE,
     PLAYER,
@@ -29,6 +46,7 @@ from questless.sim.entities import (
     Role,
     Site,
     Traits,
+    trader_account,
 )
 from questless.sim.guilds import (
     GuildReport,
@@ -44,11 +62,13 @@ from questless.sim.ledger import Asset, Ledger
 from questless.sim.market import MarketReport
 from questless.sim.market import clear as clear_market
 from questless.sim.names import make_name
+from questless.sim.quiet import Quiet
 from questless.sim.rng import RngStreams
 from questless.sim.shocks import Modifiers, Shock
 from questless.sim.transport import TransportReport, ship
 
 if TYPE_CHECKING:
+    from questless.steering import Proposal, RuleChange
     from questless.story import Pressed
 
 
@@ -81,12 +101,19 @@ class TickStats:
     coin_gini: float = 0.0  # over NPC wallets after the market clears (M58)
     coin_top10_share: float = 0.0  # share of NPC coin held by the richest 10%
     wealth_gini: float | None = None  # NPC coin plus claims at their price (M60); None while off
+    landed: Counter[Asset] = field(
+        default_factory=Counter
+    )  # unloaded in other towns' traders' yards
+    came_in: Counter[Asset] = field(default_factory=Counter)  # bought from those traders
+    went_out: Counter[Asset] = field(default_factory=Counter)  # and sold to them
+    stolen: list[theft.Stolen] = field(default_factory=list)  # in the night (sim/theft.py)
+    quiet: bool = False  # the town ran by habit (questless.sim.quiet)
     moves: list = field(default_factory=list)  # job switches today (mobility.Move); empty if off
 
 
 @dataclass
 class World:
-    config: ScenarioConfig
+    config: ScenarioConfig  # the rules in force; votes can change some (questless.steering)
     ledger: Ledger
     rng: RngStreams
     npcs: dict[str, NPC]
@@ -97,29 +124,70 @@ class World:
     needs: NeedTracker = field(default_factory=NeedTracker)
     contracts: ContractBoard = field(default_factory=ContractBoard)
     actions: list[dict] = field(default_factory=list)  # player action log, for replay
-    pending_caravans: list[tuple[int, str, int]] = field(default_factory=list)
+    # Arrival day, good, units and the account that ordered them.
+    pending_caravans: list[tuple[int, str, int, str]] = field(default_factory=list)
+    players: dict[str, players.Player] = field(default_factory=dict)  # empty in a solo world
+    # What each player has bought from people today, by day and good. The actions rebuild it.
+    bought: dict[tuple[int, Asset], Counter[str]] = field(default_factory=dict)
+    # Units people bought from and sold to trading houses since the last day ended (sim/roads.py).
+    landed: Counter[Asset] = field(default_factory=Counter)
+    came_in: Counter[Asset] = field(default_factory=Counter)
+    went_out: Counter[Asset] = field(default_factory=Counter)
+    quiet: Quiet | None = None  # while a town nobody is near runs by habit
+    actor: str = PLAYER  # whose turn it is while an action runs (questless.player)
     tick: int = 0
     legitimacy: float = 1.0  # the town's authority, 0-1; only moves when enabled (M48)
     claims: dict[str, claims.Claim] = field(default_factory=dict)  # M60; empty while off
     institutions: dict[str, Institution] = field(default_factory=dict)
     institution_events: list[Event] = field(default_factory=list)
+    crime: theft.Crime | None = None  # None while the feature is off
+    talks: dict[str, truces.Talks] = field(default_factory=dict)  # behind live truce jobs
+    appeals: dict[str, Appeal] = field(default_factory=dict)
+    port: port.Port | None = None  # ``None`` in a world without a [port]
     pressures: list[Pressed] = field(default_factory=list)  # what a storyteller started, in order
+    proposals: list[Proposal] = field(default_factory=list)  # put to the vote, in order
+    rule_changes: list[RuleChange] = field(default_factory=list)  # carried by vote, in order
+    standing: Standing = field(default_factory=Standing)  # how its founding promise stands
+    original: ScenarioConfig = field(init=False, repr=False)  # the rules it began with
+    ignored_laws: frozenset[str] = frozenset()  # proposals a what-if replay leaves without effect
+    # Whether votes and dice act by themselves as days pass. Off in counterfactual replays.
+    steers_itself: bool = True
     check_every_tick: bool = True  # conservation check per tick; cheap at prototype scale
     # npcs_in_order() is called dozens of times a tick; the NPC set never changes after
     # genesis, so sort once and re-sort only if an NPC is ever added or removed.
     _npc_order: list[NPC] = field(default_factory=list, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self.original = self.config
+        if self.config.theft is not None:
+            self.crime = theft.Crime()
+        if self.config.port is not None:
+            self.port = port.Port()
 
     def step(self, days: int = 1) -> None:
         for _ in range(days):
             self._tick()
 
     def _tick(self) -> None:
-        from questless.player import receive_caravans  # player imports World for typing
         from questless.sim.behaviour import run_npc_day
 
-        stats = TickStats(tick=self.tick)
+        if self.config.steering is not None:
+            steering.take_turn(self)
+        port.morning(self)  # before the day's counts are taken, like wagons in a realm
+        stats = TickStats(
+            tick=self.tick,
+            landed=Counter(self.landed),
+            came_in=Counter(self.came_in),
+            went_out=Counter(self.went_out),
+        )
+        if self.quiet is not None:
+            by_habit.day(self, stats)
+            self._end_day(stats)
+            return
         if self.config.mobility.enabled:  # before anyone works, so today's stats see the move
             stats.moves = mobility.step(self)
+        founded.step(self)
+        players.step(self)
         start_coin = {
             n.id: self.ledger.balance(n.account, Asset.COIN) for n in self.npcs_in_order()
         }
@@ -140,6 +208,8 @@ class World:
             prof["hungry"] += hungry
             equipment = self.config.professions[npc.profession].equipment
             prof["broken"] += equipment is not None and rec.unmet.get(equipment, 0) > 0
+        if self.config.quests is not None:
+            guarding.set_out(self, stats.consumed)
         stats.transport = ship(self)
         guild_upkeep = self._collect_upkeep(stats)
         self._pay_wages(stats)
@@ -151,6 +221,10 @@ class World:
         if self.institutions:
             paid_out.update(institutions.lend(self))
         stats.market = clear_market(self, stats.produced, stats.consumed)
+        theft.night(self, stats)
+        self.landed.clear()
+        self.came_in.clear()
+        self.went_out.clear()
         stats.prices = dict(self.prices)
         if self.config.claims.enabled:
             stats.claims = claims.step(self, records)
@@ -173,10 +247,29 @@ class World:
         stats.institutions = institutions.evening(self, start_coin, received)
         self.stats.append(stats)
         if self.institutions:
+            press.investigate(self)
             institutions.settle_failures(self)
+            appeals.step(self)
         self.needs.update(self)
         stats.contracts = self.contracts.step(self)
         stats.guilds = close_guild_reports(self, stats.guilds)  # escrow moved after dues
+        self._next_day()
+
+    def _end_day(self, stats: TickStats) -> None:
+        """What is left of a quiet day. Who owns what is known only as it was."""
+        stats.coin_gini = self.stats[-1].coin_gini
+        stats.coin_top10_share = self.stats[-1].coin_top10_share
+        stats.wealth_gini = self.stats[-1].wealth_gini
+        self.landed.clear()
+        self.came_in.clear()
+        self.went_out.clear()
+        stats.prices = dict(self.prices)
+        self.stats.append(stats)
+        self._next_day()
+
+    def _next_day(self) -> None:
+        from questless.player import receive_caravans  # player imports World for typing
+
         self.tick += 1
         # Caravans due on the new day unload now, so the player can use them that day.
         receive_caravans(self)
@@ -211,7 +304,8 @@ class World:
             stats.upkeep += levy
         paid: dict[str, int] = {}
         for gid, guild in sorted(self.guilds.items()):
-            cap = guild.policy.max_treasury
+            # A player's guild follows the law in force, which a vote may have changed.
+            cap = self.config.law.untaxed if guild.founder else guild.policy.max_treasury
             if cap is None:
                 continue
             levy = int(max(self.ledger.balance(guild.account, Asset.COIN) - cap, 0) * rate)
@@ -265,6 +359,11 @@ class World:
     def npcs_by_role(self, role: Role) -> list[NPC]:
         professions = self.config.professions
         return [n for n in self.npcs_in_order() if professions[n.profession].role is role]
+
+    @property
+    def shared(self) -> bool:
+        """Whether several people play here."""
+        return self.config.players is not None
 
     @property
     def goods(self) -> tuple[Asset, ...]:
@@ -323,24 +422,52 @@ class World:
                 c.id: [str(c.status), c.reward, c.qty, sorted(c.beneficiaries.items()), c.funder]
                 for c in self.contracts.contracts.values()
             },
+            **({"jobs": jobs} if (jobs := self.contracts.progress()) else {}),
             "cooldowns": sorted([list(k), v] for k, v in self.contracts.cooldowns.items()),
             "needs": sorted(
                 [s.subject, str(s.good), s.days, s.calm_days] for s in self.needs.states.values()
             ),
             "reputation": {g.id: dict(sorted(g.reputation.items())) for g in self.guilds.values()},
-            "caravans": sorted(self.pending_caravans),
+            # A solo world has one owner, and leaving it out keeps its hash.
+            "caravans": sorted(c if self.shared else c[:3] for c in self.pending_caravans),
             "actions": len(self.actions),
             "rng": repr(self.rng.getstate()),
             # Only when on, so worlds without the feature keep their hashes.
             **({"legitimacy": round(self.legitimacy, 9)} if self.config.legitimacy.enabled else {}),
             **({"institutions": institutions.state(self)} if self.institutions else {}),
-            **({"pressures": [asdict(p) for p in self.pressures]} if self.pressures else {}),
+            **({"founded_guilds": guilds} if (guilds := founded.state(self)) else {}),
+            **({"crime": theft.state(self)} if self.crime is not None else {}),
+            **({"talks": truces.state(self)} if self.talks else {}),
+            **({"appeals": appeals.state(self)} if self.appeals else {}),
+            **({"pressures": [_stated(p) for p in self.pressures]} if self.pressures else {}),
+            **({"proposals": [_stated(p) for p in self.proposals]} if self.proposals else {}),
+            **({"rules": [_stated(c) for c in self.rule_changes]} if self.rule_changes else {}),
             **({"claims": claims.state(self)} if self.config.claims.enabled else {}),
+            **({"players": players.state(self)} if self.shared else {}),
+            **({"promise": standing_dict(self.standing)} if self.config.promise else {}),
+            **({"quiet": by_habit.state(self)} if self.quiet is not None else {}),
+            **({"road": self._road_state()} if self.config.traders is not None else {}),
+            **({"abroad": port.state(self)} if self.port is not None else {}),
         }
+
+    def _road_state(self) -> dict:
+        # ``landed`` is left out: it's only evidence, and what arrived is among the crossings.
+        crossed = {
+            **self.ledger.crossings(),
+            "came_in": self.came_in,
+            "went_out": self.went_out,
+        }
+        return {k: {str(a): q for a, q in sorted(v.items())} for k, v in crossed.items()}
 
     def state_hash(self) -> str:
         blob = json.dumps(self.state_dict(), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def _stated(used: Pressed | Proposal | RuleChange) -> dict:
+    # What isn't there, such as who steered or a law's end, is left out, so older worlds keep their
+    # hashes.
+    return {k: v for k, v in asdict(used).items() if v is not None}
 
 
 def _capital(text: str) -> str:
@@ -395,11 +522,20 @@ def build_world(config: ScenarioConfig) -> World:
             guilds[gid] = guild
 
     ledger.open_account(TOWN, {Asset.COIN: config.town.treasury})
-    ledger.open_account(PLAYER, {Asset.COIN: config.player_wallet})
+    if config.players is None:
+        ledger.open_account(PLAYER, {Asset.COIN: config.player_wallet})
+    else:
+        places = config.players.places if config.newcomers else 0
+        ledger.open_account(NEWCOMERS, {Asset.COIN: config.player_wallet * places})
     ledger.open_account(ESCROW)
     ledger.open_account(MARKET)
     ledger.open_account(IN_TRANSIT)
     ledger.open_account(OUTSIDE, dict(config.outside))
+    for house, coin in sorted((config.traders or {}).items()):
+        ledger.open_account(trader_account(house), {Asset.COIN: coin})
+    if config.port is not None:
+        ledger.open_account(port.PORT, {Asset.COIN: config.port.coin})
+        ledger.open_account(port.HOLD)
     ledger.seal()
 
     world = World(

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from questless.sim.entities import Profession, Site
 from questless.sim.ledger import Asset
+from questless.sim.shocks import ROOT_KINDS
 
 if TYPE_CHECKING:
     from questless.contracts.model import Contract
@@ -33,11 +34,15 @@ Measure = tuple[tuple, int]  # (metric key, tick)
 class Evidence:
     tick: int
     # kind: "shock" | "pressure" (a shock a storyteller started)
+    #       | "pressure_vote" | "pressure_anyone" | "pressure_chance"
     #       | "shock_aftermath" | "production_drop" | "equipment_shortage"
     #       | "input_shortage" | "hunger"
-    #       | "price_spike" | "unfilled_demand" | "need_persisted" | "guild_emergency"
+    #       | "price_spike" | "stocking_up" | "robbed" | "raiding" | "held_up" | "imports_fell"
+    #       | "many_hungry" | "thefts"
+    #       | "unfilled_demand" | "need_persisted" | "guild_emergency"
     #       | "loans_lost" | "grant_missed" | "income_short" | "savers_refused" | "staff_unpaid"
-    #       | "insolvent" | "institution_failed" (why an institution failed)
+    #       | "claims_high" | "claims_unpaid"
+    #       | "insolvent" | "institution_failed" | "appeal" (institutions)
     #       | "town_emergency" | "transport_backlog" | "partial_funding" | "funding_decision"
     kind: str
     subject: str  # "site:mine", "npc_031", "market:iron_ore", "guild:blacksmiths"
@@ -49,10 +54,20 @@ class Evidence:
     measure: Measure | None = None  # how to recompute ``value``
     baseline_measure: Measure | None = None  # how to recompute ``baseline``
 
+    @property
+    def is_hoarding(self) -> bool:
+        """Whether this is a shock that made people hoard a good, not one at a place or a road."""
+        return self.kind in ROOT_KINDS and self.subject.startswith("market:")
+
     def render(self, names: dict[str, str] | None = None) -> str:
         """One sentence. ``names`` maps subjects to what this world calls them
         (``world.display_names()``)."""
-        text = TEMPLATES.get(self.kind, "{subject} {metric} = {value}")
+        kind = f"{self.kind}:hoarding" if self.is_hoarding else self.kind
+        text = TEMPLATES.get(kind, "{subject} {metric} = {value}")
+        if self.threshold == 1:
+            text = text.replace("{threshold} days", "{threshold} day")
+        if self.value == 1:
+            text = text.replace("{value} times in", "once in")
         return f"Day {self.tick}: " + text.format(
             subject=(names or {}).get(self.subject) or _label(self.subject),
             metric=self.metric.replace("_", " "),
@@ -63,6 +78,7 @@ class Evidence:
             base_pct=_pct(self.baseline) if self.baseline is not None else "?",
             guards=(names or {}).get("guards", "guards"),
             hungry=(names or {}).get("hungry", "hungry"),
+            usual=f" (normally {_num(self.baseline)})" if self.baseline is not None else "",
             thr_pct=_pct(self.threshold) if self.threshold is not None else "?",
         )
 
@@ -84,6 +100,26 @@ class Provenance:
 TEMPLATES = {
     "shock": "{subject}: {metric} set to {value} by an external shock.",
     "pressure": "{subject}: {metric} set to {value} by the storyteller.",
+    "pressure_vote": "{subject}: {metric} set to {value} by a vote.",
+    "pressure_anyone": "{subject}: {metric} set to {value} by someone with the right to.",
+    "pressure_chance": "{subject}: {metric} set to {value} by chance.",
+    "shock:hoarding": "{subject}: people wanted up to {value} times their usual stock ({metric}).",
+    "pressure:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, spread by the "
+        "storyteller)."
+    ),
+    "pressure_vote:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, started by a "
+        "vote)."
+    ),
+    "pressure_anyone:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, spread by "
+        "someone with the right to)."
+    ),
+    "pressure_chance:hoarding": (
+        "{subject}: people wanted up to {value} times their usual stock ({metric}, started by "
+        "chance)."
+    ),
     "production_drop": "{subject} output fell to {value}/day (normal {baseline}/day).",
     "shock_aftermath": (
         "{subject} has not recovered: at best {value}/day since the shock ended "
@@ -95,6 +131,16 @@ TEMPLATES = {
     "input_shortage": "{pct} of {subject} sat idle for lack of inputs (normally {base_pct}).",
     "hunger": "{pct} of {subject} went {hungry} (normally {base_pct}).",
     "price_spike": "{subject} price rose to {value} (was {baseline}).",
+    "stocking_up": "{subject}: buyers asked for {baseline}/day, {value} of them only to put by.",
+    "imports_fell": "{subject}: {value}/day came by road (normal {baseline}/day).",
+    "robbed": "{subject}: raiders carried off {value}/day, when {baseline}/day was being made.",
+    "raiding": "{subject} held up {value} {metric} a day on the road.",
+    "held_up": (
+        "{subject}: raiders held up {value}/day on the way there, when {baseline}/day was being "
+        "made."
+    ),
+    "many_hungry": "{value} people a day went {hungry}{usual}.",
+    "thefts": "{subject}: {metric} was stolen from its people {value} times in {threshold} days.",
     "unfilled_demand": "{subject}: {value} units wanted by buyers who could pay went unsold.",
     "need_persisted": "{subject} went {value} {metric} (patience {threshold} days).",
     "guild_emergency": "{subject}: {pct} of members who use it are short (emergency at {thr_pct}).",
@@ -108,8 +154,14 @@ TEMPLATES = {
         "{subject} earned {value} coin in {threshold} days and paid {baseline} in wages."
     ),
     "savers_refused": "{subject} had to turn savers away, {value} coin short.",
-    "staff_unpaid": "{subject} couldn't pay {value} coin of wages over {threshold} days.",
+    "claims_high": (
+        "Members of {subject} claimed {value} coin in {threshold} days and paid {baseline} in "
+        "premiums."
+    ),
+    "claims_unpaid": "{subject} still owed members {value} coin in claims.",
+    "staff_unpaid": "{subject} couldn't pay {value} coin of wages in the last {threshold} days.",
     "insolvent": "{subject} owed more than it had: its own money stood at {value} coin.",
+    "appeal": "{subject} needs {value} coin to get back on its feet.",
     "institution_failed": "{subject} failed after {value} days in a row of missed obligations.",
 }
 
@@ -123,6 +175,44 @@ def _window(world: World, tick: int, days: int) -> list:
 
 def _produced(world: World, tick: int, good: str, days: int) -> float:
     return round(fmean(s.produced.get(Asset(good), 0) for s in _window(world, tick, days)), 2)
+
+
+def _demand(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that buyers asked for and could pay for."""
+    return round(fmean(s.market[Asset(good)].demand for s in _window(world, tick, days)), 2)
+
+
+def _put_by(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day of ``_demand`` that people asked for only because they were hoarding."""
+    return round(fmean(s.market[Asset(good)].put_by for s in _window(world, tick, days)), 2)
+
+
+def _robbed(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that pirate crews carried off, not counting what was bought back."""
+    trips = [s.transport for s in _window(world, tick, days)]
+    return round(fmean(t.robbed.get(Asset(good), 0) if t else 0 for t in trips), 2)
+
+
+def _held_up(world: World, tick: int, good: str, days: int, *crews: str) -> float:
+    """Units a day that these crews got hold of, whether or not they were bought back."""
+    trips = [s.transport for s in _window(world, tick, days)]
+    held = (t.held_up.get(c, {}).get(Asset(good), 0) for t in trips if t for c in crews)
+    return round(sum(held) / len(trips), 2)
+
+
+def _hungry(world: World, tick: int, days: int) -> float:
+    """People a day who went without the staple for too long."""
+    return round(fmean(s.hungry_npcs for s in _window(world, tick, days)), 2)
+
+
+def _thefts(world: World, tick: int, account: str, days: int) -> float:
+    """How often the people this guild (or the town) speaks for were stolen from."""
+    return sum(t.speaks_for == account for s in _window(world, tick, days) for t in s.stolen)
+
+
+def _landed(world: World, tick: int, good: str, days: int) -> float:
+    """Units a day that wagons brought from other towns."""
+    return round(fmean(s.landed[Asset(good)] for s in _window(world, tick, days)), 2)
 
 
 def _share(world: World, tick: int, profession: str, what: str, days: int) -> float:
@@ -144,6 +234,13 @@ METRICS: dict[str, Callable[..., float]] = {
     "unfilled": lambda w, t, good: w.stats[t].market[Asset(good)].unfilled,
     "price": lambda w, t, good: round(w.stats[t].prices[Asset(good)], 2),
     "produced": _produced,
+    "demand": _demand,
+    "put_by": _put_by,
+    "robbed": _robbed,
+    "held_up": _held_up,
+    "landed": _landed,
+    "hungry": _hungry,
+    "thefts": _thefts,
     # Best ``days``-day mean of output from ``since`` to the tick: whether a site ever recovered.
     "produced_peak": lambda w, t, good, days, since: max(
         (_produced(w, u, good, days) for u in range(int(since), t + 1)), default=0.0

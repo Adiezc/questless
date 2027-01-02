@@ -1,0 +1,69 @@
+# Three towns that need each other: one farms, one mines and one makes tools. None would do well
+# alone. See docs/REALMS.md.
+# SPDX-License-Identifier: MIT
+
+[realm]
+name = "Three Valleys"
+description = "A farming town, a mining town and a town of smiths, joined by roads."
+seed = 42
+days = 120
+start = "harrow"          # where the player lives
+
+# Each town is a world file, with `change` merged over it as if it were a file that extends it.
+[towns.harrow]              # fields all around
+name = "Harrow"
+world = "../baseline.toml"
+
+[towns.harrow.change.professions]
+farmer = { count = 50 }
+miner = { count = 8 }
+blacksmith = { count = 4 }
+
+[towns.harrow.change.mobility]
+enabled = true            # people without work can learn a trade their town needs
+
+[towns.stonepit]              # a deep mine and thin soil
+name = "Stonepit"
+world = "../baseline.toml"
+
+[towns.stonepit.change.professions]
+farmer = { count = 22 }
+miner = { count = 32 }
+blacksmith = { count = 6 }
+
+[towns.stonepit.change.mobility]
+enabled = true            # people without work can learn a trade their town needs
+
+[towns.anvil]              # forges, and mouths to feed
+name = "Anvil"
+world = "../baseline.toml"
+
+[towns.anvil.change.professions]
+farmer = { count = 30 }
+miner = { count = 8 }
+blacksmith = { count = 14 }
+
+[towns.anvil.change.mobility]
+enabled = true            # people without work can learn a trade their town needs
+
+# A trading house works each road: it buys where a good is cheap, carries it for `days` and sells
+# it where it's dear. `carries` is the most units that can set off each way in a day.
+[[routes]]
+between = ["harrow", "stonepit"]
+days = 2
+carries = 60
+
+[[routes]]
+between = ["stonepit", "anvil"]
+days = 1
+carries = 60
+
+[[routes]]
+between = ["harrow", "anvil"]
+days = 3
+carries = 60
+
+# Towns pool part of their taxes, so coin spent on a neighbour's goods finds its way back.
+[common_fund]
+every = 7                 # days
+share = 0.25              # how far each town moves towards an equal treasury for each person

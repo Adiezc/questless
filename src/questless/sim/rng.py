@@ -12,6 +12,12 @@ from __future__ import annotations
 import random
 
 
+def once(seed: int, name: str) -> random.Random:
+    """A generator for one roll, named for what the roll is for and its day. Unlike a stream it
+    doesn't depend on the rolls before it, so leaving one out of a replay changes no other."""
+    return random.Random(f"questless:{seed}:{name}")
+
+
 class RngStreams:
     def __init__(self, seed: int) -> None:
         self.seed = seed

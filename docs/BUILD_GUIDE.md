@@ -86,6 +86,14 @@ src/questless/
   check.py             `questless check`: does a world hold up, in plain words
   charter.py           what an institution is, as data, and the world's limits on it
   story.py             the story desk: pressures, their budget, and story plans
+  quests.py            `[quests]`: which further kinds of job a world has, and their terms
+  steering.py          who decides on pressures: studio, campaign dice, votes, anyone, chance;
+                       votes on taxes and laws, and the rights no vote can remove
+  promise.py           what players are owed if a world's keeper stops: notice, successors, handover, seals
+  ark.py               a whole world in one file, with the engine it runs on
+  aims.py              what a law can aim at, and how it's measured
+  laws.py              laws with an aim: how they did, and whether it was the law
+  tales.py             the most dramatic true stories in a run, told from quest records
   sim/
     ledger.py          Asset ids, Ledger (transfer / produce / consume, journal, conservation)
     entities.py        NPC, Guild, Site, Profession, account naming helpers
@@ -95,9 +103,12 @@ src/questless/
     transport.py       hauling from sites to market
     guilds.py          dues, relief, treasury reports
     institutions.py    banks, courts, universities: run from charters, and how they fail
+    posts.py           jobs a player can hold: judge, lender, teacher
+    appeals.py         institutions in trouble asking for help, and paying rescuers back
     shocks.py          time-windowed modifiers on sites and transport
     alloc.py           seeded fair splitting and rationing
     rng.py             named, seeded RNG streams
+    theft.py           hungry people who steal food at night
   contracts/
     model.py           Contract, ContractKind, Status
     needs.py           NeedTracker: how long each need has gone unmet
@@ -105,6 +116,10 @@ src/questless/
     validation.py      the rules a contract must pass before posting
     provenance.py      Evidence, TEMPLATES, METRICS, measure(), verify()
     causes.py          the bounded causal walk back to root causes
+    guarding.py        guard jobs: when one is posted, a day on the road, the pay
+    cases.py           investigations: suspects, leads, naming the thief
+    truces.py          truce jobs: what each side would accept, the talks, a day of peace
+    paying.py          who pays for such jobs, and paying them out
   player.py            player actions (ACTIONS registry), ActionError
   persistence.py       save = scenario + action log + state hash; load = replay + hash check
   metrics.py           timeseries for charts
@@ -120,10 +135,10 @@ tests/                 unit/, integration/, and the guarantee tests at the top l
 **The daily tick** (`World._tick`), in order. New mechanics must pick their slot deliberately:
 
 1. Each NPC's day (`behaviour.run_npc_day`): eat, wear tools, produce.
-2. Transport (`transport.ship`).
+2. Players on guard feed and arm their hands, then transport (`transport.ship`).
 3. Town upkeep levy, then guard wages.
 4. Savings withdrawn, guild relief, then loans (before the market, so they buy food today).
-5. Market clearing and prices.
+5. Market clearing and prices, then thefts in the night (`theft.night`).
 6. Guild dues and treasury reports, then the institutions' evening: grants, repayments, wages,
    rulings, teaching, saving.
 7. `TickStats` appended (everything charts and `verify()` read), then failing institutions close.
@@ -518,7 +533,7 @@ then a command, not a conversation.
 | M28.4 `questless bisect` | M | Wraps `git bisect run questless repro bug.json --quiet` between a good and bad ref, so the commit that introduced the bug is found automatically. |
 | M28.5 Regression test from a report **(good first issue after M28.2)** | S | `questless repro bug.json --emit-test` writes `tests/regressions/test_<id>.py` that asserts the fixed behaviour. |
 | M28.6 Issue template | S | `bug_report.yml` asks for the file and shows the `repro` command. |
-| M28.7 Checkpoints (stretch) | L | For very long runs, store a full state snapshot every N days so replay starts from the nearest checkpoint. Needs a `World.from_state()` constructor; the hash check still guards it. |
+| M28.7 Checkpoints (stretch), **done** | L | `questless.snapshot`: a copy of the world beside its save, so an old one opens fast. The hash check still guards it, and a full replay never reads it. |
 
 **Tests:** a report of a planted bug reproduces; after the fix, it reports "not reproduced"; a
 tampered save reports "replay mismatch"; bisect finds the planted commit in a test repo.
@@ -598,7 +613,7 @@ multiboxing and bots **pointless and visible** inside the economy.
 
 | Task | Size | How |
 |---|---|---|
-| M31.1 Multiple players in the engine | L | Generalise the single `player` account to `player:<id>`; actions carry the player id. Needed by M29 juries too. |
+| M31.1 Multiple players in the engine | L | Generalise the single `player` account to `player:<id>`; actions carry the player id. Needed by M29 juries too. **Built**, with the server: [SHARED_WORLDS.md](SHARED_WORLDS.md). |
 | M31.2 Bot league | M | N scripted players with different policies, some deliberately colluding (alts feeding a main), run in `experiments/multibox.py`. |
 | M31.3 Transfer graph signals | M | From the ledger: one-sided trades at off-market prices, circular flows, accounts that only ever trade with one other account, contracts accepted and abandoned in patterns that move value. Each flag is an evidence chain. |
 | M31.4 Behaviour signals | M | Action timing regularity, identical action sequences across players, concurrent sessions (from the action log). |
@@ -837,14 +852,14 @@ region), `sim/ledger.py` (pooled accounts), `persistence.py`.
 
 | Task | Size | How |
 |---|---|---|
-| M34.1 Region model | L | `Region(id, places, npcs, market, prices, lod)`. The world holds regions; the tick loop runs each region's day in a fixed order (sorted ids), then delivers transit messages. |
-| M34.2 Transit ledger | M | Generalise `IN_TRANSIT`: every shipment is a message `(from, to, assets, arrive_tick)` held on a transit account. Global conservation = regions + transit. |
-| M34.3 Aggregate mode | L | Per region and profession group: total output from the group's capacity and inputs; consumption from population; one pooled account per group. Calibrate it so its daily aggregates match full mode's averages in the baseline. |
-| M34.4 Switching levels | M | Full → aggregate: move every NPC's holdings into the group pool (ledger transfers). Aggregate → full: split back with `alloc.split` by each NPC's last known share. Totals are exact by construction. |
+| M34.1 Region model | L | `Region(id, places, npcs, market, prices, lod)`. The world holds regions; the tick loop runs each region's day in a fixed order (sorted ids), then delivers transit messages. **Built** for towns: each is a whole `World` with its own ledger, dice and log, and `questless.realm` moves them together ([REALMS.md](REALMS.md)). |
+| M34.2 Transit ledger | M | Generalise `IN_TRANSIT`: every shipment is a message `(from, to, assets, arrive_tick)` held on a transit account. Global conservation = regions + transit. **Built** as `Shipment`, with `arrive` and `leave` in each ledger. |
+| M34.3 Aggregate mode | L | Per region and profession group: total output from the group's capacity and inputs; consumption from population; one pooled account per group. Calibrate it so its daily aggregates match full mode's averages in the baseline. **Built** as `questless.sim.quiet`, with one pool for the whole town and habits read from its own last days. |
+| M34.4 Switching levels | M | Full → aggregate: move every NPC's holdings into the group pool (ledger transfers). Aggregate → full: split back with `alloc.split` by each NPC's last known share. Totals are exact by construction. **Built.** |
 | M34.5 Dormant regions and fast-forward | M | Store the last tick; on wake-up, run the aggregate model for the missed days in one batch. |
 | M34.6 Lazy generation | M | Region contents from `rng.stream(f"region:{id}")`, created on first contact, so the same seed always generates the same region regardless of visit order. |
-| M34.7 LOD policy | S | Full if players or live contracts are present; aggregate if traded with in the last N days; else dormant. Config knobs. |
-| M34.8 Benchmark | S | 1,000 regions, 10 active: time per day, recorded in `experiments/results/`. |
+| M34.7 LOD policy | S | Full if players or live contracts are present; aggregate if traded with in the last N days; else dormant. Config knobs. **Built** for full and aggregate: `[quiet]` in a realm file. |
+| M34.8 Benchmark | S | 1,000 regions, 10 active: time per day, recorded in `experiments/results/`. **Done** for 300 towns: `quiet_towns.md`. |
 
 **Tests:** conservation every day; full → aggregate → full keeps totals; visit order doesn't
 change a lazily generated region (generate A then B vs B then A); regional prices converge with
@@ -1003,8 +1018,8 @@ M35's roads, `sim/shocks.py`, `app/` (dependency view).
 | Task | Size | How |
 |---|---|---|
 | M55.0 Chain as a graph **(can start now)** | S | `causes.graph(world, contract)` returns the chain's evidence as nodes and its `caused_by` links as edges, as JSON. Useful today for M15's map and M25's wiki. |
-| M55.1 Cross-region edges | M | When a region's input shortage traces to goods that stopped arriving, the walk continues into the sending region through the transit ledger's records. Bounded by depth and by the number of regions visited. |
-| M55.2 Link failure shock | S | A shock kind that closes one route (a bridge or a road) for N days, with its own evidence. |
+| M55.1 Cross-region edges **(done for realms of towns: `Realm.causes`, see [REALMS.md](REALMS.md))** | M | When a region's input shortage traces to goods that stopped arriving, the walk continues into the sending region through the transit ledger's records. Bounded by depth and by the number of regions visited. |
+| M55.2 Link failure shock **(done for realms of towns: `[[shocks]]` in a realm file; the road's part isn't yet evidence that can be measured again)** | S | A shock kind that closes one route (a bridge or a road) for N days, with its own evidence. |
 | M55.3 Dependency ranking | M | For a chosen site, fork the world once per nearby link, cut that link for 30 days and measure the site's loss (hungry NPC-days, output). Rank links by loss and cache the result per run. |
 | M55.4 Maintenance quests | M | The top-ranked links attract funded maintenance contracts (R4); the evidence cites the loss from the forked replay. |
 | M55.5 Dependency view | S | A ranked list and a map overlay of the critical links for the selected site. |
@@ -1653,11 +1668,11 @@ restarted world.
 
 | Task | Size | How |
 |---|---|---|
-| M77.1 Ark format **(good first issue after M30)** | S | A manifest listing every file, its hash and the engine version. |
-| M77.2 Export with privacy scan | M | Bundle and refuse on personal data. |
-| M77.3 Boot and verify | M | Boot on a clean machine; replay to the final hash. |
-| M77.4 Character keys | M | Signed keys; claim on restart; unclaimed characters become NPCs. |
-| M77.5 Weekly drill and pledge | S | CI job; `SUNSET.md` template. |
+| M77.1 Ark format | S | **Built** ([OUTLIVING.md](OUTLIVING.md)), in `src/questless/ark.py`, with the engine's own source inside. It holds one world or a realm of several towns. |
+| M77.2 Export with privacy scan | M | Export **built**. It warns about anything that looks like an email address and doesn't refuse, or a player could make a world impossible to keep by typing one in. The full scan waits for M42. |
+| M77.3 Boot and verify | M | **Built**: `questless ark check`, `open` and `drill`, for a world or a realm, which `questless serve` then runs. |
+| M77.4 Character keys | M | A player's key opens their place in any copy (**built**). Left: signed keys, so that whoever runs one copy can't use a key on another, and unclaimed characters that become NPCs. |
+| M77.5 Drill and pledge | S | **Built**: the install job in CI drills an ark on every change, and `[promise]` is the pledge. |
 
 **Tests:** round trip export, boot and replay; planted personal data blocks the export; keys claim
 only their own characters.
@@ -1763,7 +1778,7 @@ open an issue with a short design first.
 | Open Quest Protocol | Provenance | JSON Schema for contract, evidence and outcome; `questless export --oqp`; a validator; tiny Godot and web clients that render a chain. |
 | Audience-driven world | M28 | Votes are logged actions from a `audience` account, so streamed worlds replay exactly. |
 | Instant localization | Templates | Move `TEMPLATES` into per-language files; a test asserts every evidence kind has every language. |
-| Asynchronous companion play | Contract feed | Accept and deliver over the HTTP API ([GAME_API.md](GAME_API.md)); what's left is accounts for more than one player. |
+| Asynchronous companion play | Contract feed | Accept and deliver over the HTTP API ([GAME_API.md](GAME_API.md)), with several players. What's left is a phone client. |
 | Real-money-trading detection | M31.3 | The transfer-graph signals, tuned for value moving to one account. |
 | Provably fair world | M30.3 | Commit-reveal for every scheduled shock and daily seed. |
 | Referendum preview | M23 | Each policy option is a config override; run the diff grid; publish the predicted effects before the vote. |

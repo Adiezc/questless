@@ -28,19 +28,26 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from questless import promise
 from questless.config import ScenarioConfig
-from questless.contracts.model import Contract, ContractKind
+from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence, verify
 from questless.persistence import replay
 from questless.player import ActionError, apply_action
+from questless.sim import institutions, players
+from questless.sim.shocks import ROOT_KINDS
 from questless.sim.world import World, build_world
 
 # Actions that add one shock each, at the end of the world's list.
 STARTS_A_SHOCK = frozenset({"shock", "press"})
+# Actions that touch the economy only through the shocks they lead to.
+STEERS = STARTS_A_SHOCK | {"propose", "propose_rule", "vote", "change_rule"}
+# Actions that change nothing for the people of the town.
+HARMLESS = STEERS | {"join", "ready"} | promise.ACTIONS
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
-LIFECYCLE = frozenset({"status", "accepted_by", "closed_tick", "outcome"})
+LIFECYCLE = frozenset({"status", "accepted_by", "closed_tick", "outcome", "progress"})
 
 
 class NotReplayable(RuntimeError):
@@ -53,7 +60,7 @@ def rebuild(world: World, watch: Callable[[World], None] | None = None) -> World
     """Replay ``world`` from its scenario and action log to its current tick, and check that the
     replay reaches the same state. ``watch`` is passed on to ``replay``. Raises ``NotReplayable``
     when it doesn't."""
-    twin = replay(world.config, world.actions, world.tick, watch)
+    twin = replay(world.original, world.actions, world.tick, watch)
     if twin.state_hash() != world.state_hash():
         raise NotReplayable(
             "this world does not replay from its scenario and action log, so its contracts "
@@ -223,7 +230,7 @@ def matches(candidate: Contract, original: Contract, window: int = BUT_FOR_WINDO
 def _serves_same_need(candidate: Contract, original: Contract) -> bool:
     return (
         candidate.good == original.good
-        and (candidate.kind is ContractKind.TRANSPORT) == (original.kind is ContractKind.TRANSPORT)
+        and candidate.kind.sort == original.kind.sort
         and (
             candidate.dedup_key == original.dedup_key
             or bool(candidate.beneficiaries.keys() & original.beneficiaries.keys())
@@ -241,7 +248,7 @@ def _live_at(candidate: Contract, original: Contract) -> bool:
 def cited_shock_indexes(world: World, contract: Contract) -> list[int]:
     indexes = set()
     for ev in contract.provenance.chain:
-        if ev.kind in ("shock", "pressure") and ev.measure and ev.measure[0][0] == "shock_factor":
+        if ev.kind in ROOT_KINDS and ev.measure and ev.measure[0][0] == "shock_factor":
             index = int(ev.measure[0][1])
             if not 0 <= index < len(world.modifiers.shocks):
                 raise ValueError(f"{contract.id} cites shock #{index}, which this world lacks")
@@ -269,7 +276,7 @@ def _without_shocks(
 ) -> tuple[ScenarioConfig, list[dict[str, Any]]]:
     """The scenario and action log without the shocks at ``removed``. The world's shocks are the
     scenario's, in order, followed by one for each action that starts one."""
-    config = world.config
+    config = world.original
     n = len(config.shocks)
     kept = tuple(sh for i, sh in enumerate(config.shocks) if i not in removed)
     actions, seen = [], 0
@@ -283,18 +290,31 @@ def _without_shocks(
 
 
 def _replay_lenient(
-    real: World, config: ScenarioConfig, actions: list[dict[str, Any]], until: int
+    real: World,
+    config: ScenarioConfig,
+    actions: list[dict[str, Any]],
+    until: int,
+    prepare: Callable[[World], None] | None = None,
 ) -> tuple[World, list[int], list[int]]:
     """``persistence.replay`` for a counterfactual. Contract ids are sequential, so once a shock
     is gone the same id names a different contract: an action on a contract is redirected to the
     counterfactual contract with the same need posted on the same day. Returns the world and the
-    ticks of dropped actions (no such contract) and rejected ones (the world refused them)."""
+    ticks of dropped actions (no such contract) and rejected ones (the world refused them).
+    ``prepare`` is called with the new world before anything happens in it."""
     world = build_world(config)
+    if prepare is not None:
+        prepare(world)
+    world.steers_itself = False  # its votes and dice are in the log; a removed one must stay out
     by_tick: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in actions:
         by_tick[entry["tick"]].append(entry)
     dropped: list[int] = []
     rejected: list[int] = []
+    # A player whose action is left out was still there that day, so they don't lose a post for it.
+    seen: dict[int, set[str]] = defaultdict(set)
+    for entry in real.actions:
+        if "player" in entry:
+            seen[entry["tick"]].add(entry["player"])
     for tick in range(until + 1):
         for entry in by_tick.get(tick, []):
             args = dict(entry["args"])
@@ -308,12 +328,167 @@ def _replay_lenient(
                     continue
                 args["contract_id"] = match
             try:
-                apply_action(world, entry["action"], **args)
+                apply_action(world, entry["action"], player=entry.get("player"), **args)
             except ActionError:
                 rejected.append(tick)
+        for who in seen[tick] & world.players.keys():
+            world.players[who].last_seen = tick
         if tick < until:
             world.step()
     return world, dropped, rejected
+
+
+@dataclass(frozen=True)
+class WithoutHelp:
+    """An institution's fate with the player's coin and in a replay without it, up to today."""
+
+    institution: str
+    helped_with: int  # coin given in rescues and gifts
+    # "open", "failed", "closed" by its founder, or "missing" if it was never founded.
+    fate: str
+    fate_without: str
+    failed: int | None  # tick it failed, if it has
+    failed_without: int | None
+    customers_lost: int  # coin its customers are still owed, or never got
+    customers_lost_without: int
+    # False if some other thing the player did couldn't be repeated without the help.
+    conclusive: bool
+
+    def render(self, name: str) -> str:
+        without = {
+            "open": "still be open",
+            "closed": "have been closed by its founder too",
+            "missing": "never have been founded",
+            "failed": f"have failed on day {self.failed_without}, with customers still short "
+            f"{self.customers_lost_without} coin",
+        }
+        text = f"Without your {self.helped_with} coin, {name} would {without[self.fate_without]}."
+        if self.fate == "failed":
+            text += (
+                f" With it, it failed on day {self.failed}, with customers still short "
+                f"{self.customers_lost} coin."
+            )
+        elif self.fate == "closed":
+            text += " With it, its founder closed it."
+        if not self.conclusive:
+            text += " Some of your other actions couldn't be repeated, so this is a guess."
+        return text
+
+
+def _helps(world: World, entry: dict[str, Any], inst_id: str, player: str | None = None) -> bool:
+    if player is not None and entry.get("player") != player:
+        return False
+    args = entry["args"]
+    if entry["action"] == "support":
+        return args["institution_id"] == inst_id
+    appeal = world.appeals.get(args["appeal_id"]) if entry["action"] == "rescue" else None
+    return appeal is not None and appeal.institution == inst_id
+
+
+def help_given(world: World, inst_id: str, player: str | None = None) -> int:
+    """Coin players have put into ``inst_id`` since it opened, in rescues and gifts. ``player``
+    counts one of them, in a shared world."""
+    return sum(e["args"]["coin"] for e in world.actions if _helps(world, e, inst_id, player))
+
+
+def without_help(world: World, inst_id: str, player: str | None = None) -> WithoutHelp:
+    """Replay the run without any coin players gave ``inst_id``, or only without ``player``'s.
+    Everything else they did is repeated, except that keeping the coin might have let them do
+    more, which nobody can know."""
+
+    kept = [e for e in world.actions if not _helps(world, e, inst_id, player)]
+    coin = help_given(world, inst_id, player)
+    twin, dropped, rejected = _replay_lenient(world, world.original, kept, world.tick)
+
+    def fate(w: World) -> tuple[str, int | None, int]:
+        inst = w.institutions.get(inst_id)
+        if inst is None:
+            return "missing", None, 0
+        if inst.is_open:
+            return "open", None, 0
+        failed = (
+            e.tick for e in w.institution_events if e.institution == inst_id and e.kind == "failed"
+        )
+        day = next(failed, None)
+        return "closed" if day is None else "failed", day, inst.owed
+
+    (now, failed, lost), (then, failed_without, lost_without) = fate(world), fate(twin)
+    return WithoutHelp(
+        inst_id,
+        coin,
+        now,
+        then,
+        failed,
+        failed_without,
+        lost,
+        lost_without,
+        conclusive=not dropped and not rejected,
+    )
+
+
+@dataclass(frozen=True)
+class PostRecord:
+    """What a player did in a post, beside a replay where the usual rule decided instead.
+
+    It covers only the institution's own work. Town-wide figures such as hunger are left out on
+    purpose: a small change early on can tip the whole town either way, so one pair of runs would
+    blame or thank the player for luck."""
+
+    institution: str
+    decisions: int  # carried out
+    days_worked: int
+    earned: int
+    now: dict[str, Any]
+    by_the_book: dict[str, Any]
+    # False if some other thing the player did couldn't be repeated.
+    conclusive: bool
+
+
+def without_decisions(world: World, inst_id: str, player: str | None = None) -> PostRecord:
+    """Replay the run with every decision players made at ``inst_id`` left to its deputy, or only
+    ``player``'s, in a shared world."""
+    kept: list[dict[str, Any]] = []
+    at: dict[str | None, str] = {}  # who works where
+    for e in world.actions:
+        who = e.get("player")
+        if e["action"] == "take_post":
+            at[who] = e["args"]["institution_id"]
+        # Closing an institution ends the post too, and then nothing can be decided there.
+        if e["action"] != "decide" or at.get(who) != inst_id or player not in (None, who):
+            kept.append(e)
+    twin, dropped, rejected = _replay_lenient(world, world.original, kept, world.tick)
+
+    def outcome(w: World) -> dict[str, Any]:
+        inst = w.institutions.get(inst_id)
+        news = [e.kind for e in w.institution_events if e.institution == inst_id]
+        return {
+            "standing": str(inst.standing) if inst else "never founded",
+            "own_money": institutions.own_money(w, inst) if inst and inst.is_open else 0,
+            "loans_made": inst.lent if inst else 0,
+            "coin_never_repaid": inst.lost if inst else 0,
+            "members": len(inst.members) if inst else 0,
+            "claims_paid": sum(
+                s.institutions[inst_id].claims_paid for s in w.stats if inst_id in s.institutions
+            ),
+            "stories_printed": news.count("printed_calm") + news.count("printed_short"),
+            "owed_to_customers": inst.owed if inst else 0,
+            "graduates": news.count("graduated"),
+            "rulings": news.count("ruling") + news.count("ruling_by"),
+        }
+
+    inst = world.institutions[inst_id]
+    record = [inst.player_decisions, inst.player_days, inst.player_pay]
+    if player is not None:
+        record = inst.worked.get(players.account(player), [0, 0, 0])
+    return PostRecord(
+        inst_id,
+        record[0],
+        record[1],
+        record[2],
+        outcome(world),
+        outcome(twin),
+        conclusive=not dropped and not rejected,
+    )
 
 
 def _counterpart(real: World, twin: World, contract_id: str) -> str | None:

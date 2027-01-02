@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Economic shocks as time-bounded multipliers. Shocks never move goods or coin themselves; they
-only change rates (site output, transport capacity), so every effect flows through the ledger."""
+only change rates (site output, transport capacity) or how much stock people try to keep
+(hoarding), so every effect flows through the ledger."""
 
 from __future__ import annotations
 
@@ -9,8 +10,21 @@ from dataclasses import asdict, dataclass
 
 from questless.config import ShockConfig, ShockEffect
 from questless.sim.entities import Site
+from questless.sim.ledger import Asset
 
-STORYTELLER = "storyteller"  # the source of a shock started from the story desk
+# The source of a shock started from the story desk, by who decided on it (questless.steering).
+STORYTELLER = "storyteller"
+VOTE = "vote"
+ANYONE = "anyone"
+CHANCE = "chance"
+# What a quest's evidence calls each.
+PRESSURE_KINDS = {
+    STORYTELLER: "pressure",
+    VOTE: "pressure_vote",
+    ANYONE: "pressure_anyone",
+    CHANCE: "pressure_chance",
+}
+ROOT_KINDS = frozenset({"shock", *PRESSURE_KINDS.values()})
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,14 +35,23 @@ class Shock:
     end: int  # exclusive
     factor: float
     site: Site | None = None
-    source: str = "scenario"  # "scenario" | "user" | STORYTELLER
+    source: str = "scenario"  # "scenario" | "user" | one of PRESSURE_KINDS
+    good: Asset | None = None  # what people hoard, for HOARDING
 
     def active(self, tick: int) -> bool:
         return self.start <= tick < self.end
 
     @classmethod
     def from_config(cls, cfg: ShockConfig) -> Shock:
-        return cls(cfg.name, cfg.effect, cfg.start, cfg.start + cfg.duration, cfg.factor, cfg.site)
+        return cls(
+            cfg.name,
+            cfg.effect,
+            cfg.start,
+            cfg.start + cfg.duration,
+            cfg.factor,
+            cfg.site,
+            good=cfg.good,
+        )
 
 
 class Modifiers:
@@ -60,8 +83,24 @@ class Modifiers:
                 factor *= s.factor
         return factor
 
+    def hoarding(self, good: Asset, tick: int) -> float:
+        """How many times their usual stock of ``good`` people try to keep. Two rumours about the
+        same good don't add up: people act on the stronger one."""
+        return max(
+            (
+                s.factor
+                for s in self.shocks
+                if s.effect is ShockEffect.HOARDING and s.good == good and s.active(tick)
+            ),
+            default=1.0,
+        )
+
     def state(self) -> list[dict]:
         return [
-            {k: str(v) if v is not None else None for k, v in asdict(s).items()}
+            {
+                k: str(v) if v is not None else None
+                for k, v in asdict(s).items()
+                if k != "good" or v is not None  # only hoarding has one
+            }
             for s in self.shocks
         ]

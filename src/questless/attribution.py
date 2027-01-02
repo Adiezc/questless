@@ -27,13 +27,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from itertools import combinations
 
-from questless.audit import STARTS_A_SHOCK, cited_shock_indexes, rebuild
+from questless.audit import HARMLESS, cited_shock_indexes, rebuild
 from questless.config import ScenarioConfig, ShockEffect
-from questless.contracts.model import Contract
+from questless.contracts.model import MOVES_GOODS, Contract
 from questless.sim.entities import Site
 from questless.sim.ledger import Asset
 from questless.sim.shocks import Shock
 from questless.sim.world import World, build_world
+from questless.steering import enact
 
 WINDOW = 14  # days either side of the quest's own within which a quest for its good counts
 MAX_JOINT = 3  # shocks tested in combination: every subset is replayed, so the cost doubles each
@@ -111,7 +112,7 @@ TOO_MANY = (
     f"It isn't needed alone, and combinations aren't tested with more than {MAX_JOINT} shocks."
 )
 
-_Posting = tuple[Asset, int, int]  # good, day, units
+_Posting = tuple[Asset, int, int, str]  # good, day, units, and what sort of job
 
 
 class CauseTester:
@@ -131,9 +132,10 @@ class CauseTester:
         self._world = world
         self._nudges = nudges(world.config)
         self._until = world.tick + WINDOW  # the newest quest is from world.tick - 1
-        self._runs: dict[tuple[frozenset[int], int], list[_Posting]] = {}
+        self._laws = 0  # how many of the rules changed by vote held on the day of the quest
+        self._runs: dict[tuple[frozenset[int], int, int], list[_Posting]] = {}
         self._player_from = min(
-            (a["tick"] for a in world.actions if a["action"] not in STARTS_A_SHOCK), default=None
+            (a["tick"] for a in world.actions if a["action"] not in HARMLESS), default=None
         )
 
     def test(self, contract: Contract | str) -> list[TestedCause]:
@@ -141,6 +143,7 @@ class CauseTester:
         c = self._world.contracts.contracts[contract] if isinstance(contract, str) else contract
         shocks = self._world.modifiers.shocks
         started = frozenset(i for i, s in enumerate(shocks) if s.start <= c.created_tick)
+        self._laws = sum(change.tick <= c.created_tick for change in self._world.rule_changes)
         cited = cited_shock_indexes(self._world, c)
         # Actions are applied before the day runs, so one on the quest's own day counts.
         if self._player_from is not None and self._player_from <= c.created_tick:
@@ -168,7 +171,7 @@ class CauseTester:
 
         def result(verdict: Verdict, others: frozenset[int] = frozenset(), reason: str = ""):
             names = tuple(self._name(j) for j in sorted(others))
-            units = sum(qty for _, _, qty in without)
+            units = sum(qty for _, _, qty, _ in without)
             return TestedCause(i, self._name(i), verdict, cited, names, reason, len(without), units)
 
         if self._posted(c, started) is not True:
@@ -210,27 +213,44 @@ class CauseTester:
         return first
 
     def _postings(self, kept: frozenset[int], nudge: int) -> list[_Posting]:
-        key = (kept, nudge)
+        key = (kept, nudge, self._laws)
         if key not in self._runs:
-            world = _replay(self._world, kept, self._nudges[nudge], self._until)
+            world = _replay(self._world, kept, self._nudges[nudge], self._until, self._laws)
             self._runs[key] = [
-                (c.good, c.created_tick, c.qty) for c in world.contracts.contracts.values()
+                (c.good, c.created_tick, c.qty, _sort(c))
+                for c in world.contracts.contracts.values()
             ]
         return self._runs[key]
 
 
+def _sort(contract: Contract) -> str:
+    """Bringing goods and hauling them answer the same shortage. Any other kind is its own."""
+    return "goods" if contract.kind in MOVES_GOODS else str(contract.kind)
+
+
 def _near(posting: _Posting, contract: Contract) -> bool:
-    good, day, _ = posting
-    return good == contract.good and abs(day - contract.created_tick) <= WINDOW
+    good, day, _, sort = posting
+    return (
+        good == contract.good
+        and sort == _sort(contract)
+        and abs(day - contract.created_tick) <= WINDOW
+    )
 
 
-def _replay(real: World, kept: frozenset[int], nudge: Shock | None, until: int) -> World:
+def _replay(
+    real: World, kept: frozenset[int], nudge: Shock | None, until: int, laws: int = 0
+) -> World:
     """The same scenario and seed, no player, with only the ``kept`` shocks. A shock the player
-    added is kept like any other: it applies from its first day either way."""
-    world = build_world(dataclasses.replace(real.config, shocks=()))
+    added is kept like any other: it applies from its first day either way. So are the first
+    ``laws`` rules changed by vote: only the shocks are being tested."""
+    world = build_world(dataclasses.replace(real.original, shocks=()))
+    world.steers_itself = False  # what votes and dice started is among the shocks
     for i in sorted(kept):
         world.modifiers.add(real.modifiers.shocks[i])
     if nudge is not None:
         world.modifiers.add(nudge)
-    world.step(until)
+    for change in real.rule_changes[:laws]:
+        world.step(change.tick - world.tick)
+        enact(world, change)
+    world.step(until - world.tick)
     return world

@@ -25,6 +25,7 @@ from questless.config import (
     merge_raw,
     one_line,
     parse_scenario,
+    refuse_realm,
 )
 from questless.config import read_toml as _read
 from questless.pieces import take_credit
@@ -66,7 +67,9 @@ class Report:
 
 
 def is_piece(path: str | Path) -> bool:
-    return "scenario" not in _read(Path(path))
+    data = _read(Path(path))
+    refuse_realm(data, Path(path))
+    return "scenario" not in data
 
 
 def load_piece(path: str | Path) -> tuple[ScenarioConfig, ScenarioConfig]:
@@ -112,7 +115,8 @@ def check(path: str | Path, seeds: int = 5, days: int | None = None) -> Report:
     _prices(cfg, worlds, report)
     _unused(cfg, worlds, report)
     _shocks(cfg, length, report)
-    _pressures(cfg, host, report)
+    _pressures(cfg, host, worlds, report)
+    _votes(cfg, report)
     _quests(cfg, worlds, length, report)
     _institutions(cfg, worlds, report)
     return report
@@ -185,15 +189,35 @@ def _shocks(cfg: ScenarioConfig, days: int, report: Report) -> None:
             )
 
 
-def _pressures(cfg: ScenarioConfig, host: ScenarioConfig | None, report: Report) -> None:
-    """The check has no storyteller, so it must not vouch for what only one can start."""
+def _pressures(
+    cfg: ScenarioConfig, host: ScenarioConfig | None, worlds: list[World], report: Report
+) -> None:
+    """The check has no storyteller and nobody to vote, so it must not vouch for what only they
+    can start. Chance needs nobody, so what it started has been tried."""
     if cfg.story is None:
         return
     known = host.story.pressures if host is not None and host.story is not None else {}
-    names = [p.name for key, p in cfg.story.pressures.items() if key not in known]
-    if names:
-        line = f"not tried, because only a storyteller starts them: {', '.join(names)}"
+    tried = {used.pressure for w in worlds for used in w.pressures}
+    if tried:
+        started = sum(len(w.pressures) for w in worlds)
+        names = ", ".join(cfg.story.pressures[key].name for key in sorted(tried))
+        report.facts.append(f"chance started {_n(started, 'pressure')} in all: {names}")
+    left = [
+        p.name for key, p in cfg.story.pressures.items() if key not in known and key not in tried
+    ]
+    if left:
+        why = "chance didn't start them" if tried else "only a storyteller starts them"
+        if cfg.steering is not None and not tried:
+            why = "nobody was there to start them"
+        line = f"not tried, because {why}: {', '.join(left)}"
         (report.facts if host is None else report.look).append(line)
+
+
+def _votes(cfg: ScenarioConfig, report: Report) -> None:
+    if cfg.steering and cfg.steering.vote and (rules := cfg.steering.vote.rules):
+        report.facts.append(
+            f"not tried, because nobody was there to vote: changing {', '.join(rules)}"
+        )
 
 
 def _quests(cfg: ScenarioConfig, worlds: list[World], days: int, report: Report) -> None:

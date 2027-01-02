@@ -1,0 +1,9 @@
+# A story for scenarios/storytellers_town.toml. The harvest is fine. Nobody has told the town.
+# SPDX-License-Identifier: MIT
+name = "Loose Talk"
+
+[[press]]
+day = 20
+pressure = "bad_harvest_talk"
+days = 20
+why = "A carter swore the fields were black. I want to see who fills the cellar first."

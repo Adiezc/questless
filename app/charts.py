@@ -19,6 +19,7 @@ import plotly.graph_objects as go
 from questless.contracts.provenance import _label as subject_label
 from questless.sim.entities import Role, Site
 from questless.sim.ledger import Asset
+from questless.sim.shocks import ROOT_KINDS
 
 SURFACE = "#1a1a19"
 INK = "#f0efec"
@@ -181,6 +182,8 @@ def settlement_map(sim) -> go.Figure:
     groups: dict[str, list] = {k: [] for k in STATE_STYLE}
     haulers = {n.id: i for i, n in enumerate(world.npcs_by_role(Role.HAULER))} if away else {}
     guards = {n.id for n in world.npcs_by_role(Role.GUARD)}
+    # Where people steal, how each of them is doing is their own business: it would show who did it.
+    private = world.config.theft is not None
     for n in world.npcs_in_order():
         rng = random.Random(n.id)  # stable position per NPC
         if n.id in haulers:
@@ -196,12 +199,19 @@ def settlement_map(sim) -> go.Figure:
             radius = 0.55 + 0.6 * rng.random() + (0.35 if n.id in guards else 0)
             angle = rng.uniform(0, 2 * math.pi)
             x, y = cx + radius * math.cos(angle) * 1.25, cy + radius * math.sin(angle) * 0.8
-        groups[str(n.state) if str(n.state) in groups else "working"].append((x, y, n))
+        known = str(n.state) in groups and not private
+        groups[str(n.state) if known else "working"].append((x, y, n))
 
     for state, (text, color, symbol) in STATE_STYLE.items():
         if state == "hungry":
             text = world.display_names()["hungry"].capitalize()
+        if private:
+            if state != "working":
+                continue
+            text = "People"
         pts = groups[state]
+        coin = "" if private else "<br>%{customdata[2]} coin"
+        doing = "" if private else f", {text.lower()}"
         fig.add_trace(
             go.Scatter(
                 x=[p[0] for p in pts],
@@ -213,13 +223,14 @@ def settlement_map(sim) -> go.Figure:
                     [
                         p[2].name,
                         label(p[2].profession).lower(),
-                        world.ledger.balance(p[2].id, Asset.COIN),
+                        None if private else world.ledger.balance(p[2].id, Asset.COIN),
                     ]
                     for p in pts
                 ],
-                hovertemplate="%{customdata[0]}<br>%{customdata[1]}, "
-                + text.lower()
-                + "<br>%{customdata[2]} coin<extra></extra>",
+                hovertemplate="%{customdata[0]}<br>%{customdata[1]}"
+                + doing
+                + coin
+                + "<extra></extra>",
             )
         )
     fig.update_xaxes(visible=False, range=[-0.2, 10.2])
@@ -337,7 +348,7 @@ def default_step(chain, steps: list[int]) -> int | None:
         for i in steps:
             if chain[i].kind == kind:
                 return i
-    effects = [i for i in steps if chain[i].kind not in ("shock", "pressure")]
+    effects = [i for i in steps if chain[i].kind not in ROOT_KINDS]
     return (effects or steps or [None])[0]
 
 
@@ -358,3 +369,23 @@ def treasury_chart(series: dict, names: dict[str, str], shocks) -> go.Figure:
     _shade_shocks(fig, shocks, days[-1] if days else 0)
     fig.update_layout(hovermode="x unified", yaxis=dict(rangemode="tozero"))
     return _layout(fig, 260, "Guild treasuries (coin)")
+
+
+def institution_chart(history: list[tuple[int, int, int]], shocks) -> go.Figure:
+    """Cash against what customers are owed. ``history`` is (day, cash, owed)."""
+    days, cash, owed = zip(*history, strict=True)
+    fig = go.Figure()
+    for name, values, color in (("Cash", cash, ACCENT), ("Owed to customers", owed, CRITICAL)):
+        fig.add_trace(
+            go.Scatter(
+                x=days,
+                y=values,
+                mode="lines",
+                name=name,
+                line=dict(color=color, width=2),
+                hovertemplate=name + ": %{y} coin<extra></extra>",
+            )
+        )
+    _shade_shocks(fig, shocks, days[-1])
+    fig.update_layout(hovermode="x unified", yaxis=dict(rangemode="tozero"))
+    return _layout(fig, 220, "Cash and what customers are owed (coin)")

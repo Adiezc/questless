@@ -44,16 +44,16 @@ five things, all much easier to plan on the first day than on the last:
 | What survives | How | Status |
 |---|---|---|
 | **The rules** | The engine is open source, and its MIT licence already lets anyone run and change it | Built |
-| **The history** | The world can be rebuilt exactly from its starting file and a log of what players did | Built for small worlds, within a compatible engine version |
-| **The people** | Each player holds a key that proves which character is theirs, with no personal data in the archive | Planned: M42, M77 |
-| **The right to continue** | The charter (W19) says from the start who may run the world, and which names and art they may use | New |
-| **Someone to look after it** | A named successor, a community trust or an elected council, with rehearsals (W23) | New |
+| **The history** | The world can be rebuilt exactly from its starting file and a log of what players did. An [ark](OUTLIVING.md) carries both in one file, with the engine they ran on | Built for single worlds |
+| **The people** | Each player holds a key that proves which character is theirs, and it opens their place in any copy | Built. Checking for personal data is planned: M42 |
+| **The right to continue** | The [founding promise](OUTLIVING.md) says from the start who may run the world, and on what terms | Built. The rest of the charter (W19) is new |
+| **Someone to look after it** | A named successor, a community trust or an elected council, with rehearsals (W23) | Built for named successors and anyone else, with a drill |
 
-Some honest gaps. Saves made with v0.1.0 don't load on today's version, so version upgrades have to
-be solved before anyone can promise decades. An archive also doesn't pay for servers or moderators.
+Some honest gaps. Saves made with v0.1.0 don't load on today's version. An ark gets round that by carrying
+its own engine, which needs a Python that still runs it. An archive also doesn't pay for servers or moderators.
 And a studio that uses this engine can still keep its own art, story and server code closed. The
-licence doesn't force this principle on anyone, so the charter has to be a public promise that
-players can check before they join.
+licence doesn't force this principle on anyone, so the founding promise is public, and
+players can read it before they join.
 
 ## 2. Who this is for
 
@@ -160,9 +160,9 @@ the same shape: a charter, a treasury, offices, duties, members and a way to fai
 shape well and creators can assemble any institution from data. The world enforces the charter, so
 a treasurer can't spend what the charter forbids. Every charter must say what happens to people's
 money when the institution collapses. It extends the backlog's executable guild charters.
-*First version, built:* banks, courts and universities from one charter format
-([INSTITUTIONS.md](INSTITUTIONS.md)). *Next:* rebuild today's three guilds from charters and get
-identical results.
+*First version, built:* banks, courts, universities, insurers, newspapers and pirate crews from one charter format
+([INSTITUTIONS.md](INSTITUTIONS.md)). Players can found
+[guilds](GUILDS.md) that compete with the world's own.
 
 **W2. The shadow seat.** A newcomer who wants to be a judge, mayor or central banker first makes
 the same decisions on a copy of the world, with the same information as the real official. Later
@@ -172,7 +172,9 @@ players set the same tax, and compare after 30 days.
 
 **W3. Laws that state their purpose.** Each law names the problem it should solve, how that will
 be measured, and when it expires. At the deadline the world publishes the numbers, and people must
-renew, change or drop it. *First version:* one levy with a target and an end date.
+renew, change or drop it. *First version:* one levy with a target and an end date. *Built:* any rule
+players can vote on, with six things to aim at, and a replay that asks whether it was the law
+([STEERING.md](STEERING.md#laws-that-say-what-theyre-for)).
 
 ### Knowledge
 
@@ -255,8 +257,8 @@ near misses, each with its evidence. They can also add **pressure**: a hard wint
 a claim, a rumour. They can't decide the **outcome**. Every pressure comes from a published budget
 and is recorded, so players know what was authored and what happened by itself. It takes the backlog's
 drama director and puts a person in the chair. *First version, built:* pressure from a published
-budget ([STORY_DESK.md](STORY_DESK.md)). *Next:* a report listing the ten most dramatic causal
-chains in a run.
+budget ([STORY_DESK.md](STORY_DESK.md)), rumours that make people hoard, and a report of the ten most
+dramatic true stories in a run. *Next:* strangers with a claim.
 
 **W18. The travelling museum.** Objects keep their history: who made this blade and which famine
 paid for it. Museums can lend exhibitions to other worlds, where the object arrives as a story
@@ -267,12 +269,15 @@ and a picture, never as a weapon. *First version:* an exported page for one item
 **W19. The world charter.** Every world publishes one readable page: its laws of nature, who can
 change the rules, how much notice people get, what is authored, what data is kept, and what happens
 if it closes. Players can compare worlds before they move in, and worlds can check each other's
-charters before they link. *First version:* a page generated from a scenario file.
+charters before they link. *First version:* a page generated from a scenario file. *Built so far:* two
+parts of it, who decides what happens to the world ([STEERING.md](STEERING.md)) and what happens if it
+closes ([OUTLIVING.md](OUTLIVING.md)).
 
 **W20. The family tree of worlds.** A world can be handed on, copied, revived from its archive or
 used as the seed of a new one. Each descendant records its parents and the point where it split, so
 credit follows the work and no copy can pose as the original. It joins M54's inherited institutions
-and M77's archives. *First version:* a `parent` record in a scenario, checked by hash.
+and M77's archives. *First version:* a `parent` record in a scenario, checked by hash. *Built so far:* a
+world that changes hands records who took it over and the state it was in ([OUTLIVING.md](OUTLIVING.md)).
 
 **W21. Ages.** An invention can change which rules are possible. Printing makes news cheap,
 refrigeration moves farms away from cities, and faster ships make distant rivals into neighbours.
@@ -289,12 +294,16 @@ a world that is part of an experiment. It extends the backlog's transparent expe
 company restores the archive, runs the world for a day and publishes what broke. If the studio
 misses an agreed number of check-ins, the charter's successor may start the public copy. It extends
 M77's automatic drill to the people and powers involved. *First version:* one contributor restores
-another's world using only the archive and the instructions in it.
+another's world using only the archive and the instructions in it. *Built so far:* the archive, the
+check-ins, and `questless ark drill`, which runs on every change to Questless ([OUTLIVING.md](OUTLIVING.md)).
 
 **W24. Power that moves to the citizens.** A new world is run by its makers. As it matures, chosen
 powers pass to the people who live there: first local rules, then taxes, then the charter itself.
 Each step has a date or a test, published in advance. The operator keeps only what law and safety
-require. *First version:* players vote on one setting, inside limits the creator chose.
+require. *First version:* players vote on one setting, inside limits the creator chose. *Built so far:*
+power over events, and over taxes and laws where the creator allows it, inside published limits and with
+rights no vote can remove. A world can pass from its studio to a vote on a published day
+([STEERING.md](STEERING.md)). The vote itself, and the rest of the charter, can't be voted on yet.
 
 ### Life in the world
 

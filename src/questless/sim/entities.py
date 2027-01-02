@@ -17,7 +17,8 @@ HISTORY_DAYS = 30
 # Fixed system accounts.
 TOWN = "town"
 ESCROW = "escrow"
-PLAYER = "player"
+PLAYER = "player"  # the only one in a solo world; "player:<id>" in a shared one
+NEWCOMERS = "newcomers"  # a shared world's starting coin for people who haven't joined yet
 OUTSIDE = "outside"  # the world beyond the map: source of caravan imports, sink for their coin
 MARKET = "market"  # clearing account; always empty between trades
 IN_TRANSIT = "in_transit"  # caravan goods paid for but not yet arrived
@@ -78,6 +79,10 @@ def guild_account(guild_id: str) -> str:
 
 def institution_account(institution_id: str) -> str:
     return f"institution:{institution_id}"
+
+
+def trader_account(house: str) -> str:
+    return f"trader:{house}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +160,16 @@ class Guild:
     members: list[str] = field(default_factory=list)  # NPC ids, sorted
     reputation: dict[str, int] = field(default_factory=dict)  # player id -> -100..100
     rival: str | None = None
+    # Only for a guild a player founded (sim/founded.py). The world's own guilds take their
+    # trades from the scenario and never close.
+    founder: str | None = None
+    professions: tuple[Profession, ...] = ()
+    is_open: bool = True
+    put_in: int = 0  # coin the founder paid to start it
+    dues_paid: int = 0  # by all members, ever
+    joined: int = 0
+    left: int = 0
+    heirs: list[str] = field(default_factory=list)  # members when it closed
 
     @property
     def account(self) -> str:

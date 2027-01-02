@@ -1,0 +1,15 @@
+# Pirate Road, where people would rather pay the crew to stay away. A truce job asks a player to find a
+# toll that both the crew and the owners of the goods can live with. See docs/QUESTS.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "pirate_road.toml"
+name = "Uneasy Truce"
+description = "A pirate crew robs the road, and players can broker a truce with it."
+
+[quests.truce]
+days = 14      # how long a truce lasts, if nothing breaks it
+coin = 250     # most that a go-between is paid
+share = 0.5    # of what the truce saved the owners, up to that
+sure = 0.6     # share of what it makes by robbing that a crew would take without a fight
+rounds = 4     # proposals before the talks fail

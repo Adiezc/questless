@@ -284,7 +284,7 @@ def test_why_it_failed_is_read_from_the_books_and_forgery_is_caught():
     assert sim.verify_failure("bank")
 
 
-def test_a_rescue_stops_a_run():
+def test_a_gift_stops_a_run():
     """The same bank on the same day, saved by far less than its savers are asking for."""
     sim = Simulation.from_scenario(SCENARIOS / "bank_run.toml")
     while not any(e.kind == "run" for e in sim.world.institution_events):
@@ -483,3 +483,49 @@ def test_worlds_without_institutions_do_not_mention_them():
     world.step(3)
     assert "institutions" not in to_dict(cfg)
     assert "institutions" not in world.state_dict()
+
+
+@pytest.mark.parametrize(
+    ("base", "changes", "message"),
+    [
+        (UNIVERSITY, {"courses__days": 10**400}, "days: at most 365"),
+        (BANK, {"loans__days": 366}, "days: at most 365"),
+        (BANK, {"loans__write_off_days": 10**9}, "write_off_days: at most 365"),
+        (COURT, {"if_it_fails__grace_days": 10**9}, "grace_days: at most 365"),
+        (COURT, {"staff__wage": 10**400}, "wage: at most"),
+        (COURT, {"hearings__fee": 21}, "fee: this world allows at most 20"),
+        (BANK, {"name": "Bank\nDay 0: a lie"}, "one line"),
+    ],
+)
+def test_charters_have_sane_limits(base, changes, message):
+    with pytest.raises(ConfigError, match=message):
+        parse_charter(charter(base, **changes), "charter", CharteringConfig())
+
+
+@pytest.mark.parametrize(
+    ("action", "args"),
+    [
+        ("found", ("x", None)),
+        ("found", (["x"], BANK)),
+        ("support", ([], 1)),
+        ("rescue", ([], 1)),
+        ("close", ({},)),
+    ],
+)
+def test_odd_arguments_are_refused_not_crashed_on(action, args):
+    sim = Simulation.from_scenario(SCENARIOS / "baseline.toml")
+    with pytest.raises(ActionError):
+        getattr(sim, action)(*args)
+    assert not sim.world.actions
+
+
+def test_a_court_that_cant_pay_its_judge_gives_its_cases_back():
+    raw = load_raw(SCENARIOS / "baseline.toml")
+    raw["institutions"] = {"bank": BANK, "court": COURT}
+    world = build_world(parse_scenario(raw))
+    bank, court = world.institutions["bank"], world.institutions["court"]
+    borrower = world.npcs_in_order()[0].id
+    bank.loans["l"] = kit.Loan("l", borrower, 10, 1, 0, kit.LoanStatus.IN_COURT, "court")
+    court.working = 0
+    kit._file_cases(world)
+    assert bank.loans["l"].status is kit.LoanStatus.OVERDUE

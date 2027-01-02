@@ -21,29 +21,40 @@ don't mutate them.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, persistence, pieces
+from questless import bugreport, laws, persistence, pieces, promise, snapshot, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
-from questless.config import ScenarioConfig, load_scenario
-from questless.contracts import causes
-from questless.contracts.model import Contract, Status
+from questless.charter import GUILD_TERMS
+from questless.config import ConfigError, ScenarioConfig, load_scenario
+from questless.contracts import cases, causes
+from questless.contracts.model import Contract, ContractKind, Status
 from questless.contracts.provenance import series, verify, verify_chain
 from questless.contracts.summary import summarise
-from questless.events import EventLog
+from questless.events import EventLog, visible
 from questless.metrics import timeseries
 from questless.player import ActionError, Quote, apply_action, quote_contract
+from questless.sim import founded, players, posts
 from questless.sim import institutions as inst_kit
-from questless.sim.entities import PLAYER
+from questless.sim import port as harbour
+from questless.sim.appeals import Appeal, AppealStatus
+from questless.sim.entities import NEWCOMERS, PLAYER
 from questless.sim.ledger import Asset
+from questless.sim.roads import ROAD_ACTIONS
 from questless.sim.world import World, build_world
+from questless.tales import Tale, tales
+
+# What people keep to themselves in a world with ``[theft]``.
+_PRIVATE = frozenset({"state", "coin", "goods", "at_site", "hunger", "needs"})
 
 
 class UnknownIdError(KeyError):
@@ -76,11 +87,30 @@ class Simulation:
         return cls(build_world(cfg))
 
     @classmethod
-    def load(cls, path: str | Path) -> Simulation:
-        return cls(persistence.load(path))
+    def load(cls, path: str | Path, *, quick: bool = False) -> Simulation:
+        """Open a save by replaying it from day 0, which proves that nothing in it was changed.
+        ``quick`` starts from the copy ``save(path, quick=True)`` left beside it, if it fits: fast
+        for an old world, but whoever could write that file is trusted."""
+        if not quick:
+            return cls(persistence.load(path))
+        world, log = persistence.resume(path)
+        sim = cls(world)
+        sim._log = log
+        return sim
 
-    def save(self, path: str | Path) -> Path:
-        return persistence.save(self.world, path)
+    def save(self, path: str | Path, *, quick: bool = False) -> Path:
+        """Write a save. ``quick`` also leaves a copy of the world beside it, ending in
+        ``.snapshot``, for ``load(path, quick=True)``."""
+        saved = persistence.save(self.world, path)
+        if quick:
+            self.save_snapshot(path)
+        return saved
+
+    def save_snapshot(self, path: str | Path) -> None:
+        """Leave a copy of the world as it is now beside the save at ``path``."""
+        self._events()
+        assert self._log is not None
+        snapshot.write(Path(path), self.world, self._log)
 
     def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
         """A self-replaying bug report: this run's save, plus what you saw as a checkable
@@ -94,7 +124,9 @@ class Simulation:
     def config(self) -> ScenarioConfig:
         """The scenario's rules as a player sees them: the shock schedule is left out (#93), so a
         player can't buy ahead of a disaster nobody in town could know about. ``shocks()`` lists
-        the ones that have started. The full config is ``world.config``."""
+        the ones that have started. The full config is ``world.config``, and
+        ``world.original`` is the one it began with, before any votes on its rules. Start another
+        run from that one: a changed one may not load."""
         return dataclasses.replace(self.world.config, shocks=())
 
     def shocks(self) -> list[dict[str, Any]]:
@@ -107,6 +139,7 @@ class Simulation:
                 "site": str(s.site) if s.site else None,
                 "started": s.start,
                 "ended": s.end if s.end <= self.day else None,
+                **({"good": str(s.good)} if s.good else {}),
             }
             for s in self.world.modifiers.shocks
             if s.start <= self.day
@@ -123,6 +156,11 @@ class Simulation:
             raise ValueError("Days must be non-negative")
 
         for _ in range(days):
+            for action, args in steering.due(
+                self.world
+            ):  # here, so events() sees each as an action
+                with contextlib.suppress(ActionError):  # the budget or the limits say no
+                    self.act(action, **args)
             log = self._following()
             self.world.step()
             if log is not None:
@@ -177,15 +215,84 @@ class Simulation:
         checks.rebuild(self.world, watch)
         return logs[0]
 
+    # --- several players -------------------------------------------------------------------------
+
+    def join(self, player_id: str, *, with_role: bool = False) -> Seat:
+        """Add a player to a world with ``[players]`` (docs/SHARED_WORLDS.md) and get their seat.
+        ``with_role`` allows an id that ``[steering]`` gives a part to."""
+        self.act("join", player_id=player_id, **({"with_role": True} if with_role else {}))
+        return Seat(self, player_id)
+
+    def seat(self, player_id: str) -> Seat:
+        """The seat of somebody who has joined."""
+        if player_id not in self.world.players:
+            raise UnknownIdError(f"unknown player {player_id!r}")
+        return Seat(self, player_id)
+
+    def players(self) -> list[dict[str, Any]]:
+        """Everyone who has joined. Empty in a solo world. A seat's list leaves out when each was
+        ``last_seen``, because it would tell who had just voted or traded."""
+        world = self.world
+        out = []
+        for p in world.players.values():
+            me = players.account(p.id)
+            post = posts.held_by(world, me)
+            out.append(
+                {
+                    "id": p.id,
+                    "joined": p.joined,
+                    "last_seen": p.last_seen,
+                    "reputation": {g.id: g.reputation.get(me, 0) for g in world.guilds.values()},
+                    "may_hold": players.job_limit(world, me),
+                    "accepted": self._accepted(me),
+                    **({"in_town": not p.away} if world.config.traders is not None else {}),
+                    "post": post.id if post else None,
+                    "institutions": [i.id for i in world.institutions.values() if i.founder == me],
+                    "guilds": [g.id for g in world.guilds.values() if g.founder == me],
+                }
+            )
+        return out
+
+    def _accepted(self, account: str) -> list[str]:
+        return [c.id for c in self.contracts("accepted") if c.accepted_by == account]
+
+    @property
+    def _me(self) -> str:
+        """The account of the player whose view this is."""
+        if self.world.shared:
+            raise ActionError("several people share this world, so say who: sim.seat(player_id)")
+        return PLAYER
+
+    @property
+    def _id(self) -> str | None:
+        return None
+
     # --- player actions -------------------------------------------------------------------------
 
     def act(self, action: str, **args: Any) -> Any:
-        """Take a player action by name. The methods below are the same thing, one per action."""
+        """Take a player action by name. The methods below are the same thing, one per action. In a
+        world that several people share, this is whoever runs it: see ``join``."""
+        return self._act(None, action, args)
+
+    def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
+        if "player" in args:  # or somebody could act as another player
+            raise ActionError("an action has no argument called 'player'")
+        if action in ROAD_ACTIONS:  # or goods could arrive that no town had sent
+            raise ActionError(f"only the realm this town belongs to does that ({action})")
+        if action in harbour.LETTERS:  # or goods could arrive that no partner had sent
+            raise ActionError(f"only a partner's signed letter does that ({action})")
+        return self._apply(player, action, args)
+
+    def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
         log = self._following()
-        result = apply_action(self.world, action, **args)
+        result = apply_action(self.world, action, player=player, **args)
         if log is not None:
             log.observe(self.world)
         return result
+
+    def ready(self) -> None:
+        """In a shared world: this player is done for today. It counts as being there."""
+        self.act("ready")
 
     def accept(self, contract_id: str) -> str:
         return self.act("accept", contract_id=contract_id)
@@ -196,6 +303,11 @@ class Simulation:
     def sell(self, good: str, qty: int) -> int:
         return self.act("sell", good=good, qty=qty)
 
+    def give(self, to: str, what: str, qty: int) -> int:
+        """In a shared world with ``may_give``: give another player coin (``what="coin"``) or a
+        good. You must still hold the coin you started with afterwards (docs/SHARED_WORLDS.md)."""
+        return self.act("give", to=to, what=what, qty=qty)
+
     def caravan(self, good: str, qty: int) -> int:
         return self.act("caravan", good=good, qty=qty)
 
@@ -205,8 +317,41 @@ class Simulation:
     def abandon(self, contract_id: str) -> str:
         return self.act("abandon", contract_id=contract_id)
 
+    def guard(self, contract_id: str, hands: int) -> int:
+        """On a guard job, lead this many armed hands from today. Returns how many can set out."""
+        return self.act("guard", contract_id=contract_id, hands=hands)
+
+    def look_into(self, contract_id: str, lead: str) -> Any:
+        """On an investigation, follow one lead: "trade", "hunger", "market", "tools" or "name". One
+        a day, and each takes a share off the pay. Returns what is true of the thief."""
+        return self.act("look_into", contract_id=contract_id, lead=lead)
+
+    def accuse(self, contract_id: str, npc_id: str) -> bool:
+        """End an investigation by naming one of its ``suspects``. Returns whether it was them."""
+        return self.act("accuse", contract_id=contract_id, npc_id=npc_id)
+
+    def propose_toll(self, contract_id: str, toll: int) -> dict[str, bool]:
+        """On a truce job, name a toll in coin a day, once a day. Returns whether the ``crew`` and
+        the ``owners`` would live with it. If both would, the truce begins."""
+        return self.act("propose_toll", contract_id=contract_id, toll=toll)
+
+    def suspects(self, contract_id: str) -> list[dict[str, Any]]:
+        """Whom an investigation hasn't ruled out yet, with what each lead would say of them. Empty
+        once it's closed, and for other jobs."""
+        c = self.contract(contract_id)
+        if c.kind is not ContractKind.INVESTIGATE or not c.live:
+            return []
+        left = cases.suspects(self.world, c)
+        return [{"id": p, "full_name": self.world.npcs[p].name, **f} for p, f in left.items()]
+
     def shock(
-        self, effect: str, factor: float, duration: int, name: str, site: str | None = None
+        self,
+        effect: str,
+        factor: float,
+        duration: int,
+        name: str,
+        site: str | None = None,
+        good: str | None = None,
     ) -> str:
         return self.act(
             "shock",
@@ -215,23 +360,107 @@ class Simulation:
             duration=duration,
             name=name,
             site=site,
+            **({"good": good} if good is not None else {}),
         )
 
     def found(self, institution_id: str, charter: dict[str, Any]) -> str:
         """Start a bank, court, university or mixture of them (docs/INSTITUTIONS.md)."""
-        return self.act("found", institution_id=institution_id, charter=dict(charter))
+        return self.act("found", institution_id=institution_id, charter=charter)
+
+    def found_guild(self, guild_id: str, charter: dict[str, Any]) -> str:
+        """Start a guild of your own (docs/GUILDS.md). ``guild(guild_id)`` shows how it's doing."""
+        return self.act("found_guild", guild_id=guild_id, charter=charter)
+
+    def run_guild(self, guild_id: str, **terms: Any) -> str:
+        """Change your guild's ``dues_rate`` or what it offers, from today."""
+        return self.act("run_guild", guild_id=guild_id, **terms)
+
+    def close_guild(self, guild_id: str) -> str:
+        """Close your guild. You get back at most what you put in."""
+        return self.act("close_guild", guild_id=guild_id)
 
     def support(self, institution_id: str, coin: int) -> str:
         return self.act("support", institution_id=institution_id, coin=coin)
+
+    def rescue(self, appeal_id: str, coin: int) -> int:
+        """Answer an appeal, in full or in part. Returns the coin it still needs."""
+        return self.act("rescue", appeal_id=appeal_id, coin=coin)
 
     def close(self, institution_id: str) -> str:
         return self.act("close", institution_id=institution_id)
 
     # --- the story desk -------------------------------------------------------------------------
 
-    def press(self, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
-        """As the storyteller, start a pressure today (docs/STORY_DESK.md)."""
-        return self.act("press", pressure=pressure, days=days, why=why, strength=strength)
+    def press(
+        self,
+        pressure: str,
+        days: int,
+        why: str,
+        strength: float = 1.0,
+        *,
+        by: str | None = None,
+        check: dict[str, Any] | None = None,
+    ) -> str:
+        """As the storyteller, start a pressure today (docs/STORY_DESK.md). In a world with
+        ``[steering]``, ``by`` says who is asking. ``check`` is a game master's d20 check:
+        ``{"attempt": "...", "difficulty": 15, "modifier": 4}`` (docs/STEERING.md)."""
+        extra = {k: v for k, v in (("by", by), ("check", check)) if v is not None}
+        return self.act("press", pressure=pressure, days=days, why=why, strength=strength, **extra)
+
+    def propose(self, by: str, pressure: str, days: int, why: str, strength: float = 1.0) -> str:
+        """Put a pressure to the vote; returns the proposal's id. If it carries, it starts by
+        itself on the day voting closes, as far as the budget allows (docs/STEERING.md)."""
+        return self.act("propose", by=by, pressure=pressure, days=days, why=why, strength=strength)
+
+    def propose_rule(
+        self,
+        by: str,
+        rule: str,
+        value: Any,
+        why: str,
+        aim: dict[str, Any] | None = None,
+        days: int | None = None,
+    ) -> str:
+        """Ask for one of the world's rules to change, such as ``town.market_tax``, where
+        ``[steering.vote.rules]`` allows it; returns the proposal's id. If it carries, it holds from
+        when the day voting closes runs (docs/STEERING.md).
+        An ``aim`` and ``days`` make it a law that ends by itself and is judged on its aim."""
+        extra = {k: v for k, v in (("aim", aim), ("days", days)) if v is not None}
+        return self.act("propose_rule", by=by, rule=rule, value=value, why=why, **extra)
+
+    def law_effect(self, proposal: str) -> laws.LawEffect:
+        """Whether a law with an aim made the difference: the run replayed with and without it,
+        several times each. Seven replays up to the day it ended, so it can take seconds. Raises
+        ``NotReplayable`` like ``verify``."""
+        self._no_letters()
+        self._replayed()
+        try:
+            return laws.effect(self.world, proposal)
+        except ConfigError as exc:
+            raise ActionError(str(exc)) from exc
+
+    def vote(self, by: str, proposal: str, yes: bool) -> str:
+        return self.act("vote", by=by, proposal=proposal, yes=yes)
+
+    def steering(self) -> dict[str, Any]:
+        """Who decides what happens to this world: in words, as rules, and every vote so far.
+        Safe to show players. A proposal says how long its pressure would last, so in a world
+        that votes everyone knows that beforehand."""
+        rules = self.world.config.steering
+        return {
+            "who": steering.describe(self.world),
+            "rules": steering.steering_dict(rules) if rules else {},
+            "proposals": steering.proposals(self.world),
+            "rules_by_vote": steering.rules_by_vote(self.world),
+            "rights": steering.rights(self.world),
+            "rule_changes": steering.rule_record(self.world),
+            "laws": laws.laws(self.world),
+        }
+
+    def promise(self, today: date | None = None) -> dict[str, Any]:
+        """What this world's players are owed if whoever runs it stops, in words and as settings,
+        and how that stands on the real day ``today`` (docs/OUTLIVING.md). Safe to show players."""
+        return dict(promise.public(self.world, today or promise.today()))
 
     def play(self, plan: desk.StoryPlan, days: int) -> list[desk.PlannedPress]:
         """Run ``days`` days, starting each of ``plan``'s pressures on its day (counted from the
@@ -245,7 +474,14 @@ class Simulation:
                 break
             self.step(p.day - self.day)
             try:
-                self.press(p.pressure, p.days, p.why, p.strength)
+                self.press(
+                    p.pressure,
+                    p.days,
+                    p.why,
+                    p.strength,
+                    by=plan.by,
+                    check=dict(p.check) if p.check is not None else None,
+                )
             except ActionError as exc:
                 raise ActionError(f"{plan.name}, day {p.day}: {exc}") from exc
         self.step(end - self.day)
@@ -261,6 +497,7 @@ class Simulation:
         days people spent hungry. It covers what evidence chains can't, such as trouble long after
         a pressure ended. It's one pair of runs, and small changes move quests around, so read
         large differences, not small ones. Raises ``NotReplayable`` like ``verify``."""
+        self._no_letters()
         self._replayed()
         twin, lost_actions = checks.without_story(self.world)
 
@@ -297,6 +534,7 @@ class Simulation:
                     "name": p.name,
                     "days": list(p.days),
                     "points_a_day": desk.cost(self.world, p, 1),
+                    "most_points": desk.cost(self.world, p, p.days[1]),
                 }
                 for pid, p in rules.pressures.items()
             },
@@ -322,18 +560,68 @@ class Simulation:
                 "founder": inst.founder,
                 "standing": str(inst.standing),
                 "staff": [self.world.npcs[n].name for n in inst.staff],
+                "title": inst.charter.staff.title,
+                "seats": inst.charter.staff.seats,
+                "player_has_post": inst.desk is not None
+                and (self._id is None or inst.desk.holder == self._me),
+                **(
+                    {"post_holder": players.id_of(inst.desk.holder) if inst.desk else None}
+                    if self.world.shared
+                    else {}
+                ),
                 "cash": inst_kit.cash(self.world, inst),
                 "owed_to_customers": inst.owed,
                 "lent_out": inst.lent_out,
+                "members": len(inst.members),
+                "readers": len({n for s in inst.stories.values() for n in s.readers}),
                 "books": dataclasses.asdict(books) if books else None,
             }
         return out
+
+    def take_post(self, institution_id: str) -> str:
+        """Take a seat at an institution, such as judge. Returns the job's title."""
+        return self.act("take_post", institution_id=institution_id)
+
+    def leave_post(self) -> str:
+        """Give the seat back to the deputy."""
+        return self.act("leave_post")
+
+    def agenda(self) -> list[dict[str, Any]]:
+        """What is waiting today in the post the player holds: the facts, the choices and what the
+        usual rule would do, and what the player has ``decided`` so far. Empty without a post."""
+        inst = posts.held_by(self.world, self._me)
+        if inst is None:
+            return []
+        assert inst.desk is not None
+        made = inst.desk.decisions
+        return [
+            {
+                **dataclasses.asdict(q),
+                "name": self.world.npcs[q.person].name if q.person else None,
+                "decided": dataclasses.asdict(made[q.id]) if q.id in made else None,
+            }
+            for q in posts.agenda(self.world, inst)
+        ]
+
+    def decide(
+        self, question: str, choice: str, pay_now: int | None = None, days: int | None = None
+    ) -> str:
+        """Decide something on today's ``agenda``. Anything left is done by the usual rule."""
+        return self.act("decide", question=question, choice=choice, pay_now=pay_now, days=days)
+
+    def post_record(self, institution_id: str) -> checks.PostRecord:
+        """How the player's decisions there turned out, beside a replay where the usual rule
+        decided. It's one pair of runs, so it shows what happened, not how good a rule is."""
+        self._no_letters()
+        self._institution(institution_id)
+        return checks.without_decisions(self.world, institution_id, self._id)
 
     def institution_news(self, institution_id: str | None = None) -> list[str]:
         """What happened at the institutions, oldest first, as sentences."""
         if institution_id is not None:
             self._institution(institution_id)
-        names = {PLAYER: "The player", **self.world.display_names()}
+        here = {players.account(p): p for p in self.world.players}
+        names = {PLAYER: "The player", **here, **self.world.display_names()}
         return [
             e.render(names)
             for e in self.world.institution_events
@@ -349,6 +637,39 @@ class Simulation:
         """Re-measure every number in ``why_failed`` from the books; ``[]`` means they hold."""
         why = self._institution(institution_id).why
         return verify_chain(self.world, why, why[-1].tick) if why else []
+
+    def appeals(self, status: str | None = None) -> list[Appeal]:
+        """Calls for help from institutions in trouble, oldest first."""
+        found = self.world.appeals.values()
+        return [a for a in found if status is None or a.status is AppealStatus(status)]
+
+    def explain_appeal(self, appeal_id: str) -> list[str]:
+        """Why an institution is asking, root causes first."""
+        return [e.render(self.world.display_names()) for e in self._appeal(appeal_id).why]
+
+    def verify_appeal(self, appeal_id: str) -> list[str]:
+        """Re-measure every number in ``explain_appeal``; ``[]`` means they hold."""
+        why = self._appeal(appeal_id).why
+        return verify_chain(self.world, why, why[-1].tick)
+
+    def helped(self, institution_id: str) -> int:
+        """Coin the player has put into an institution, in rescues and gifts. In a shared world, a
+        seat counts its own player's coin and the simulation counts everybody's."""
+        self._institution(institution_id)
+        return checks.help_given(self.world, institution_id, self._id)
+
+    def without_help(self, institution_id: str) -> checks.WithoutHelp:
+        """What would have happened to an institution by today without the player's coin."""
+        self._no_letters()
+        self._institution(institution_id)
+        self._replayed()
+        return checks.without_help(self.world, institution_id, self._id)
+
+    def _appeal(self, appeal_id: str) -> Appeal:
+        try:
+            return self.world.appeals[appeal_id]
+        except KeyError:
+            raise UnknownIdError(f"unknown appeal {appeal_id!r}") from None
 
     def _institution(self, institution_id: str) -> inst_kit.Institution:
         try:
@@ -368,6 +689,11 @@ class Simulation:
         except KeyError:
             raise UnknownIdError(f"unknown contract {contract_id!r}") from None
 
+    def tales(self, limit: int = 10) -> list[Tale]:
+        """The most dramatic true stories so far, ranked by the days people had a quest
+        open for them, each told from its quests' own records (``questless.tales``)."""
+        return tales(self.world, limit)
+
     def summarise(self, contract_id: str) -> str:
         """The quest in one short paragraph: root cause, key effect, who pays for what."""
         return summarise(self.world, self.contract(contract_id))
@@ -378,7 +704,9 @@ class Simulation:
 
     def quote(self, contract_id: str) -> Quote | None:
         """Estimated profit if you sourced this contract the cheapest feasible way today."""
-        return quote_contract(self.world, self.contract(contract_id))
+        # Whoever runs a shared world sees what it would earn somebody with nothing in hand.
+        holder = NEWCOMERS if self.world.shared and self._id is None else self._me
+        return quote_contract(self.world, self.contract(contract_id), holder)
 
     def verify(self, contract_id: str) -> list[str]:
         """Check a contract's provenance; [] means it holds. Re-measures every recorded number,
@@ -405,6 +733,7 @@ class Simulation:
         """Counterfactual check of the shocks a contract cites: replay without each (and without
         all of them together) and report whether the same need posts within ``window`` days.
         Raises ``NotReplayable`` if this world can't be replayed."""
+        self._no_letters()
         contract = self.contract(contract_id)
         return checks.but_for(self.world, contract, window, twin=self._replayed())
 
@@ -414,12 +743,20 @@ class Simulation:
         tested, and ``[]`` means none had. The first call replays the run several times: 2 to 3
         seconds for 120 days with one shock, more with several. Later calls share the replays.
         Raises ``NotReplayable`` if this world can't be replayed."""
+        self._no_letters()
         contract = self.contract(contract_id)
         self._replayed()
         key = self.world.state_hash()
         if self._tester is None or self._tester[0] != key:
             self._tester = (key, CauseTester(self.world, replayed=True))
         return self._tester[1].test(contract)
+
+    def _no_letters(self) -> None:
+        """What-if replays leave something out and keep the rest. A partner world would have written
+        other letters, so the answer would be wrong."""
+        port = self.world.port
+        if port is not None and any(link.number for link in port.links.values()):
+            raise ActionError("what-if replays don't work once a world trades with another")
 
     def _replayed(self) -> World:
         # Keyed by the state hash (well under a millisecond), not the tick: a world changed
@@ -447,16 +784,32 @@ class Simulation:
     # --- inspection -----------------------------------------------------------------------------
 
     def player(self) -> dict[str, Any]:
-        ledger = self.world.ledger
+        ledger, me = self.world.ledger, self._me
         return {
-            "coin": ledger.balance(PLAYER, Asset.COIN),
-            "goods": {str(g): q for g in self.world.goods if (q := ledger.balance(PLAYER, g))},
-            "reputation": {g.id: g.reputation.get(PLAYER, 0) for g in self.world.guilds.values()},
+            "coin": ledger.balance(me, Asset.COIN),
+            "goods": {str(g): q for g in self.world.goods if (q := ledger.balance(me, g))},
+            "reputation": {g.id: g.reputation.get(me, 0) for g in self.world.guilds.values()},
             "caravans": [
-                {"arrives": t, "good": g, "qty": q} for t, g, q in self.world.pending_caravans
+                {"arrives": t, "good": g, "qty": q}
+                for t, g, q, owner in self.world.pending_caravans
+                if owner == me
             ],
-            "accepted": [c.id for c in self.contracts("accepted")],
+            "accepted": self._accepted(me),
+            **({"id": self._id, "may_hold": players.job_limit(self.world, me)} if self._id else {}),
+            **({"may_give": max(players.spare(self.world, me), 0)} if self._may_give() else {}),
         }
+
+    def _may_give(self) -> bool:
+        rules = self.world.config.players
+        return self._id is not None and rules is not None and rules.may_give
+
+    def port(self) -> dict[str, Any]:
+        """The world's port: its limits, how far the price brake is on for each good, and how every
+        link to another world stands (docs/LINKED_WORLDS.md). Safe to show players."""
+        try:
+            return harbour.status(self.world)
+        except ConfigError as exc:
+            raise ActionError(str(exc)) from exc
 
     def prices(self) -> dict[str, float]:
         return {str(g): round(p, 2) for g, p in self.world.prices.items()}
@@ -468,7 +821,9 @@ class Simulation:
             raise UnknownIdError(f"unknown npc {npc_id!r}") from None
 
         ledger = self.world.ledger
-        return {
+        # Where people steal, whose cupboard filled up overnight would give the thief away.
+        hidden = self.world.config.theft is not None
+        seen = {
             "id": n.id,
             "name": n.name,
             "profession": str(n.profession),
@@ -486,6 +841,7 @@ class Simulation:
             "traits": dataclasses.asdict(n.traits),
             "needs": {str(g): d for g, d in n.unmet_streak.items()},
         }
+        return {k: None if hidden and k in _PRIVATE else v for k, v in seen.items()}
 
     def guild(self, guild_id: str) -> dict[str, Any]:
         try:
@@ -499,6 +855,15 @@ class Simulation:
             "members": len(g.members),
             "treasury": self.world.ledger.balance(g.account, Asset.COIN),
             "reserve": g.policy.reserve,
+            "founder": g.founder,
+            "is_open": g.is_open,
+            "professions": [str(p) for p in founded.trades(self.world, g)],
+            "terms": {
+                "dues_rate": g.dues_rate,
+                **{k: getattr(g.policy, k) for k in GUILD_TERMS},
+            },
+            "joined": g.joined,
+            "left": g.left,
             "reputation": dict(g.reputation),
         }
 
@@ -525,5 +890,64 @@ class Simulation:
             "suppressed": dict(suppressed),
             "hungry_npcs": self.world.stats[-1].hungry_npcs if self.world.stats else 0,
             "prices": self.prices(),
+            **({"quiet": True} if self.world.quiet else {}),  # runs by habit, nobody near
             "state_hash": self.world.state_hash(),
         }
+
+
+class Seat(Simulation):
+    """A shared world as one player sees it (``Simulation.join``). It has a simulation's methods:
+    actions are theirs, and ``player()``, ``agenda()``, ``quote()`` and ``events()`` show what
+    belongs to them. Moving time and anything else about running the world is refused."""
+
+    def __init__(self, sim: Simulation, player_id: str) -> None:
+        self._sim, self._player_id = sim, player_id
+        self.world = sim.world
+
+    @property
+    def _me(self) -> str:
+        return players.account(self._player_id)
+
+    @property
+    def _id(self) -> str:
+        return self._player_id
+
+    def act(self, action: str, **args: Any) -> Any:
+        return self._sim._act(self._player_id, action, args)
+
+    def events(self, since: int = 0) -> list[dict[str, Any]]:
+        """What this player may know has happened: other people's trades are left out, and the
+        numbering is their own."""
+        return copy.deepcopy(visible(self._sim._events(), self._player_id)[max(since, 0) :])
+
+    def event_count(self) -> int:
+        return len(visible(self._sim._events(), self._player_id))
+
+    def _replayed(self) -> World:
+        return self._sim._replayed()  # everybody shares one replay
+
+    def tested_causes(self, contract_id: str) -> list[TestedCause]:
+        return self._sim.tested_causes(contract_id)
+
+    def players(self) -> list[dict[str, Any]]:
+        return [{k: v for k, v in p.items() if k != "last_seen"} for p in super().players()]
+
+    def step(self, days: int = 1) -> list[str]:
+        raise ActionError("only whoever runs this world can move time")
+
+    def seat(self, player_id: str) -> Seat:
+        raise ActionError("only whoever runs this world can hand out seats")
+
+    def save(self, path: str | Path, *, quick: bool = False) -> Path:
+        raise ActionError(
+            "only whoever runs this world can save it: a save holds what everyone did"
+        )
+
+    def save_snapshot(self, path: str | Path) -> None:
+        self.save(path)
+
+    def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
+        raise ActionError("only whoever runs this world can report it: a report holds the save")
+
+    def story_desk(self) -> dict[str, Any]:
+        raise ActionError("only whoever runs this world can see the storyteller's points")

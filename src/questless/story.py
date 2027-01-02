@@ -4,13 +4,16 @@
 
 A world's ``[story]`` table publishes what a storyteller may do: a budget of points, and a list of
 pressures such as a hard winter. Using one (the ``press`` action) starts an ordinary shock, so it
-only changes how much a place produces or the roads carry. Coin, goods, prices, characters and
+only changes how much a place produces, how much the roads carry, or how much of something people
+try to keep because of what they heard. Coin, goods, prices, characters and
 quests are out of the storyteller's reach, and nobody can change or withdraw a pressure once it
 has begun. What follows is up to the world and its players.
 
 The price of a pressure is worked out, not chosen: one point is one place at a standstill for one
 day. Half a farm harvest lost for 20 days costs 10 points. The road counts once for every place
 whose goods travel on it, and stopping the place the haulers work from stops the road too.
+A rumour costs a point for each day's use of the good that people try to put by, but never more than
+stopping everyone who makes it for as long as the rumour runs.
 
 Every use is an entry in the action log, with the storyteller's reason, so a run with a storyteller
 replays exactly like any other. A *story plan* is a file of such uses, kept apart from the world so
@@ -21,16 +24,20 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from questless.config import (
     ConfigError,
+    NeedsConfig,
     ProfessionConfig,
     ShockEffect,
+    TraitRanges,
     _at_least,
+    _check_hoarding,
     _enum,
+    _good,
     _int_range,
     _keys,
     _name,
@@ -38,14 +45,21 @@ from questless.config import (
     _number,
     _one_of,
     _pos_int,
+    usual_stock,
 )
 from questless.sim.entities import Profession, Role, Site
-from questless.sim.shocks import STORYTELLER, Shock
+from questless.sim.ledger import Asset
+from questless.sim.market import anyone_wants_more
+from questless.sim.shocks import Shock
 
 if TYPE_CHECKING:
     from questless.sim.world import World
+    from questless.steering import Roll
 
 LONGEST_REASON = 200  # characters
+# Days. A rumour is priced by the hoard it asks for, but while it runs people also put money aside
+# for that hoard and buy less of everything else, which the price leaves out.
+LONGEST_RUMOUR = 20
 
 
 @dataclass(frozen=True)
@@ -54,9 +68,12 @@ class Pressure:
 
     name: str  # "Hard winter": what quests and reports call it
     effect: ShockEffect
-    factor: float  # what is left of output or road capacity; above 1 is a boon
+    # What is left of output or road capacity (above 1 is a boon). For hoarding, how many times
+    # their usual stock people try to keep.
+    factor: float
     days: tuple[int, int]  # shortest and longest it may last
     site: Site | None = None
+    good: Asset | None = None  # what people hoard, for HOARDING
 
 
 @dataclass(frozen=True)
@@ -79,6 +96,11 @@ class Pressed:
     points: float
     why: str
     shock: int  # index in world.modifiers.shocks
+    # Who decided on it, in a world that says who steers it (questless.steering).
+    how: str | None = None
+    by: str | None = None
+    proposal: str | None = None
+    roll: Roll | None = None
 
 
 @dataclass(frozen=True)
@@ -88,19 +110,26 @@ class PlannedPress:
     days: int
     strength: float
     why: str
+    check: Mapping[str, Any] | None = None  # a campaign's d20 check, as ``press`` takes it
 
 
 @dataclass(frozen=True)
 class StoryPlan:
     name: str
     presses: tuple[PlannedPress, ...]  # in day order
+    by: str | None = None  # whose plan it is, for a world with [steering]
 
 
 # --- reading ------------------------------------------------------------------------------------
 
 
 def parse_story(
-    table: Any, professions: Mapping[Profession, ProfessionConfig], sites: tuple[Site, ...]
+    table: Any,
+    professions: Mapping[Profession, ProfessionConfig],
+    sites: tuple[Site, ...],
+    needs: NeedsConfig,
+    goods: Mapping[Asset, Any],
+    traits: TraitRanges,
 ) -> StoryConfig:
     _keys(
         table,
@@ -119,7 +148,7 @@ def parse_story(
         at_once=_pos_int(table.get("at_once", 1), "story.at_once"),
         pressures={
             _name(pid, "story.pressures"): _pressure(
-                p, f"story.pressures.{pid}", professions, sites
+                p, f"story.pressures.{pid}", professions, sites, needs, goods, traits
             )
             for pid, p in raw.items()
         },
@@ -131,8 +160,11 @@ def _pressure(
     where: str,
     professions: Mapping[Profession, ProfessionConfig],
     sites: tuple[Site, ...],
+    needs: NeedsConfig,
+    goods: Mapping[Asset, Any],
+    traits: TraitRanges,
 ) -> Pressure:
-    _keys(table, where, required={"name", "effect", "factor", "days"}, optional={"site"})
+    _keys(table, where, required={"name", "effect", "factor", "days"}, optional={"site", "good"})
     effect = _enum(ShockEffect, table["effect"], f"{where}.effect")
     factor = _at_least(table["factor"], 0.0, f"{where}.factor")
     if factor == 1:
@@ -144,21 +176,31 @@ def _pressure(
         site = Site(_one_of(table["site"], sites, f"{where}.site"))
         # A pressure nobody can feel would spend points and be reported as if it had mattered.
         if not any(
-            pc.site is site and pc.count and (pc.output or pc.recipes or pc.role is Role.HAULER)
+            pc.site is site
+            and pc.count
+            and (pc.output or pc.recipes or (pc.role is Role.HAULER and _road_sites(professions)))
             for pc in professions.values()
         ):
             raise ConfigError(f"{where}.site: nobody makes or hauls anything at {site}")
+    elif effect is ShockEffect.HOARDING:
+        if "site" in table:
+            site = Site(_one_of(table["site"], sites, f"{where}.site"))  # refused just below
     elif "site" in table:
         raise ConfigError(f"{where}.site: a transport_capacity pressure affects every road")
     elif not _road_sites(professions):
         raise ConfigError(f"{where}: nothing in this world travels by road")
-    return Pressure(
+    pressure = Pressure(
         name=_text(table["name"], f"{where}.name", 60),
         effect=effect,
         factor=factor,
         days=_int_range(table["days"], f"{where}.days", 1),
         site=site,
+        good=_good(table["good"], f"{where}.good", goods) if "good" in table else None,
     )
+    _check_hoarding(pressure, where, professions, needs, traits)
+    if pressure.good is not None and pressure.days[1] > LONGEST_RUMOUR:
+        raise ConfigError(f"{where}.days: a rumour may last at most {LONGEST_RUMOUR} days")
+    return pressure
 
 
 def _text(value: Any, where: str, longest: int) -> str:
@@ -176,6 +218,8 @@ def story_dict(story: StoryConfig) -> dict[str, Any]:
         d = {"name": p.name, "effect": str(p.effect), "factor": p.factor, "days": list(p.days)}
         if p.site is not None:
             d["site"] = str(p.site)
+        if p.good is not None:
+            d["good"] = str(p.good)
         pressures[pid] = d
     return {
         "budget": story.budget,
@@ -201,13 +245,13 @@ def load_plan(path: str | Path) -> StoryPlan:
 
 
 def _plan(data: Mapping[str, Any]) -> StoryPlan:
-    _keys(data, "story plan", required={"name", "press"})
+    _keys(data, "story plan", required={"name", "press"}, optional={"by"})
     if not isinstance(data["press"], list):
         raise ConfigError("press: expected an array of tables ([[press]])")
     presses = []
     for i, p in enumerate(data["press"]):
         where = f"press[{i}]"
-        _keys(p, where, required={"day", "pressure", "days", "why"}, optional={"strength"})
+        _keys(p, where, required={"day", "pressure", "days", "why"}, optional={"strength", "check"})
         presses.append(
             PlannedPress(
                 day=_nonneg_int(p["day"], f"{where}.day"),
@@ -215,17 +259,23 @@ def _plan(data: Mapping[str, Any]) -> StoryPlan:
                 days=_pos_int(p["days"], f"{where}.days"),
                 strength=_strength(p.get("strength", 1.0), f"{where}.strength"),
                 why=_text(p["why"], f"{where}.why", LONGEST_REASON),
+                check=p.get("check"),
             )
         )
-    return StoryPlan(_text(data["name"], "name", 60), tuple(sorted(presses, key=lambda p: p.day)))
+    return StoryPlan(
+        _text(data["name"], "name", 60),
+        tuple(sorted(presses, key=lambda p: p.day)),
+        by=_text(data["by"], "by", 60) if "by" in data else None,
+    )
 
 
 # --- the desk -----------------------------------------------------------------------------------
 
 
-def press(world: World, pressure: str, days: int, why: str, strength: float = 1.0) -> Pressed:
-    """Start a pressure today. Raises ``ConfigError`` before changing anything when the world's
-    ``[story]`` rules don't allow it."""
+def check_request(
+    world: World, pressure: Any, days: Any, strength: Any, why: Any
+) -> tuple[Pressure, int, float, str]:
+    """Hold a request against the published list. Raises ``ConfigError`` if it isn't on it."""
     story = world.config.story
     if story is None:
         raise ConfigError("this world has no story desk (its scenario needs a [story] table)")
@@ -238,28 +288,72 @@ def press(world: World, pressure: str, days: int, why: str, strength: float = 1.
         raise ConfigError(f"{p.name} may last {shortest} to {longest} days")
     strength = _strength(strength, "strength")
     why = _text(why, "why", LONGEST_REASON)
+    if cost(world, p, days, strength) <= 0:
+        raise ConfigError("that is too weak to change anything")
+    return p, days, strength, why
+
+
+def press(
+    world: World,
+    pressure: str,
+    days: int,
+    why: str,
+    strength: float = 1.0,
+    *,
+    by: str | None = None,
+    proposal: str | None = None,
+    check: Mapping[str, Any] | None = None,
+) -> Pressed:
+    """Start a pressure today. Raises ``ConfigError`` before changing anything when the world's
+    ``[story]`` or ``[steering]`` rules don't allow it. ``check`` can only lower the strength, so
+    the full price has to be in hand before the dice are rolled."""
+    from questless.steering import authorise
+
+    p, days, strength, why = check_request(world, pressure, days, strength, why)
+    grant = authorise(world, pressure, days, strength, why, by=by, proposal=proposal, check=check)
+    story = world.config.story
+    assert story is not None  # check_request made sure
     running = [q for q in world.pressures if world.tick < q.tick + q.days]
     if any(q.pressure == pressure for q in running):  # together they'd pass its full strength
         raise ConfigError(f"{p.name} is already running")
     if len(running) >= story.at_once:
         raise ConfigError(f"{len(running)} already running, the most this world allows at once")
     points = cost(world, p, days, strength)
-    if points <= 0:
-        raise ConfigError("that is too weak to change anything")
     if points > (left := balance(world)) + 1e-9:
+        if grant.how == "anyone":  # a player is asking; the points left give away hidden lengths
+            raise ConfigError("this world can't afford that today")
         raise ConfigError(f"that costs {points:g} points and {left:g} are left")
+    if p.good is not None:  # asked before any roll, which may leave nothing of a rumour
+        now = world.modifiers.hoarding(p.good, world.tick)  # another rumour may be running
+        full = round(1 - strength * (1 - p.factor), 6)
+        if not anyone_wants_more(world, p.good, full, than=now):
+            raise ConfigError("that is too weak to change what anyone wants today")
+    strength = grant.strength
+    points = max(cost(world, p, days, strength), 0.01)  # softened, but never free
     factor = round(1 - strength * (1 - p.factor), 6)
     index = len(world.modifiers.shocks)
     end = world.tick + days
-    world.modifiers.add(Shock(p.name, p.effect, world.tick, end, factor, p.site, STORYTELLER))
+    world.modifiers.add(
+        Shock(p.name, p.effect, world.tick, end, factor, p.site, grant.source, p.good)
+    )
     pressed = Pressed(world.tick, pressure, days, strength, points, why, index)
+    if world.config.steering is not None:
+        pressed = replace(
+            pressed, how=grant.how, by=grant.by, proposal=grant.proposal, roll=grant.roll
+        )
     world.pressures.append(pressed)
     return pressed
 
 
 def cost(world: World, p: Pressure, days: int, strength: float = 1.0) -> float:
-    """Points: the share of output lost (or gained), times days, times the places affected."""
+    """Points: the share of output lost (or gained), times days, times the places affected. For
+    hoarding, the days' use of the good that people try to put by, or ``days`` if that is less."""
     professions = world.config.professions
+    if p.good is not None:
+        shortest, longest = world.config.traits.stock_days
+        kept, used = usual_stock(professions, world.config.needs, p.good, (shortest + longest) / 2)
+        extra = strength * (p.factor - 1) * kept
+        return round(min(extra / used, days) if used else float(days), 2)
     here = [pc for pc in professions.values() if pc.count and pc.site is p.site]
     places = int(any(pc.output or pc.recipes for pc in here))
     if p.effect is ShockEffect.TRANSPORT_CAPACITY or any(pc.role is Role.HAULER for pc in here):
@@ -280,9 +374,9 @@ def balance(world: World) -> float:
 
 
 def public_record(world: World) -> list[dict[str, Any]]:
-    """What everyone in the world may know: each pressure so far, that a storyteller chose it, and
-    why. As with any shock, how long a running one will last isn't announced, and neither is its
-    price, which would give that away."""
+    """What everyone in the world may know: each pressure so far, who chose it and why. As with
+    any shock, how long a running one will last isn't announced, and neither is its price, which
+    would give that away."""
     out = []
     for used in world.pressures:
         shock = world.modifiers.shocks[used.shock]
@@ -295,6 +389,10 @@ def public_record(world: World) -> list[dict[str, Any]]:
                 "ended": shock.end if over else None,
                 "points": used.points if over else None,
                 "why": used.why,
+                "how": used.how,
+                "by": used.by,
+                "proposal": used.proposal,
+                "roll": asdict(used.roll) if used.roll else None,
                 "quests": quests_naming(world, used),
             }
         )

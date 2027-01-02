@@ -13,13 +13,16 @@ import pytest
 
 from questless import Simulation, bundled
 from questless.config import load_scenario
+from questless.realm import load_realm
 from questless.server import MAX_BODY, Game, Handler, Server
+from questless.server import host as start
 
 FLOOD = {"effect": "site_output", "site": "farms", "duration": 5, "name": "Flood", "factor": 0.5}
 
 
 class Client:
     def __init__(self, server):
+        self.server = server
         self.port = server.server_address[1]
 
     def raw(self, method, path, body=None, headers=None):
@@ -45,7 +48,11 @@ class Client:
 
 @contextlib.contextmanager
 def serving(scenario="iron_shortage", *, save=None, clock=None, **options):
-    game = Game(load_scenario(bundled.find_scenario(scenario)), save=save, clock=clock)
+    if scenario in bundled.realms():
+        config = load_realm(bundled.find_realm(scenario))
+    else:
+        config = load_scenario(bundled.find_scenario(scenario))
+    game = start(config, save=save, clock=clock)
     server = Server(game, port=0, **options)
     threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True).start()
     try:
@@ -98,6 +105,74 @@ def test_a_storyteller_over_http():
         assert (news["type"], news["data"]["name"]) == ("shock.started", "Hard winter")
         assert c.get("/v1/story")[1]["story"][0]["why"] == why
         assert "12" not in json.dumps(c.get("/v1/story")[1])  # how long it lasts isn't told
+
+
+def test_a_vote_over_http():
+    with serving("council_station") as c:
+        assert c.post("/v1/step", {"days": 40})[0] == 200
+        status, data = c.act(
+            "propose", by="dockers", pressure="solar_storm", days=5, why="A drill."
+        )
+        assert status == 200
+        for member in ("ice_miners", "reactor_crew", "dockers"):
+            assert c.act("vote", by=member, proposal=data["result"], yes=True)[0] == 200
+        assert c.act("vote", by="mallory", proposal=data["result"], yes=True)[0] == 409
+        steering = c.get("/v1/steering")[1]
+        assert steering["proposals"][0]["yes"] == 3 and len(steering["who"]) == 2
+        c.post("/v1/step", {"days": 4})
+        assert c.get("/v1/story")[1]["story"][0]["how"] == "vote"
+
+
+def test_a_vote_on_a_tax_over_http():
+    with serving("voting_town") as c:
+        ask = {"by": "ana", "rule": "town.market_tax", "why": "The guards need paying."}
+        assert c.act("propose_rule", value=0.9, **ask)[0] == 409
+        assert c.act("propose_rule", value=[0.1], **ask)[0] == 409
+        status, data = c.act("propose_rule", value=0.1, **ask)
+        assert status == 200
+        assert c.act("change_rule", proposal=data["result"])[0] == 409  # not before the count
+        for voter in ("ana", "ben", "cy"):
+            c.act("vote", by=voter, proposal=data["result"], yes=True)
+        c.post("/v1/step", {"days": 4})
+        steering = c.get("/v1/steering")[1]
+        assert steering["rules_by_vote"][0]["now"] == 0.1 and len(steering["rights"]) == 4
+        news = [e for e in c.get("/v1/events")[1]["events"] if e["type"] == "rule.changed"]
+        assert news[0]["data"] == {"before": 0.05, "after": 0.1, "proposal": "P-0001"}
+        c.post("/v1/restart", {})  # a new game starts under the rules the world was made with
+        again = c.get("/v1/steering")[1]
+        assert again["rules_by_vote"][0]["now"] == 0.05 and not again["rule_changes"]
+
+
+def test_a_resumed_world_restarts_under_the_rules_it_was_made_with(tmp_path):
+    save = tmp_path / "town.json"
+    with serving("voting_town", save=save) as c:
+        ask = {"by": "ana", "rule": "town.market_tax", "why": "The guards need paying."}
+        p = c.act("propose_rule", value=0.1, **ask)[1]["result"]
+        for voter in ("ana", "ben", "cy"):
+            c.act("vote", by=voter, proposal=p, yes=True)
+        c.post("/v1/step", {"days": 4})
+    with serving("voting_town", save=save) as c:
+        assert c.get("/v1/steering")[1]["rules_by_vote"][0]["now"] == 0.1
+        c.post("/v1/restart", {})
+        assert c.get("/v1/steering")[1]["rules_by_vote"][0]["now"] == 0.05
+
+
+def test_a_job_and_an_appeal_over_http():
+    with serving("bank_run") as c:
+        assert c.get("/v1/agenda")[1] == {"agenda": []}
+        assert c.act("take_post", institution_id="bank")[1]["result"] == "teller"
+        while not (waiting := [q for q in c.get("/v1/agenda")[1]["agenda"] if q["person"]]):
+            c.post("/v1/step", {})
+        question = waiting[0]
+        assert question["facts"]["asks_for"] > 0
+        assert c.act("decide", question=question["id"], choice="lend")[0] == 200
+        assert c.act("decide", question=question["id"], choice="steal")[0] == 409
+        while not (appeals := c.get("/v1/appeals")[1]["appeals"]):
+            c.post("/v1/step", {})
+        appeal = appeals[0]
+        assert appeal["status"] == "open" and appeal["why"]
+        left = c.act("rescue", appeal_id=appeal["id"], coin=5)[1]["result"]
+        assert left == appeal["left"] - 5
 
 
 def test_events_after_a_number(client):

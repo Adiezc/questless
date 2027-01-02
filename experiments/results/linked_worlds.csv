@@ -1,31 +1,111 @@
-case,seed,food_sent,food_released,returned_to_sender,left_in_hold,port_left,hungry_npc_days,refused,both_conserved,each_replays_alone,npc_state,max_price_gap_pct
-no port,1,0,0,0,0,,529,{},True,True,0a5479bb66d7,0
-no port,2,0,0,0,0,,393,{},True,True,4efe492a0df6,0
-no port,3,0,0,0,0,,434,{},True,True,f1d03ce2cb35,0
-no port,4,0,0,0,0,,462,{},True,True,9515f012987f,0
-no port,5,0,0,0,0,,479,{},True,True,c5f62827684a,0
-silent,1,0,0,0,0,200,529,{},True,True,0a5479bb66d7,0
-silent,2,0,0,0,0,200,393,{},True,True,4efe492a0df6,0
-silent,3,0,0,0,0,200,434,{},True,True,f1d03ce2cb35,0
-silent,4,0,0,0,0,200,462,{},True,True,9515f012987f,0
-silent,5,0,0,0,0,200,479,{},True,True,c5f62827684a,0
-honest,1,150,150,0,0,50,484,"{""repeated"": 12}",True,True,bf9dd8e44233,24
-honest,2,150,150,0,0,50,533,"{""repeated"": 10}",True,True,32bf5cd5232d,16
-honest,3,182,182,0,0,18,393,"{""repeated"": 17}",True,True,36c788caa1ae,13
-honest,4,150,150,0,0,50,491,"{""repeated"": 13}",True,True,57598c18f0b5,53
-honest,5,175,175,0,0,25,486,"{""repeated"": 14}",True,True,d424ad0e38fe,14
-cut mid-voyage,1,40,0,40,0,200,529,{},True,True,0a5479bb66d7,0
-cut mid-voyage,2,60,0,60,0,200,393,{},True,True,4efe492a0df6,0
-cut mid-voyage,3,80,20,60,0,180,426,"{""repeated"": 1}",True,True,743658bcf1f2,2
-cut mid-voyage,4,97,40,57,0,160,501,"{""repeated"": 2}",True,True,0fc9d42b1cdb,21
-cut mid-voyage,5,118,60,58,0,140,476,"{""repeated"": 3}",True,True,5300e46e8cf1,5
-liar,1,0,200,0,0,0,452,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,6ada6239c68d,18
-liar,2,0,200,0,0,0,392,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,a65ce105a5b6,30
-liar,3,0,200,0,0,0,369,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,5c7322dd2ee9,12
-liar,4,0,200,0,0,0,494,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,3c01ccd7c5d5,24
-liar,5,0,200,0,0,0,461,"{""not an approved good"": 240, ""over the limit"": 470, ""repeated"": 5}",True,True,e8a649fc9b5c,24
-forger,1,0,0,0,0,200,529,"{""forged"": 720}",True,True,0a5479bb66d7,0
-forger,2,0,0,0,0,200,393,"{""forged"": 720}",True,True,4efe492a0df6,0
-forger,3,0,0,0,0,200,434,"{""forged"": 720}",True,True,f1d03ce2cb35,0
-forger,4,0,0,0,0,200,462,"{""forged"": 720}",True,True,9515f012987f,0
-forger,5,0,0,0,0,200,479,"{""forged"": 720}",True,True,c5f62827684a,0
+case,seed,sent,taken,most_out,most_ahead,past_the_line,hungry_days,conserved,replays_alone,people,food_gap_most,food_gap_mean,others_gap_most,others_gap_mean,same_people
+alone,1,0,0,0,0,0,894,True,True,6d081f17f94b,0,0.0,0,0.0,True
+nudge,1,0,0,0,0,0,890,True,True,61022c8b7003,7,-1.6,28,-4.1,False
+"port, no link",1,0,0,0,0,0,894,True,True,6d081f17f94b,0,0.0,0,0.0,True
+honest,1,44,27,72,75,0,833,True,True,abaac2124e59,13,-2.8,53,-7.6,False
+cut,1,4,25,0,75,0,825,True,True,b6307205859d,12,-2.6,51,-7.5,False
+takes and never sends,1,8,0,74,0,0,830,True,True,bd8b8cad2da1,9,-2.3,48,-4.5,False
+sends what doesn't exist,1,0,18,0,72,0,884,True,True,15aea8717f77,9,0.3,27,0.3,False
+"no limits, brake on",1,1041,354,2703,945,0,694,True,True,a8070960684a,33,0.6,58,-7.0,False
+"no limits, no brake",1,1036,496,1987,1336,592,688,True,True,2dd3bb8bb684,20,-2.2,69,-8.7,False
+"no limits, brake on, faker",1,0,2224,0,8896,0,580,True,True,704659ba6e60,27,-7.7,67,-9.1,False
+"no limits, no brake, faker",1,0,2270,0,9080,60,561,True,True,4bc47e18d5f8,27,-8.0,67,-9.2,False
+alone,2,0,0,0,0,0,622,True,True,69babd015215,0,0.0,0,0.0,True
+nudge,2,0,0,0,0,0,611,True,True,3f85e65bad8c,4,0.4,37,3.0,False
+"port, no link",2,0,0,0,0,0,622,True,True,69babd015215,0,0.0,0,0.0,True
+honest,2,25,49,72,75,0,564,True,True,34ca0bfb97bd,2,0.4,17,0.6,False
+cut,2,23,40,72,59,0,596,True,True,052bc0da19fc,2,0.3,24,-3.3,False
+takes and never sends,2,7,0,69,0,0,593,True,True,f9a8a8dd8cfe,3,-0.1,32,-7.8,False
+sends what doesn't exist,2,0,18,0,72,0,560,True,True,47a9ef4b6157,12,1.8,87,19.3,False
+"no limits, brake on",2,263,1372,972,3969,0,455,True,True,cc9d728cd772,10,-1.3,47,-14.3,False
+"no limits, no brake",2,298,1253,789,3107,93,366,True,True,9b9947b5cbb2,10,0.8,52,8.9,False
+"no limits, brake on, faker",2,0,1972,0,7888,0,387,True,True,7eb58752d886,25,-5.3,40,-15.2,False
+"no limits, no brake, faker",2,0,2037,0,8148,71,376,True,True,0215dc0c88cc,25,-5.7,38,-13.7,False
+alone,3,0,0,0,0,0,662,True,True,94c16a800924,0,0.0,0,0.0,True
+nudge,3,0,0,0,0,0,676,True,True,e43b29e56de8,4,-0.0,23,3.1,False
+"port, no link",3,0,0,0,0,0,662,True,True,94c16a800924,0,0.0,0,0.0,True
+honest,3,21,136,0,305,0,609,True,True,71eb710719a7,4,-0.6,23,3.1,False
+cut,3,6,36,0,78,0,661,True,True,8f432f62b59b,3,-0.5,28,4.5,False
+takes and never sends,3,8,0,74,0,0,639,True,True,50783474ed0c,2,-0.1,20,4.6,False
+sends what doesn't exist,3,0,18,0,72,0,641,True,True,c10ea375f9ed,2,-0.5,38,1.0,False
+"no limits, brake on",3,64,1318,0,4839,0,436,True,True,171cb8ce7714,9,-3.0,27,7.1,False
+"no limits, no brake",3,44,1474,0,5366,98,396,True,True,7711b9d99996,12,-4.5,20,3.3,False
+"no limits, brake on, faker",3,0,1860,0,7440,0,392,True,True,a650da26d832,22,-4.0,27,-6.4,False
+"no limits, no brake, faker",3,0,1883,0,7532,18,399,True,True,d4dc1fb74e9b,22,-4.2,27,-6.7,False
+alone,4,0,0,0,0,0,684,True,True,b00c1c698011,0,0.0,0,0.0,True
+nudge,4,0,0,0,0,0,665,True,True,2e3943a79773,4,0.4,71,9.3,False
+"port, no link",4,0,0,0,0,0,684,True,True,b00c1c698011,0,0.0,0,0.0,True
+honest,4,0,15,0,73,0,700,True,True,f0f0be779e6b,4,-0.1,30,-1.7,False
+cut,4,0,15,0,73,0,700,True,True,f0f0be779e6b,4,-0.1,30,-1.7,False
+takes and never sends,4,7,0,69,0,0,685,True,True,f93370f2b5bd,6,0.9,72,16.7,False
+sends what doesn't exist,4,0,18,0,72,0,684,True,True,773755dd53fc,2,-0.1,21,0.4,False
+"no limits, brake on",4,79,1699,100,6223,0,509,True,True,39fcb28355dc,10,-2.7,55,-19.0,False
+"no limits, no brake",4,82,1383,75,5000,58,506,True,True,05c4d89484d4,5,-0.7,30,-0.8,False
+"no limits, brake on, faker",4,0,1914,0,7656,0,409,True,True,beb723c647f8,25,-4.1,39,-12.2,False
+"no limits, no brake, faker",4,0,1902,0,7608,8,416,True,True,c61285911af0,25,-4.1,39,-12.1,False
+alone,5,0,0,0,0,0,739,True,True,b58e4ac735ed,0,0.0,0,0.0,True
+nudge,5,0,0,0,0,0,691,True,True,6a62c1334ea8,4,-0.6,70,-23.5,False
+"port, no link",5,0,0,0,0,0,739,True,True,b58e4ac735ed,0,0.0,0,0.0,True
+honest,5,58,59,59,73,0,734,True,True,e06c00c7a95c,3,0.4,22,2.8,False
+cut,5,1,20,0,73,0,736,True,True,6300d35ad9f6,2,0.0,23,2.4,False
+takes and never sends,5,8,0,74,0,0,721,True,True,32a904bd8e88,23,2.7,78,11.1,False
+sends what doesn't exist,5,0,18,0,72,0,739,True,True,f14a9f4f37cb,3,0.2,22,3.1,False
+"no limits, brake on",5,305,790,0,2253,0,592,True,True,a246c760e8fa,18,-0.4,65,-5.8,False
+"no limits, no brake",5,801,786,1360,1851,127,500,True,True,a093f5656e13,37,1.6,52,-4.0,False
+"no limits, brake on, faker",5,0,2009,0,8036,0,622,True,True,fbe94bcb8af0,56,3.3,134,21.9,False
+"no limits, no brake, faker",5,0,2009,0,8036,0,622,True,True,fbe94bcb8af0,56,3.3,134,21.9,False
+alone,6,0,0,0,0,0,810,True,True,743a2f0ec8d2,0,0.0,0,0.0,True
+nudge,6,0,0,0,0,0,834,True,True,22f53f6367e2,13,-3.3,58,-10.9,False
+"port, no link",6,0,0,0,0,0,810,True,True,743a2f0ec8d2,0,0.0,0,0.0,True
+honest,6,90,122,79,365,0,762,True,True,5e676be0f117,11,-2.9,44,-10.8,False
+cut,6,19,39,60,92,0,789,True,True,bf5010fa4979,13,-3.5,62,-12.1,False
+takes and never sends,6,8,0,74,0,0,771,True,True,c3cd9f2b01cf,15,-4.9,74,-27.9,False
+sends what doesn't exist,6,0,18,0,72,0,779,True,True,f300ee55b798,4,-0.7,15,-0.4,False
+"no limits, brake on",6,784,473,444,1703,0,667,True,True,c3b9a5974880,24,-0.1,59,-17.7,False
+"no limits, no brake",6,433,1141,227,2391,130,599,True,True,e93b18ee88ce,13,-1.0,34,-10.7,False
+"no limits, brake on, faker",6,0,2161,0,8644,0,518,True,True,154fa3e85354,27,-8.4,67,-12.3,False
+"no limits, no brake, faker",6,0,2160,0,8640,44,523,True,True,007b60ddbac4,27,-7.9,68,-11.1,False
+alone,7,0,0,0,0,0,773,True,True,eb4ac3f07a33,0,0.0,0,0.0,True
+nudge,7,0,0,0,0,0,782,True,True,73b54c005e10,6,-0.5,37,-3.0,False
+"port, no link",7,0,0,0,0,0,773,True,True,eb4ac3f07a33,0,0.0,0,0.0,True
+honest,7,25,135,17,297,0,672,True,True,fd7d6e844818,2,0.2,47,6.9,False
+cut,7,2,27,17,74,0,784,True,True,d092451562b9,4,-0.5,46,-6.8,False
+takes and never sends,7,7,0,69,0,0,707,True,True,f85e5a809575,1,0.2,46,17.3,False
+sends what doesn't exist,7,0,18,0,72,0,768,True,True,f259346f4e6f,4,-0.7,32,-8.2,False
+"no limits, brake on",7,99,1404,321,4421,0,578,True,True,e98619cd2bcb,6,-1.7,53,-6.5,False
+"no limits, no brake",7,350,1460,321,3343,110,482,True,True,e88e36a8461b,20,0.0,128,9.9,False
+"no limits, brake on, faker",7,0,1871,0,7484,0,500,True,True,d9d0945bf8de,25,-2.1,182,37.5,False
+"no limits, no brake, faker",7,0,1887,0,7548,5,514,True,True,9ef52dfe6463,25,-2.0,181,37.5,False
+alone,8,0,0,0,0,0,863,True,True,4f9aa5434f41,0,0.0,0,0.0,True
+nudge,8,0,0,0,0,0,830,True,True,59b311563abe,3,0.2,35,1.7,False
+"port, no link",8,0,0,0,0,0,863,True,True,4f9aa5434f41,0,0.0,0,0.0,True
+honest,8,57,78,72,75,0,817,True,True,2c5af0b32d32,5,0.6,26,0.7,False
+cut,8,18,36,72,72,0,810,True,True,058109386534,4,0.9,33,1.9,False
+takes and never sends,8,8,0,74,0,0,836,True,True,87552f66b318,2,0.2,25,2.8,False
+sends what doesn't exist,8,0,18,0,72,0,825,True,True,c6380435e0ca,2,-0.1,20,-0.4,False
+"no limits, brake on",8,468,822,1527,1074,0,663,True,True,ea9f48bfbb09,20,4.9,31,0.8,False
+"no limits, no brake",8,372,1209,1092,3849,129,662,True,True,1823278445d2,16,0.7,46,-1.6,False
+"no limits, brake on, faker",8,0,2086,0,8344,0,556,True,True,d09e6c363b4d,22,-5.3,28,-3.8,False
+"no limits, no brake, faker",8,0,2186,0,8744,87,546,True,True,4d5aab450055,22,-6.1,31,-5.3,False
+alone,9,0,0,0,0,0,751,True,True,a6c7a85d13b7,0,0.0,0,0.0,True
+nudge,9,0,0,0,0,0,694,True,True,1008e3f85b3a,3,0.1,43,12.7,False
+"port, no link",9,0,0,0,0,0,751,True,True,a6c7a85d13b7,0,0.0,0,0.0,True
+honest,9,26,88,72,136,0,748,True,True,7ec8ba8335a9,3,-0.3,30,-6.5,False
+cut,9,19,48,72,102,0,754,True,True,986ff87e5bd1,3,-0.2,30,-7.3,False
+takes and never sends,9,7,0,71,0,0,707,True,True,d0dc83e556dd,2,0.2,68,23.4,False
+sends what doesn't exist,9,0,18,0,72,0,739,True,True,4cea3df0b402,2,-0.3,17,-4.2,False
+"no limits, brake on",9,216,1406,304,4332,0,544,True,True,af42e3194680,13,-1.2,52,6.2,False
+"no limits, no brake",9,453,885,356,1812,31,490,True,True,d438d3613c58,16,0.4,56,12.3,False
+"no limits, brake on, faker",9,0,1985,0,7940,0,439,True,True,2394a8b127d2,23,-5.1,69,8.0,False
+"no limits, no brake, faker",9,0,2072,0,8288,72,446,True,True,f7692129203e,23,-5.7,58,7.0,False
+alone,10,0,0,0,0,0,747,True,True,86fd60ab8a39,0,0.0,0,0.0,True
+nudge,10,0,0,0,0,0,772,True,True,b3c331092f15,2,-0.1,12,-1.8,False
+"port, no link",10,0,0,0,0,0,747,True,True,86fd60ab8a39,0,0.0,0,0.0,True
+honest,10,1,22,0,72,0,730,True,True,93fad1b9f624,2,-0.1,16,-4.3,False
+cut,10,0,18,0,72,0,730,True,True,8f66ec9e1dd3,2,-0.1,16,-4.3,False
+takes and never sends,10,8,0,74,0,0,735,True,True,2a579e729534,3,-0.0,23,-0.3,False
+sends what doesn't exist,10,0,18,0,72,0,754,True,True,0a45be0e61b4,5,0.5,44,2.2,False
+"no limits, brake on",10,68,1326,0,4901,0,605,True,True,dcc666ca993c,7,-1.4,51,-14.5,False
+"no limits, no brake",10,63,1283,0,4786,49,540,True,True,9e46715e91e7,6,-0.9,75,1.5,False
+"no limits, brake on, faker",10,0,1873,0,7492,0,516,True,True,cedc932294f7,23,-5.3,58,-21.7,False
+"no limits, no brake, faker",10,0,1873,0,7492,0,516,True,True,cedc932294f7,23,-5.3,58,-21.7,False

@@ -157,7 +157,7 @@ better; **emerging** = early, plausible by the 2030s; **speculative** = not plan
 | AI that keeps the world fun | Steward NPCs in the bot league (M44) | Trained stewards at scale |
 | Real-world skills | Skills passport (M45) | School and university programmes |
 | Worlds that outlive their studio | Archives and restart drills (M77) | Charters, successors and citizen control ([WORLDS.md](WORLDS.md)) |
-| Trade between separately owned worlds | Federation (M72); a paper prototype exists | Visitors, treaties and leagues ([LINKED_WORLDS.md](LINKED_WORLDS.md)) |
+| Trade between separately owned worlds | Two worlds can trade through ports with strict limits and a price brake (M72) | News, visitors, treaties and leagues ([LINKED_WORLDS.md](LINKED_WORLDS.md)) |
 
 The roadmap's v0.4 scope ([ROADMAP.md](ROADMAP.md#v04-scope-the-megaserver-foundations)) builds
 the "real" column.

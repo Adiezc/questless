@@ -1,0 +1,71 @@
+# A town for several players: up to twelve, among three hundred people.
+# Expect: quiet for two weeks, then a cave-in with work for several people at once, and later a
+# drought.
+# Join from Python, or with `questless serve shared_town`. See docs/SHARED_WORLDS.md.
+# SPDX-License-Identifier: MIT
+
+[scenario]
+extends = "voting_town.toml"
+name = "Shared Town"
+description = "Voting Town with three times the people, for up to twelve players. The mine caves in on day 15 and a drought starts on day 70."
+days = 120
+
+[player]
+max_buy_share = 0.25     # most of a day's sellable stock of a good that all players may buy together
+
+[players]
+places = 12              # most people who can ever join; each gets [player] wallet to start with
+buy_share_each = 0.1     # most of that stock one player may buy
+max_jobs = 3             # jobs at once: everyone starts with one, and each delivery earns one more
+second_chance_days = 30  # the wait after losing the right to hold any
+turn_days = 20           # after taking a job, others get new ones first for this long
+idle_post_days = 7       # days away before a post goes back to the deputy
+may_give = true          # players may give each other what they've gained; for people you trust to
+                         # have one account each (docs/SHARED_WORLDS.md section 5)
+
+[professions.farmer]
+count = 102
+
+[professions.miner]
+count = 48
+
+[professions.blacksmith]
+count = 24
+
+[professions.merchant]
+count = 42
+
+[professions.guard]
+count = 84
+
+[town]
+treasury = 15000
+
+[guilds.miners]
+treasury = 1800
+
+[guilds.merchants]
+treasury = 2400
+
+[guilds.blacksmiths]
+treasury = 3000
+
+[contracts]
+max_open = 36            # jobs on the board at once: three times the usual, like the people
+max_new_per_tick = 9
+
+[[shocks]]
+name = "Cave-in at the mine"
+effect = "site_output"
+site = "mine"
+start = 15
+duration = 30
+factor = 0.2
+
+[[shocks]]
+name = "Drought"
+effect = "site_output"
+site = "farms"
+start = 70
+duration = 20
+factor = 0.5

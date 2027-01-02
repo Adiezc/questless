@@ -18,15 +18,18 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from questless.contracts import cases, guarding, truces
 from questless.contracts.causes import build_chain
-from questless.contracts.model import Contract, ContractKind, Status
+from questless.contracts.model import SUPPLIES, Contract, ContractKind, Offer, Status
 from questless.contracts.needs import TRANSPORT, NeedState
 from questless.contracts.provenance import Evidence, Provenance
 from questless.contracts.validation import obtainable, site_backlog
+from questless.sim import players
 from questless.sim.alloc import allocate
 from questless.sim.entities import ESCROW, PLAYER, TOWN, Role, guild_account
 from questless.sim.ledger import Asset
-from questless.sim.market import budget, stock_target
+from questless.sim.market import budget, stock_target, usual_target
+from questless.sim.theft import hidden
 
 if TYPE_CHECKING:
     from questless.sim.world import World
@@ -35,7 +38,7 @@ if TYPE_CHECKING:
 OUTCOME_DAYS = 7
 
 
-def _outcome_snapshot(world: World, c: Contract) -> dict:
+def outcome_snapshot(world: World, c: Contract) -> dict:
     """Beneficiaries' last ``OUTCOME_DAYS``: units produced, idle days, days short of the good;
     plus the market's unfilled demand for the good."""
     produced = idle = short = 0
@@ -116,12 +119,20 @@ class ContractBoard:
             parent = self.contracts[parent].parent_id
         return out
 
+    def progress(self) -> dict[str, dict]:
+        """How far along each job is that takes days. Empty where a world has none."""
+        return {
+            c.id: dict(sorted(c.progress.items())) for c in self.contracts.values() if c.progress
+        }
+
     def children(self, contract_id: str) -> list[str]:
         return sorted(c.id for c in self.contracts.values() if c.parent_id == contract_id)
 
     def step(self, world: World) -> ContractTickReport:
         report = ContractTickReport()
         self.expire_and_cancel(world, report)
+        if world.talks:
+            truces.tidy(world)
         self.generate(world, report)
         self.measure_outcomes(world)
         report.live = len(self.live())
@@ -132,8 +143,18 @@ class ContractBoard:
     def expire_and_cancel(self, world: World, report: ContractTickReport) -> None:
         resolve_days = world.config.contracts.resolve_days
         for c in sorted(self.live(), key=lambda c: c.id):
+            if c.kind in (ContractKind.GUARD, ContractKind.TRUCE):
+                kind = guarding if c.kind is ContractKind.GUARD else truces
+                ended = kind.evening(world, c)
+                if ended is Status.FULFILLED:
+                    report.closed.append(c.id)
+                elif ended is not None:
+                    self._close(world, c, ended, report)
+                continue
             if world.tick >= c.deadline_tick:
                 self._close(world, c, Status.EXPIRED, report)
+            elif c.kind is ContractKind.INVESTIGATE:
+                continue  # what was done stays done
             elif c.status is Status.OPEN and _need_resolved(world, c, resolve_days):
                 self._close(world, c, Status.CANCELLED, report)
 
@@ -141,8 +162,10 @@ class ContractBoard:
         world.ledger.transfer(
             ESCROW, c.funder, Asset.COIN, c.reward, tick=world.tick, reason=f"refund {c.id}"
         )
-        if c.status is Status.ACCEPTED:  # the player took it and let it lapse
+        # The player took it and let it lapse. One withdrawn under their feet isn't their doing.
+        if c.status is Status.ACCEPTED and status is Status.EXPIRED:
             adjust_reputation(world, c, -c.rep_reward)
+            players.let_down(world, c.accepted_by or "")
         c.status = status
         c.closed_tick = world.tick
         self.cooldowns[c.dedup_key] = world.tick + world.config.contracts.cooldown_days
@@ -200,7 +223,7 @@ class ContractBoard:
             )
         c.status = Status.FULFILLED
         c.closed_tick = world.tick
-        c.outcome = {"before": _outcome_snapshot(world, c), "after": None, "hauled": hauled}
+        c.outcome = {"before": outcome_snapshot(world, c), "after": None, "hauled": hauled}
         return c
 
     def measure_outcomes(self, world: World) -> None:
@@ -212,15 +235,21 @@ class ContractBoard:
                 and c.closed_tick is not None
                 and world.tick - c.closed_tick + 1 >= OUTCOME_DAYS  # days simulated since
             ):
-                c.outcome["after"] = _outcome_snapshot(world, c)
+                c.outcome["after"] = outcome_snapshot(world, c)
 
     # --- generation -----------------------------------------------------------------------------
 
     def generate(self, world: World, report: ContractTickReport) -> None:
         cfg = world.config.contracts
         live = len(self.live())  # counted once; only posting below changes it
-        for cand in _candidates(world, self):
-            if cand.covered_by and self._pool_gives_units(cand):
+        cands: list[Candidate | Offer] = [
+            *_candidates(world, self),
+            *guarding.offers(world),
+            *cases.offers(world),
+            *truces.offers(world),
+        ]
+        for cand in cands:
+            if isinstance(cand, Candidate) and cand.covered_by and self._pool_gives_units(cand):
                 report.suppressed["covered_by_pool"] += 1
                 continue
             if self.live_for(cand.key):
@@ -235,7 +264,11 @@ class ContractBoard:
             if len(report.created) >= cfg.max_new_per_tick:
                 report.suppressed["rate_limited"] += 1
                 continue
-            contract = self._try_post(world, cand, report)
+            contract = (
+                self._post_offer(world, cand, report)
+                if isinstance(cand, Offer)
+                else self._try_post(world, cand, report)
+            )
             if contract:
                 report.created.append(contract.id)
                 live += 1
@@ -245,6 +278,47 @@ class ContractBoard:
         partly funded pool, or one posted before they ran short, leaves them free to post."""
         pool = self.live_for(cand.covered_by) if cand.covered_by else None
         return pool is not None and pool.beneficiaries.get(cand.requester, 0) > 0
+
+    def _post_offer(
+        self, world: World, offer: Offer, report: ContractTickReport
+    ) -> Contract | None:
+        if offer.reward < world.config.contracts.min_reward:
+            report.suppressed["too_small" if offer.reward else "unfunded"] += 1
+            return None
+        _lock_away(world, offer.funder, offer.reward)
+        return self._post(world, offer, None)
+
+    def _post(self, world: World, offer: Offer, parent: str | None) -> Contract:
+        """Put a job on the board whose reward is already locked away."""
+        cfg = world.config.contracts
+        cid = f"C-{self.next_id:04d}"
+        self.next_id += 1
+        contract = Contract(
+            id=cid,
+            kind=offer.kind,
+            requester=offer.requester,
+            funder=offer.funder,
+            good=offer.good,
+            qty=offer.qty,
+            beneficiaries=offer.beneficiaries,
+            reward=offer.reward,
+            rep_reward=offer.rep_reward,
+            created_tick=world.tick,
+            deadline_tick=world.tick + cfg.days_to_finish,
+            dedup_key=offer.key,
+            provenance=Provenance(
+                chain=tuple(offer.chain), world_hash=world.state_hash(), parent_contract=parent
+            ),
+            reason=offer.reason,
+            parent_id=parent,
+            progress=offer.progress,
+        )
+        self.contracts[cid] = contract
+        if offer.case is not None and world.crime is not None:
+            world.crime.cases[cid] = offer.case
+        if offer.talks is not None:
+            world.talks[cid] = offer.talks
+        return contract
 
     def _try_post(
         self, world: World, cand: Candidate, report: ContractTickReport
@@ -269,6 +343,7 @@ class ContractBoard:
         funder, premium, cap, qty = funding
         if funder.startswith("guild:"):
             # Guilds pay a trusted player up to 10% more and a distrusted one up to 10% less.
+            # With several players nobody knows who will take it, so it's priced for a stranger.
             rep = world.guilds[funder.removeprefix("guild:")].reputation.get(PLAYER, 0)
             premium = max(premium * (1 + rep / 1000), 1.0)
         # Premium and urgency are >= 1, so the reward always covers at least market value.
@@ -282,17 +357,12 @@ class ContractBoard:
         # Members a partly funded pool can't serve aren't beneficiaries at all (#46).
         shares = allocate(qty, sorted(cand.beneficiaries.items()))
         beneficiaries = {npc: n for npc, n in shares.items() if n > 0}
-        world.ledger.transfer(
-            funder, ESCROW, Asset.COIN, reward, tick=world.tick, reason="contract escrow"
-        )
+        _lock_away(world, funder, reward)
 
-        cid = f"C-{self.next_id:04d}"
-        self.next_id += 1
         chain, parent = build_chain(
             world, cand, _evidence(world, cand, funder, reward, cap, qty, wanted)
         )
-        contract = Contract(
-            id=cid,
+        offer = Offer(
             kind=cand.kind,
             requester=cand.requester,
             funder=funder,
@@ -301,17 +371,16 @@ class ContractBoard:
             beneficiaries=beneficiaries,
             reward=reward,
             rep_reward=10 if cand.guild_id else 5,
-            created_tick=world.tick,
-            deadline_tick=world.tick + max(cfg.deadline_days, cfg.caravan_days + 2),
-            dedup_key=cand.key,
-            provenance=Provenance(
-                chain=tuple(chain), world_hash=world.state_hash(), parent_contract=parent
-            ),
+            chain=chain,
             reason=_reason(world, cand, qty),
-            parent_id=parent,
         )
-        self.contracts[cid] = contract
-        return contract
+        return self._post(world, offer, parent)
+
+
+def _lock_away(world: World, funder: str, reward: int) -> None:
+    world.ledger.transfer(
+        funder, ESCROW, Asset.COIN, reward, tick=world.tick, reason="contract escrow"
+    )
 
 
 # --- candidates ---------------------------------------------------------------------------------
@@ -355,11 +424,14 @@ def _candidates(world: World, board: ContractBoard) -> list[Candidate]:
             backlog = site_backlog(world, state.good)
             owners_guild = {world.npcs[n].guild_id for n in backlog}
             gid = owners_guild.pop() if len(owners_guild) == 1 else None
+            if gid and not world.guilds[gid].is_open:
+                gid = None
             requester = guild_account(gid) if gid else TOWN
             transport_cands.append(
                 Candidate(ContractKind.TRANSPORT, requester, state.good, backlog, [state], gid)
             )
 
+    served = {(b, str(c.good)) for c in board.live() if c.kind in SUPPLIES for b in c.beneficiaries}
     individual = [
         Candidate(
             ContractKind.PROCUREMENT,
@@ -372,9 +444,18 @@ def _candidates(world: World, board: ContractBoard) -> list[Candidate]:
         )
         for s in needs
         if s.subject != TRANSPORT
+        # Someone still on a closed guild's books has nobody pooling for them, so they ask alone
+        # for whatever its last quest isn't bringing.
+        and not (_between_guilds(world, s.subject) and (s.subject, str(s.good)) in served)
     ]
     individual.sort(key=lambda c: (-c.needs[0].days * c.needs[0].unmet, c.requester, c.good))
     return pooled_cands + transport_cands + individual
+
+
+def _between_guilds(world: World, npc_id: str) -> bool:
+    """Still on the books of a closed guild, because a quest is being done for them already."""
+    guild = world.guilds.get(world.npcs[npc_id].guild_id or "")
+    return guild is not None and not guild.is_open
 
 
 def _users(world: World, members: list[str], good: Asset) -> list[str]:
@@ -386,7 +467,7 @@ def _pooling_bodies(world: World) -> list[tuple[ContractKind, str, list[str], fl
     bodies: list[tuple[ContractKind, str, list[str], float, str | None]] = [
         (ContractKind.GUILD_SUPPLY, g.account, g.members, g.policy.emergency_threshold, gid)
         for gid, g in sorted(world.guilds.items())
-        if g.members
+        if g.members and g.is_open
     ]
     guards = [n.id for n in world.npcs_by_role(Role.GUARD)]
     if guards:
@@ -397,7 +478,8 @@ def _pooling_bodies(world: World) -> list[tuple[ContractKind, str, list[str], fl
 
 def _shortfall(world: World, npc_id: str, good: Asset) -> int:
     npc = world.npcs[npc_id]
-    return max(stock_target(world, npc, good) - world.ledger.balance(npc.account, good), 1)
+    has = world.ledger.balance(npc.account, good) - hidden(world, npc_id, good)
+    return max(usual_target(world, npc, good) - has, 1)
 
 
 # --- funding ------------------------------------------------------------------------------------
@@ -414,7 +496,7 @@ def _choose_funder(
     a single unit."""
     cfg = world.config.contracts
     guild = world.guilds.get(cand.guild_id) if cand.guild_id else None
-    if guild is not None:
+    if guild is not None and guild.is_open:
         guild_cap = int(
             world.ledger.balance(guild.account, Asset.COIN) * guild.policy.max_contract_share
         )

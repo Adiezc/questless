@@ -13,16 +13,21 @@ import re
 import tomllib
 import unicodedata
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from questless.sim.entities import GuildPolicy, Profession, Role, Site
 from questless.sim.ledger import GOODS, Asset
 
 if TYPE_CHECKING:
     from questless.charter import Charter, CharteringConfig
+    from questless.promise import PromiseConfig
+    from questless.quests import QuestsConfig
+    from questless.sim.port import PortConfig
+    from questless.sim.theft import TheftConfig
+    from questless.steering import SteeringConfig
     from questless.story import StoryConfig
 
 
@@ -73,6 +78,10 @@ class NeedsConfig:
 class ShockEffect(StrEnum):
     SITE_OUTPUT = "site_output"
     TRANSPORT_CAPACITY = "transport_capacity"
+    HOARDING = "hoarding"  # people try to keep ``factor`` times their usual stock of a good
+
+
+MOST_HOARDED = 10.0  # the largest ``factor`` a hoarding shock may have
 
 
 @dataclass(frozen=True)
@@ -83,6 +92,7 @@ class ShockConfig:
     duration: int
     factor: float
     site: Site | None = None
+    good: Asset | None = None  # what people hoard, for HOARDING
 
 
 @dataclass(frozen=True)
@@ -175,6 +185,11 @@ class ContractsConfig:
     min_reward: int  # contracts worth less than this are not posted (board clutter)
     town_emergency_threshold: float  # share of guards short of a good that triggers town supply
 
+    @property
+    def days_to_finish(self) -> int:
+        """How long a new job stays up: long enough to send for the goods."""
+        return max(self.deadline_days, self.caravan_days + 2)
+
 
 @dataclass(frozen=True)
 class TownConfig:
@@ -250,6 +265,19 @@ class Credit:
 
 
 @dataclass(frozen=True)
+class PlayersConfig:
+    """``[players]``: several people share this world (docs/SHARED_WORLDS.md)."""
+
+    places: int  # most people who can ever join
+    buy_share_each: float  # most of a good's sellable stock one player may buy in a day
+    max_jobs: int = 3  # most jobs one player can earn the right to hold at once
+    second_chance_days: int = 30  # the wait after losing the right to hold any
+    turn_days: int = 20  # after taking a job, others get new ones first for this long; 0 is off
+    idle_post_days: int = 7  # days away before a post goes back to the deputy
+    may_give: bool = False  # whether players may give each other coin and goods
+
+
+@dataclass(frozen=True)
 class ScenarioConfig:
     name: str
     description: str
@@ -274,7 +302,7 @@ class ScenarioConfig:
     mobility: MobilityConfig = MobilityConfig()
     # [founding.bounds]: knobs a colony may change from its parent, as (knob, low, high) (M54)
     founding_bounds: tuple[tuple[str, float, float], ...] = ()
-    # Most of a good's sellable stock the player may buy in one day (#93). 1 means no cap.
+    # Most of a good's sellable stock players may buy in one day, all together (#93). 1: no cap.
     max_buy_share: float = 1.0
     labels: LabelsConfig = LabelsConfig()
     # The market first, then the other places people work, in file order.
@@ -286,6 +314,22 @@ class ScenarioConfig:
     credits: tuple[Credit, ...] = ()
     # What a storyteller may do to this world (questless.story). ``None``: no story desk.
     story: StoryConfig | None = None
+    # Who decides which of those happen (questless.steering). ``None``: whoever runs the world.
+    steering: SteeringConfig | None = None
+    # ``None``: a solo world, with one player.
+    players: PlayersConfig | None = None
+    # What players are owed if whoever runs it stops (questless.promise). ``None``: nothing.
+    promise: PromiseConfig | None = None
+    # Trading houses with a wagon yard here, and the coin each starts with. Set by the realm a town
+    # belongs to (questless.realm), never by a scenario file: goods that cross need the other town.
+    # ``None``: not in a realm.
+    traders: Mapping[str, int] | None = None
+    # Whether players start here. A shared realm turns it off in every town but one, so that nobody
+    # gets starting coin twice.
+    newcomers: bool = True
+    quests: QuestsConfig | None = None  # jobs beyond bringing and hauling goods
+    theft: TheftConfig | None = None  # hungry people may steal food (questless.sim.theft)
+    port: PortConfig | None = None  # trade with worlds other people run (questless.sim.port)
 
     @property
     def law(self) -> CharteringConfig:
@@ -326,6 +370,14 @@ def read_toml(path: Path) -> dict[str, Any]:
         raise ConfigError(f"{path}: this is a folder, not a file") from None
 
 
+def refuse_realm(data: Mapping[str, Any], path: Path) -> None:
+    if "realm" in data:
+        raise ConfigError(
+            f"{path}: this is a realm of several towns, not one world. Use `questless run` or "
+            "`serve`, or questless.Realm (docs/REALMS.md)"
+        )
+
+
 def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     """The world's data with every file it is built from merged in, as ``parse_scenario`` takes
     it. ``credits`` lists who made those files."""
@@ -333,6 +385,7 @@ def load_raw(path: str | Path, _seen: tuple[Path, ...] = ()) -> dict[str, Any]:
     if path in _seen:
         raise ConfigError(f"{path}: circular 'extends'")
     data = read_toml(path)
+    refuse_realm(data, path)
     if "scenario" not in data:
         raise ConfigError(
             f"{path}: this isn't a whole world, because it has no [scenario]. If it is a piece, "
@@ -386,7 +439,12 @@ def parse_scenario(data: Mapping[str, Any], source: str = "<scenario>") -> Scena
 
 def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     from questless.charter import parse_chartering, parse_charters  # it uses our validators
-    from questless.story import parse_story  # and so does this
+    from questless.promise import check_promise, parse_promise  # and so do these
+    from questless.quests import parse_quests
+    from questless.sim.port import parse_port
+    from questless.sim.theft import parse_theft
+    from questless.steering import check_rules, parse_steering
+    from questless.story import parse_story
 
     _keys(
         data,
@@ -417,6 +475,12 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             "chartering",
             "credits",
             "story",
+            "steering",
+            "players",
+            "promise",
+            "quests",
+            "theft",
+            "port",
         },
     )
 
@@ -582,7 +646,10 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     for i, sh in enumerate(data.get("shocks", [])):
         where = f"shocks[{i}]"
         _keys(
-            sh, where, required={"name", "effect", "start", "duration", "factor"}, optional={"site"}
+            sh,
+            where,
+            required={"name", "effect", "start", "duration", "factor"},
+            optional={"site", "good"},
         )
         shock = ShockConfig(
             name=str(sh["name"]),
@@ -591,7 +658,9 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
             duration=_pos_int(sh["duration"], f"{where}.duration"),
             factor=_at_least(sh["factor"], 0.0, f"{where}.factor"),
             site=None if "site" not in sh else Site(_one_of(sh["site"], sites, f"{where}.site")),
+            good=None if "good" not in sh else _good(sh["good"], f"{where}.good", goods),
         )
+        _check_hoarding(shock, where, professions, needs, traits)
         if shock.effect is ShockEffect.SITE_OUTPUT and shock.site is None:
             raise ConfigError(f"{where}: site_output shocks need a site")
         shocks.append(shock)
@@ -659,6 +728,11 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
     _keys(player, "player", required={"wallet", "caravan_markup"}, optional={"max_buy_share"})
 
     chartering = parse_chartering(data["chartering"]) if "chartering" in data else None
+    story = (
+        parse_story(data["story"], professions, sites, needs, goods, traits)
+        if "story" in data
+        else None
+    )
 
     cfg = ScenarioConfig(
         name=str(sc["name"]),
@@ -674,17 +748,7 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         transport=transport,
         contracts=contracts,
         guilds=guilds,
-        town=TownConfig(
-            treasury=_nonneg_int(town["treasury"], "town.treasury"),
-            guard_wage=_nonneg_int(town["guard_wage"], "town.guard_wage"),
-            market_tax=_fraction(town["market_tax"], "town.market_tax"),
-            upkeep_rate=_fraction(town["upkeep_rate"], "town.upkeep_rate"),
-            upkeep_exempt=_nonneg_int(town["upkeep_exempt"], "town.upkeep_exempt"),
-            levy_brackets=_levy_brackets(town),
-            levy_percentiles=_levy_percentiles(town),
-            reserve_days=_nonneg_int(town.get("reserve_days", 0), "town.reserve_days"),
-            reserve_rate=_reserve_rate(town),
-        ),
+        town=parse_town(town),
         player_wallet=_nonneg_int(player["wallet"], "player.wallet"),
         caravan_markup=_at_least(player["caravan_markup"], 1.0, "player.caravan_markup"),
         max_buy_share=_buy_share(player.get("max_buy_share", 1.0)),
@@ -703,12 +767,34 @@ def _parse(data: Mapping[str, Any]) -> ScenarioConfig:
         ),
         chartering=chartering,
         credits=_credits(data.get("credits", [])),
-        story=parse_story(data["story"], professions, sites) if "story" in data else None,
+        story=story,
+        steering=parse_steering(data["steering"], story) if "steering" in data else None,
+        players=_players(data["players"]) if "players" in data else None,
+        promise=parse_promise(data["promise"]) if "promise" in data else None,
+        quests=parse_quests(data["quests"]) if "quests" in data else None,
+        theft=parse_theft(data["theft"]) if "theft" in data else None,
+        port=parse_port(data["port"]) if "port" in data else None,
     )
+    if cfg.quests and cfg.quests.investigate and cfg.theft is None:
+        raise ConfigError("quests.investigate: needs a [theft] table, or nobody ever steals")
+    for kind in ("investigate", "truce"):
+        terms = getattr(cfg.quests, kind, None)
+        if terms is not None and terms.coin < cfg.contracts.min_reward:
+            raise ConfigError(
+                f"quests.{kind}.coin: must be at least contracts.min_reward "
+                f"({cfg.contracts.min_reward}), or none is ever posted"
+            )
+    if cfg.players and cfg.max_buy_share >= 1:
+        raise ConfigError(
+            "player.max_buy_share: a world with [players] needs one below 1. It is the most of a "
+            "day's stock that all of them may buy together"
+        )
     if cfg.mobility.enabled and cfg.claims.enabled:
         raise ConfigError(
             "mobility and claims can't both be enabled yet (claims are tied to genesis gatherers)"
         )
+    check_rules(cfg)
+    check_promise(cfg)
     if cfg.population <= 0:
         raise ConfigError("population is zero")
     if cfg.population > 1000:
@@ -960,6 +1046,20 @@ def _legitimacy(table: Any) -> LegitimacyConfig:
     )
 
 
+def parse_town(town: Mapping[str, Any]) -> TownConfig:
+    return TownConfig(
+        treasury=_nonneg_int(town["treasury"], "town.treasury"),
+        guard_wage=_nonneg_int(town["guard_wage"], "town.guard_wage"),
+        market_tax=_fraction(town["market_tax"], "town.market_tax"),
+        upkeep_rate=_fraction(town["upkeep_rate"], "town.upkeep_rate"),
+        upkeep_exempt=_nonneg_int(town["upkeep_exempt"], "town.upkeep_exempt"),
+        levy_brackets=_levy_brackets(town),
+        levy_percentiles=_levy_percentiles(town),
+        reserve_days=_nonneg_int(town.get("reserve_days", 0), "town.reserve_days"),
+        reserve_rate=_reserve_rate(town),
+    )
+
+
 def _bracket_kind(town: Mapping[str, Any]) -> str | None:
     """``"threshold"`` or ``"percentile"``: which kind of brackets the town uses, if any."""
     raw = town.get("levy_brackets", [])
@@ -1002,6 +1102,25 @@ def _levy_brackets(town: Mapping[str, Any]) -> tuple[tuple[int, float], ...]:
         out.append((threshold, _fraction(b["rate"], f"{where}.rate")))
         below = threshold
     return tuple(out)
+
+
+_NOT_COUNTS = {"buy_share_each", "may_give", "turn_days"}  # of ``[players]``: checked separately
+
+
+def _players(table: Any) -> PlayersConfig:
+    known = {f.name for f in fields(PlayersConfig)}
+    required = {"places", "buy_share_each"}
+    _keys(table, "players", required=required, optional=known - required)
+    share = _fraction(table["buy_share_each"], "players.buy_share_each")
+    if share == 0:
+        raise ConfigError("players.buy_share_each: must be above 0")
+    whole = {k: _pos_int(table[k], f"players.{k}") for k in table.keys() & known - _NOT_COUNTS}
+    if "turn_days" in table:
+        whole["turn_days"] = _nonneg_int(table["turn_days"], "players.turn_days")
+    may_give = table.get("may_give", False)
+    if not isinstance(may_give, bool):
+        raise ConfigError(f"players.may_give: expected true or false, got {may_give!r}")
+    return PlayersConfig(buy_share_each=share, may_give=may_give, **whole)
 
 
 def _buy_share(value: Any) -> float:
@@ -1080,6 +1199,84 @@ def _float_range(value: Any, where: str, minimum: float, maximum: float) -> Floa
     return lo, hi
 
 
+class _Hoardable(Protocol):
+    @property
+    def effect(self) -> ShockEffect: ...
+    @property
+    def factor(self) -> float: ...
+    @property
+    def site(self) -> Site | None: ...
+    @property
+    def good(self) -> Asset | None: ...
+
+
+def _check_hoarding(
+    shock: _Hoardable,
+    where: str,
+    professions: Mapping[Profession, ProfessionConfig],
+    needs: NeedsConfig,
+    traits: TraitRanges,
+) -> None:
+    """A hoarding shock names a good somebody here keeps a stock of, and is strong enough that
+    somebody could want one more unit; no other shock names a good."""
+    if shock.effect is not ShockEffect.HOARDING:
+        if shock.good is not None:
+            raise ConfigError(f"{where}.good: only hoarding is about a good")
+        return
+    if shock.good is None:
+        raise ConfigError(f"{where}: hoarding needs a good")
+    if shock.site is not None:
+        raise ConfigError(f"{where}.site: hoarding happens in every home, not at one place")
+    if not 1 < shock.factor <= MOST_HOARDED:
+        raise ConfigError(
+            f"{where}.factor: hoarding needs more than 1 and at most {MOST_HOARDED:g} times the "
+            "usual stock"
+        )
+    if usual_stock(professions, needs, shock.good, 1)[0] <= 0:
+        raise ConfigError(f"{where}.good: nobody here keeps any {shock.good}")
+    most = max(
+        _daily_use(pc, needs, shock.good) * traits.stock_days[1] + (shock.good == pc.equipment)
+        for pc in professions.values()
+        if pc.count
+    )
+    if hoarded(most, shock.factor) == most:
+        raise ConfigError(
+            f"{where}.factor: too weak to change anything. Nobody here keeps more than {most} "
+            f"{shock.good}, and {shock.factor:g} times that isn't one more"
+        )
+
+
+def hoarded(target: int, factor: float) -> int:
+    """Rounded down, so nobody hoards more than ``factor`` says (1e-9 absorbs float error)."""
+    return int(target * factor + 1e-9)
+
+
+def _daily_use(pc: ProfessionConfig, needs: NeedsConfig, good: Asset) -> int:
+    """Food and craft inputs one worker needs for a day."""
+    daily = needs.food_per_day if good == needs.staple else 0
+    if pc.crafts_per_day:
+        per_craft = max((ins.get(good, 0) for ins in pc.recipes.values()), default=0)
+        daily += per_craft * pc.crafts_per_day
+    return daily
+
+
+def usual_stock(
+    professions: Mapping[Profession, ProfessionConfig],
+    needs: NeedsConfig,
+    good: Asset,
+    stock_days: float,
+) -> tuple[float, float]:
+    """Units of ``good`` everyone together tries to keep, and uses in a working day, when they
+    keep ``stock_days`` of food and inputs. The rule is ``market.stock_target``'s."""
+    kept = used = 0.0
+    for pc in professions.values():
+        daily = _daily_use(pc, needs, good)
+        spare = int(good == pc.equipment)
+        kept += pc.count * (daily * stock_days + spare)
+        used += pc.count * (daily + spare * pc.wear)
+    return kept, used
+
+
 def _holdings(table: Any, where: str, goods: Mapping[Asset, Any]) -> dict[Asset, int]:
     if not isinstance(table, Mapping):
         raise ConfigError(f"{where}: expected a table")
@@ -1098,7 +1295,13 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     """The TOML-shaped dict for ``cfg``: ``parse_scenario(to_dict(cfg)) == cfg``. Used by saves,
     so a save file carries the exact scenario it was played on."""
     from questless.charter import charter_dict
+    from questless.promise import promise_dict
+    from questless.quests import quests_dict
+    from questless.steering import steering_dict
     from questless.story import story_dict
+
+    if cfg.traders is not None:
+        raise ConfigError(f"{cfg.name} is a town in a realm, so save or export the whole realm")
 
     def holdings(m: Mapping[Asset, Any]) -> dict[str, Any]:
         return {str(k): v for k, v in m.items()}
@@ -1132,6 +1335,8 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         }
         if sh.site is not None:
             d["site"] = str(sh.site)
+        if sh.good is not None:
+            d["good"] = str(sh.good)
         shocks.append(d)
     return {
         "scenario": {
@@ -1170,7 +1375,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
             }
             for gid, gc in cfg.guilds.items()
         },
-        "town": _town_dict(cfg.town),
+        "town": town_dict(cfg.town),
         "player": {
             "wallet": cfg.player_wallet,
             "caravan_markup": cfg.caravan_markup,
@@ -1186,6 +1391,12 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
         ),
         **({"chartering": asdict(cfg.chartering)} if cfg.chartering else {}),
         **({"story": story_dict(cfg.story)} if cfg.story else {}),
+        **({"steering": steering_dict(cfg.steering)} if cfg.steering else {}),
+        **({"players": asdict(cfg.players)} if cfg.players else {}),
+        **({"promise": promise_dict(cfg.promise)} if cfg.promise else {}),
+        **({"quests": quests_dict(cfg.quests)} if cfg.quests else {}),
+        **({"theft": asdict(cfg.theft)} if cfg.theft else {}),
+        **({"port": asdict(cfg.port)} if cfg.port else {}),
         **(
             {"credits": [{k: v for k, v in asdict(c).items() if v} for c in cfg.credits]}
             if cfg.credits
@@ -1199,7 +1410,7 @@ def to_dict(cfg: ScenarioConfig) -> dict[str, Any]:
     }
 
 
-def _town_dict(town: TownConfig) -> dict[str, Any]:
+def town_dict(town: TownConfig) -> dict[str, Any]:
     d = asdict(town)
     brackets, percentiles = d.pop("levy_brackets"), d.pop("levy_percentiles")
     if brackets:

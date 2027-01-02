@@ -1,0 +1,1081 @@
+case,scenario,seed,people,players,blockers,patient,rule,posted,delivered,with_work,median_income,hungry_days,top_food_price
+size,iron_shortage,1,400,8,0,False,each,88,87,8,772.0,943,4.8
+size,iron_shortage,1,200,8,0,False,each,56,55,8,270.0,377,4.2
+size,iron_shortage,1,100,8,0,False,each,10,10,7,40.5,112,4.2
+crowd,iron_shortage,1,100,0,0,False,each,49,0,0,0,78,5.5
+crowd,iron_shortage,1,100,1,0,False,each,24,20,1,758,178,4.2
+crowd,iron_shortage,1,100,2,0,False,each,12,11,2,197.0,169,4.2
+crowd,iron_shortage,1,100,4,0,False,each,8,8,4,72.0,106,4.2
+crowd,iron_shortage,1,100,8,0,False,each,10,10,7,40.5,112,4.2
+crowd,iron_shortage,1,100,16,0,False,each,10,10,8,8.5,112,4.2
+hoard,iron_shortage,1,100,0,0,False,each,49,0,0,0,78,5.5
+hoard,iron_shortage,1,100,0,0,False,shared,49,0,0,0,78,5.5
+hoard,iron_shortage,1,100,1,0,False,each,38,0,0,-600,15,5.0
+hoard,iron_shortage,1,100,1,0,False,shared,38,0,0,-600,15,5.0
+hoard,iron_shortage,1,100,4,0,False,each,49,0,0,-600.0,40,4.9
+hoard,iron_shortage,1,100,4,0,False,shared,46,0,0,-600.0,48,4.7
+hoard,iron_shortage,1,100,8,0,False,each,54,0,0,-600.0,163,5.5
+hoard,iron_shortage,1,100,8,0,False,shared,56,0,0,-600.0,84,5.3
+block,iron_shortage,1,100,8,0,False,No limit,10,10,5,32.0,112,4.2
+block,iron_shortage,1,100,8,0,False,Three at once,10,10,5,32.0,112,4.2
+block,iron_shortage,1,100,8,0,False,Earned,10,10,6,40.5,112,4.2
+block,iron_shortage,1,100,8,0,False,"Earned, and taking turns",10,10,7,40.5,112,4.2
+block,iron_shortage,1,100,8,1,False,No limit,46,0,0,0.0,67,5.4
+block,iron_shortage,1,100,8,1,False,Three at once,32,22,5,69.5,71,4.8
+block,iron_shortage,1,100,8,1,False,Earned,23,21,6,140.0,214,4.4
+block,iron_shortage,1,100,8,1,False,"Earned, and taking turns",23,21,6,104.5,219,4.4
+block,iron_shortage,1,100,8,2,False,No limit,46,0,0,0.0,67,5.4
+block,iron_shortage,1,100,8,2,False,Three at once,41,17,4,69.5,66,5.3
+block,iron_shortage,1,100,8,2,False,Earned,36,32,6,87.0,159,4.5
+block,iron_shortage,1,100,8,2,False,"Earned, and taking turns",32,28,6,122.5,157,4.5
+block,iron_shortage,1,100,8,4,False,No limit,46,0,0,0.0,67,5.4
+block,iron_shortage,1,100,8,4,False,Three at once,46,0,0,0.0,67,5.4
+block,iron_shortage,1,100,8,4,False,Earned,33,28,5,108.0,79,4.7
+block,iron_shortage,1,100,8,4,False,"Earned, and taking turns",31,26,5,75.0,63,4.8
+block,iron_shortage,1,100,8,4,True,Three at once,46,0,0,0.0,67,5.4
+block,iron_shortage,1,100,8,4,True,Earned,11,0,0,0.0,95,4.2
+block,iron_shortage,1,100,8,4,True,"Earned, and taking turns",10,2,2,0.0,112,4.2
+size,iron_shortage,2,400,8,0,False,each,82,80,8,807.5,757,5.1
+size,iron_shortage,2,200,8,0,False,each,33,33,8,132.5,211,4.4
+size,iron_shortage,2,100,8,0,False,each,12,12,8,52.0,112,4.4
+crowd,iron_shortage,2,100,0,0,False,each,31,0,0,0,0,4.8
+crowd,iron_shortage,2,100,1,0,False,each,14,14,1,490,106,4.6
+crowd,iron_shortage,2,100,2,0,False,each,19,19,2,366.5,111,4.5
+crowd,iron_shortage,2,100,4,0,False,each,17,17,4,184.5,110,4.4
+crowd,iron_shortage,2,100,8,0,False,each,12,12,8,52.0,112,4.4
+crowd,iron_shortage,2,100,16,0,False,each,16,16,14,35.5,116,4.4
+hoard,iron_shortage,2,100,0,0,False,each,31,0,0,0,0,4.8
+hoard,iron_shortage,2,100,0,0,False,shared,31,0,0,0,0,4.8
+hoard,iron_shortage,2,100,1,0,False,each,25,0,0,-600,0,4.8
+hoard,iron_shortage,2,100,1,0,False,shared,25,0,0,-600,0,4.8
+hoard,iron_shortage,2,100,4,0,False,each,32,0,0,-600.0,0,4.8
+hoard,iron_shortage,2,100,4,0,False,shared,37,0,0,-600.0,0,4.7
+hoard,iron_shortage,2,100,8,0,False,each,77,0,0,-598.5,228,5.1
+hoard,iron_shortage,2,100,8,0,False,shared,39,0,0,-600.0,11,5.0
+block,iron_shortage,2,100,8,0,False,No limit,16,16,7,63.0,116,4.4
+block,iron_shortage,2,100,8,0,False,Three at once,16,16,7,63.0,116,4.4
+block,iron_shortage,2,100,8,0,False,Earned,16,16,8,68.5,116,4.4
+block,iron_shortage,2,100,8,0,False,"Earned, and taking turns",12,12,8,52.0,112,4.4
+block,iron_shortage,2,100,8,1,False,No limit,33,0,0,0.0,0,5.0
+block,iron_shortage,2,100,8,1,False,Three at once,26,19,6,169.5,8,4.8
+block,iron_shortage,2,100,8,1,False,Earned,21,19,7,93.0,191,4.8
+block,iron_shortage,2,100,8,1,False,"Earned, and taking turns",19,17,7,105.0,207,4.8
+block,iron_shortage,2,100,8,2,False,No limit,33,0,0,0.0,0,5.0
+block,iron_shortage,2,100,8,2,False,Three at once,30,13,5,101.0,6,4.9
+block,iron_shortage,2,100,8,2,False,Earned,25,22,7,58.0,90,4.8
+block,iron_shortage,2,100,8,2,False,"Earned, and taking turns",28,25,7,102.0,90,4.8
+block,iron_shortage,2,100,8,4,False,No limit,33,0,0,0.0,0,5.0
+block,iron_shortage,2,100,8,4,False,Three at once,33,0,0,0.0,0,5.0
+block,iron_shortage,2,100,8,4,False,Earned,27,23,7,111.5,7,4.8
+block,iron_shortage,2,100,8,4,False,"Earned, and taking turns",27,23,6,70.5,0,4.8
+block,iron_shortage,2,100,8,4,True,Three at once,33,0,0,0.0,0,5.0
+block,iron_shortage,2,100,8,4,True,Earned,19,1,1,0.0,84,4.4
+block,iron_shortage,2,100,8,4,True,"Earned, and taking turns",16,8,8,33.5,116,4.4
+size,iron_shortage,3,400,8,0,False,each,96,94,8,896.5,1103,4.7
+size,iron_shortage,3,200,8,0,False,each,54,53,8,235.5,339,4.3
+size,iron_shortage,3,100,8,0,False,each,16,16,8,51.5,195,4.2
+crowd,iron_shortage,3,100,0,0,False,each,28,0,0,0,0,4.5
+crowd,iron_shortage,3,100,1,0,False,each,10,9,1,281,57,4.3
+crowd,iron_shortage,3,100,2,0,False,each,11,10,2,148.5,115,4.3
+crowd,iron_shortage,3,100,4,0,False,each,9,9,4,63.0,134,4.2
+crowd,iron_shortage,3,100,8,0,False,each,16,16,8,51.5,195,4.2
+crowd,iron_shortage,3,100,16,0,False,each,17,17,10,39.0,196,4.2
+hoard,iron_shortage,3,100,0,0,False,each,28,0,0,0,0,4.5
+hoard,iron_shortage,3,100,0,0,False,shared,28,0,0,0,0,4.5
+hoard,iron_shortage,3,100,1,0,False,each,23,0,0,-600,0,4.6
+hoard,iron_shortage,3,100,1,0,False,shared,23,0,0,-600,0,4.6
+hoard,iron_shortage,3,100,4,0,False,each,21,0,0,-600.0,0,4.4
+hoard,iron_shortage,3,100,4,0,False,shared,27,0,0,-600.0,0,4.2
+hoard,iron_shortage,3,100,8,0,False,each,22,0,0,-600.0,31,4.6
+hoard,iron_shortage,3,100,8,0,False,shared,29,0,0,-598.5,0,4.9
+block,iron_shortage,3,100,8,0,False,No limit,17,17,5,61.5,196,4.2
+block,iron_shortage,3,100,8,0,False,Three at once,17,17,5,61.5,196,4.2
+block,iron_shortage,3,100,8,0,False,Earned,17,17,5,44.5,196,4.2
+block,iron_shortage,3,100,8,0,False,"Earned, and taking turns",16,16,8,51.5,195,4.2
+block,iron_shortage,3,100,8,1,False,No limit,36,0,0,0.0,0,4.6
+block,iron_shortage,3,100,8,1,False,Three at once,26,15,5,54.0,0,4.6
+block,iron_shortage,3,100,8,1,False,Earned,13,11,5,55.5,180,4.2
+block,iron_shortage,3,100,8,1,False,"Earned, and taking turns",13,12,7,77.5,174,4.2
+block,iron_shortage,3,100,8,2,False,No limit,36,0,0,0.0,0,4.6
+block,iron_shortage,3,100,8,2,False,Three at once,27,9,5,42.0,0,4.5
+block,iron_shortage,3,100,8,2,False,Earned,11,9,6,47.0,119,4.3
+block,iron_shortage,3,100,8,2,False,"Earned, and taking turns",11,9,8,52.0,119,4.3
+block,iron_shortage,3,100,8,4,False,No limit,36,0,0,0.0,0,4.6
+block,iron_shortage,3,100,8,4,False,Three at once,36,0,0,0.0,0,4.6
+block,iron_shortage,3,100,8,4,False,Earned,20,16,7,83.5,32,4.4
+block,iron_shortage,3,100,8,4,False,"Earned, and taking turns",20,15,7,88.5,40,4.4
+block,iron_shortage,3,100,8,4,True,Three at once,36,0,0,0.0,0,4.6
+block,iron_shortage,3,100,8,4,True,Earned,10,0,0,0.0,56,4.2
+block,iron_shortage,3,100,8,4,True,"Earned, and taking turns",17,8,6,39.5,196,4.2
+size,iron_shortage,4,400,8,0,False,each,92,90,8,574.0,722,4.8
+size,iron_shortage,4,200,8,0,False,each,40,39,8,210.5,432,4.4
+size,iron_shortage,4,100,8,0,False,each,9,9,8,36.5,118,4.2
+crowd,iron_shortage,4,100,0,0,False,each,31,0,0,0,2,4.7
+crowd,iron_shortage,4,100,1,0,False,each,11,11,1,337,144,4.2
+crowd,iron_shortage,4,100,2,0,False,each,27,20,2,353.5,213,4.2
+crowd,iron_shortage,4,100,4,0,False,each,15,15,4,120.5,175,4.2
+crowd,iron_shortage,4,100,8,0,False,each,9,9,8,36.5,118,4.2
+crowd,iron_shortage,4,100,16,0,False,each,10,10,10,28.0,118,4.2
+hoard,iron_shortage,4,100,0,0,False,each,31,0,0,0,2,4.7
+hoard,iron_shortage,4,100,0,0,False,shared,31,0,0,0,2,4.7
+hoard,iron_shortage,4,100,1,0,False,each,17,0,0,-600,10,4.7
+hoard,iron_shortage,4,100,1,0,False,shared,17,0,0,-600,10,4.7
+hoard,iron_shortage,4,100,4,0,False,each,27,0,0,-599.0,13,4.6
+hoard,iron_shortage,4,100,4,0,False,shared,20,0,0,-600.0,11,4.5
+hoard,iron_shortage,4,100,8,0,False,each,54,0,0,-599.0,163,4.9
+hoard,iron_shortage,4,100,8,0,False,shared,29,0,0,-600.0,0,5.1
+block,iron_shortage,4,100,8,0,False,No limit,9,9,6,30.0,118,4.1
+block,iron_shortage,4,100,8,0,False,Three at once,9,9,6,30.0,118,4.1
+block,iron_shortage,4,100,8,0,False,Earned,9,9,6,31.5,118,4.1
+block,iron_shortage,4,100,8,0,False,"Earned, and taking turns",9,9,8,36.5,118,4.2
+block,iron_shortage,4,100,8,1,False,No limit,32,0,0,0.0,8,4.8
+block,iron_shortage,4,100,8,1,False,Three at once,30,18,6,67.0,6,4.3
+block,iron_shortage,4,100,8,1,False,Earned,23,21,8,70.0,173,4.3
+block,iron_shortage,4,100,8,1,False,"Earned, and taking turns",20,18,8,62.0,168,4.3
+block,iron_shortage,4,100,8,2,False,No limit,32,0,0,0.0,8,4.8
+block,iron_shortage,4,100,8,2,False,Three at once,36,15,5,66.0,11,4.6
+block,iron_shortage,4,100,8,2,False,Earned,17,15,6,46.5,125,4.5
+block,iron_shortage,4,100,8,2,False,"Earned, and taking turns",18,15,8,51.5,125,4.5
+block,iron_shortage,4,100,8,4,False,No limit,32,0,0,0.0,8,4.8
+block,iron_shortage,4,100,8,4,False,Three at once,32,0,0,0.0,8,4.8
+block,iron_shortage,4,100,8,4,False,Earned,27,20,6,129.5,186,4.4
+block,iron_shortage,4,100,8,4,False,"Earned, and taking turns",23,17,7,88.5,198,4.4
+block,iron_shortage,4,100,8,4,True,Three at once,32,0,0,0.0,8,4.8
+block,iron_shortage,4,100,8,4,True,Earned,17,1,1,0.0,105,4.3
+block,iron_shortage,4,100,8,4,True,"Earned, and taking turns",13,5,5,19.0,63,4.2
+size,iron_shortage,5,400,8,0,False,each,83,82,8,780.0,1082,4.7
+size,iron_shortage,5,200,8,0,False,each,64,63,8,620.0,576,5.3
+size,iron_shortage,5,100,8,0,False,each,13,11,8,52.5,90,4.3
+crowd,iron_shortage,5,100,0,0,False,each,30,0,0,0,22,5.0
+crowd,iron_shortage,5,100,1,0,False,each,10,10,1,573,103,4.2
+crowd,iron_shortage,5,100,2,0,False,each,18,16,2,365.0,167,4.3
+crowd,iron_shortage,5,100,4,0,False,each,21,21,4,239.5,206,4.3
+crowd,iron_shortage,5,100,8,0,False,each,13,11,8,52.5,90,4.3
+crowd,iron_shortage,5,100,16,0,False,each,18,18,13,56.0,175,4.3
+hoard,iron_shortage,5,100,0,0,False,each,30,0,0,0,22,5.0
+hoard,iron_shortage,5,100,0,0,False,shared,30,0,0,0,22,5.0
+hoard,iron_shortage,5,100,1,0,False,each,34,0,0,-600,19,4.7
+hoard,iron_shortage,5,100,1,0,False,shared,34,0,0,-600,19,4.7
+hoard,iron_shortage,5,100,4,0,False,each,27,0,0,-600.0,28,4.5
+hoard,iron_shortage,5,100,4,0,False,shared,31,0,0,-600.0,11,4.5
+hoard,iron_shortage,5,100,8,0,False,each,83,0,0,-600.0,502,5.2
+hoard,iron_shortage,5,100,8,0,False,shared,36,0,0,-600.0,0,5.0
+block,iron_shortage,5,100,8,0,False,No limit,18,18,7,94.0,175,4.3
+block,iron_shortage,5,100,8,0,False,Three at once,18,18,7,94.0,175,4.3
+block,iron_shortage,5,100,8,0,False,Earned,18,18,7,99.5,175,4.3
+block,iron_shortage,5,100,8,0,False,"Earned, and taking turns",13,11,8,52.5,90,4.3
+block,iron_shortage,5,100,8,1,False,No limit,25,0,0,0.0,3,5.1
+block,iron_shortage,5,100,8,1,False,Three at once,25,17,5,64.0,41,4.8
+block,iron_shortage,5,100,8,1,False,Earned,28,26,8,148.5,275,4.6
+block,iron_shortage,5,100,8,1,False,"Earned, and taking turns",24,22,8,120.0,171,4.5
+block,iron_shortage,5,100,8,2,False,No limit,25,0,0,0.0,3,5.1
+block,iron_shortage,5,100,8,2,False,Three at once,27,13,3,0.0,13,5.0
+block,iron_shortage,5,100,8,2,False,Earned,32,29,8,141.0,246,4.7
+block,iron_shortage,5,100,8,2,False,"Earned, and taking turns",37,33,8,204.0,257,4.8
+block,iron_shortage,5,100,8,4,False,No limit,25,0,0,0.0,3,5.1
+block,iron_shortage,5,100,8,4,False,Three at once,25,0,0,0.0,3,5.1
+block,iron_shortage,5,100,8,4,False,Earned,29,25,6,99.0,60,4.8
+block,iron_shortage,5,100,8,4,False,"Earned, and taking turns",27,23,7,69.5,69,4.8
+block,iron_shortage,5,100,8,4,True,Three at once,25,0,0,0.0,3,5.1
+block,iron_shortage,5,100,8,4,True,Earned,13,0,0,0.0,98,4.1
+block,iron_shortage,5,100,8,4,True,"Earned, and taking turns",26,11,8,51.5,177,4.1
+size,iron_shortage,6,400,8,0,False,each,78,77,8,505.5,650,4.5
+size,iron_shortage,6,200,8,0,False,each,21,21,8,133.0,114,4.3
+size,iron_shortage,6,100,8,0,False,each,13,13,8,40.5,174,4.2
+crowd,iron_shortage,6,100,0,0,False,each,36,0,0,0,10,6.1
+crowd,iron_shortage,6,100,1,0,False,each,14,14,1,475,205,4.3
+crowd,iron_shortage,6,100,2,0,False,each,10,10,2,143.5,200,4.3
+crowd,iron_shortage,6,100,4,0,False,each,11,11,4,90.5,167,4.3
+crowd,iron_shortage,6,100,8,0,False,each,13,13,8,40.5,174,4.2
+crowd,iron_shortage,6,100,16,0,False,each,13,13,10,21.0,174,4.2
+hoard,iron_shortage,6,100,0,0,False,each,36,0,0,0,10,6.1
+hoard,iron_shortage,6,100,0,0,False,shared,36,0,0,0,10,6.1
+hoard,iron_shortage,6,100,1,0,False,each,39,0,0,-600,23,5.6
+hoard,iron_shortage,6,100,1,0,False,shared,39,0,0,-600,23,5.6
+hoard,iron_shortage,6,100,4,0,False,each,45,0,0,-600.0,14,5.6
+hoard,iron_shortage,6,100,4,0,False,shared,40,0,0,-600.0,82,6.4
+hoard,iron_shortage,6,100,8,0,False,each,40,0,0,-600.0,74,5.6
+hoard,iron_shortage,6,100,8,0,False,shared,43,0,0,-600.0,109,7.3
+block,iron_shortage,6,100,8,0,False,No limit,12,12,6,31.5,176,4.2
+block,iron_shortage,6,100,8,0,False,Three at once,12,12,6,31.5,176,4.2
+block,iron_shortage,6,100,8,0,False,Earned,12,12,6,42.5,176,4.2
+block,iron_shortage,6,100,8,0,False,"Earned, and taking turns",13,13,8,40.5,174,4.2
+block,iron_shortage,6,100,8,1,False,No limit,32,0,0,0.0,4,5.5
+block,iron_shortage,6,100,8,1,False,Three at once,37,25,5,163.0,100,5.1
+block,iron_shortage,6,100,8,1,False,Earned,23,20,7,92.0,179,4.4
+block,iron_shortage,6,100,8,1,False,"Earned, and taking turns",23,21,8,100.5,180,4.5
+block,iron_shortage,6,100,8,2,False,No limit,32,0,0,0.0,4,5.5
+block,iron_shortage,6,100,8,2,False,Three at once,30,11,4,49.0,6,5.2
+block,iron_shortage,6,100,8,2,False,Earned,35,31,8,191.0,263,4.8
+block,iron_shortage,6,100,8,2,False,"Earned, and taking turns",32,28,8,139.5,217,4.8
+block,iron_shortage,6,100,8,4,False,No limit,32,0,0,0.0,4,5.5
+block,iron_shortage,6,100,8,4,False,Three at once,32,0,0,0.0,4,5.5
+block,iron_shortage,6,100,8,4,False,Earned,28,23,7,70.0,154,5.1
+block,iron_shortage,6,100,8,4,False,"Earned, and taking turns",29,24,7,161.0,152,5.0
+block,iron_shortage,6,100,8,4,True,Three at once,32,0,0,0.0,4,5.5
+block,iron_shortage,6,100,8,4,True,Earned,15,0,0,0.0,169,4.2
+block,iron_shortage,6,100,8,4,True,"Earned, and taking turns",12,4,4,11.0,176,4.2
+size,iron_shortage,7,400,8,0,False,each,92,90,8,837.0,994,5.1
+size,iron_shortage,7,200,8,0,False,each,57,56,8,367.0,470,5.1
+size,iron_shortage,7,100,8,0,False,each,22,22,8,93.0,174,4.3
+crowd,iron_shortage,7,100,0,0,False,each,39,0,0,0,25,5.3
+crowd,iron_shortage,7,100,1,0,False,each,21,18,1,752,173,4.5
+crowd,iron_shortage,7,100,2,0,False,each,15,14,2,255.0,163,4.3
+crowd,iron_shortage,7,100,4,0,False,each,14,14,4,142.5,167,4.3
+crowd,iron_shortage,7,100,8,0,False,each,22,22,8,93.0,174,4.3
+crowd,iron_shortage,7,100,16,0,False,each,24,24,13,53.0,218,4.3
+hoard,iron_shortage,7,100,0,0,False,each,39,0,0,0,25,5.3
+hoard,iron_shortage,7,100,0,0,False,shared,39,0,0,0,25,5.3
+hoard,iron_shortage,7,100,1,0,False,each,75,0,0,-600,89,7.2
+hoard,iron_shortage,7,100,1,0,False,shared,75,0,0,-600,89,7.2
+hoard,iron_shortage,7,100,4,0,False,each,41,0,0,-600.0,40,5.5
+hoard,iron_shortage,7,100,4,0,False,shared,41,0,0,-600.0,35,5.7
+hoard,iron_shortage,7,100,8,0,False,each,65,0,0,-600.0,113,5.2
+hoard,iron_shortage,7,100,8,0,False,shared,42,0,0,-600.0,98,7.1
+block,iron_shortage,7,100,8,0,False,No limit,21,21,7,78.5,221,4.3
+block,iron_shortage,7,100,8,0,False,Three at once,21,21,7,78.5,221,4.3
+block,iron_shortage,7,100,8,0,False,Earned,24,24,7,117.5,211,4.3
+block,iron_shortage,7,100,8,0,False,"Earned, and taking turns",22,22,8,93.0,174,4.3
+block,iron_shortage,7,100,8,1,False,No limit,33,0,0,0.0,24,5.5
+block,iron_shortage,7,100,8,1,False,Three at once,31,20,4,68.0,20,5.0
+block,iron_shortage,7,100,8,1,False,Earned,22,20,8,96.0,187,4.5
+block,iron_shortage,7,100,8,1,False,"Earned, and taking turns",22,21,8,105.5,187,4.4
+block,iron_shortage,7,100,8,2,False,No limit,33,0,0,0.0,24,5.5
+block,iron_shortage,7,100,8,2,False,Three at once,39,19,5,118.5,108,5.2
+block,iron_shortage,7,100,8,2,False,Earned,32,28,7,114.5,291,4.9
+block,iron_shortage,7,100,8,2,False,"Earned, and taking turns",31,27,7,141.5,294,5.0
+block,iron_shortage,7,100,8,4,False,No limit,33,0,0,0.0,24,5.5
+block,iron_shortage,7,100,8,4,False,Three at once,33,0,0,0.0,24,5.5
+block,iron_shortage,7,100,8,4,False,Earned,29,25,6,109.5,39,5.0
+block,iron_shortage,7,100,8,4,False,"Earned, and taking turns",31,27,6,132.5,14,5.1
+block,iron_shortage,7,100,8,4,True,Three at once,33,0,0,0.0,24,5.5
+block,iron_shortage,7,100,8,4,True,Earned,20,3,3,0.0,142,4.3
+block,iron_shortage,7,100,8,4,True,"Earned, and taking turns",20,10,7,39.0,216,4.3
+size,iron_shortage,8,400,8,0,False,each,77,76,8,677.5,746,4.7
+size,iron_shortage,8,200,8,0,False,each,56,56,8,317.5,447,4.4
+size,iron_shortage,8,100,8,0,False,each,15,15,8,70.5,156,4.4
+crowd,iron_shortage,8,100,0,0,False,each,24,0,0,0,1,4.9
+crowd,iron_shortage,8,100,1,0,False,each,9,8,1,290,163,4.4
+crowd,iron_shortage,8,100,2,0,False,each,10,9,2,119.5,126,4.2
+crowd,iron_shortage,8,100,4,0,False,each,16,15,4,129.0,129,4.4
+crowd,iron_shortage,8,100,8,0,False,each,15,15,8,70.5,156,4.4
+crowd,iron_shortage,8,100,16,0,False,each,17,17,14,40.0,172,4.5
+hoard,iron_shortage,8,100,0,0,False,each,24,0,0,0,1,4.9
+hoard,iron_shortage,8,100,0,0,False,shared,24,0,0,0,1,4.9
+hoard,iron_shortage,8,100,1,0,False,each,38,0,0,-600,1,5.5
+hoard,iron_shortage,8,100,1,0,False,shared,38,0,0,-600,1,5.5
+hoard,iron_shortage,8,100,4,0,False,each,30,0,0,-600.0,5,4.7
+hoard,iron_shortage,8,100,4,0,False,shared,39,0,0,-600.0,34,5.4
+hoard,iron_shortage,8,100,8,0,False,each,95,0,0,-599.0,476,5.6
+hoard,iron_shortage,8,100,8,0,False,shared,37,0,0,-600.0,83,5.9
+block,iron_shortage,8,100,8,0,False,No limit,19,17,7,63.5,108,4.4
+block,iron_shortage,8,100,8,0,False,Three at once,19,17,7,63.5,108,4.4
+block,iron_shortage,8,100,8,0,False,Earned,15,14,7,44.5,163,4.4
+block,iron_shortage,8,100,8,0,False,"Earned, and taking turns",15,15,8,70.5,156,4.4
+block,iron_shortage,8,100,8,1,False,No limit,27,0,0,0.0,2,5.1
+block,iron_shortage,8,100,8,1,False,Three at once,22,12,5,51.5,18,4.9
+block,iron_shortage,8,100,8,1,False,Earned,18,16,7,81.5,234,4.6
+block,iron_shortage,8,100,8,1,False,"Earned, and taking turns",20,18,7,95.0,239,4.6
+block,iron_shortage,8,100,8,2,False,No limit,27,0,0,0.0,2,5.1
+block,iron_shortage,8,100,8,2,False,Three at once,24,7,4,10.5,2,5.1
+block,iron_shortage,8,100,8,2,False,Earned,29,26,7,65.0,168,4.6
+block,iron_shortage,8,100,8,2,False,"Earned, and taking turns",30,26,7,99.5,160,4.7
+block,iron_shortage,8,100,8,4,False,No limit,27,0,0,0.0,2,5.1
+block,iron_shortage,8,100,8,4,False,Three at once,27,0,0,0.0,2,5.1
+block,iron_shortage,8,100,8,4,False,Earned,20,15,5,61.0,35,4.8
+block,iron_shortage,8,100,8,4,False,"Earned, and taking turns",22,17,7,68.5,34,4.8
+block,iron_shortage,8,100,8,4,True,Three at once,27,0,0,0.0,2,5.1
+block,iron_shortage,8,100,8,4,True,Earned,15,0,0,0.0,96,4.6
+block,iron_shortage,8,100,8,4,True,"Earned, and taking turns",15,8,8,37.5,165,4.4
+size,iron_shortage,9,400,8,0,False,each,91,89,8,840.0,1002,4.8
+size,iron_shortage,9,200,8,0,False,each,20,19,8,144.0,336,4.5
+size,iron_shortage,9,100,8,0,False,each,7,7,7,37.0,44,4.2
+crowd,iron_shortage,9,100,0,0,False,each,38,0,0,0,2,5.1
+crowd,iron_shortage,9,100,1,0,False,each,9,9,1,325,93,4.3
+crowd,iron_shortage,9,100,2,0,False,each,9,9,2,163.0,75,4.3
+crowd,iron_shortage,9,100,4,0,False,each,8,8,4,80.0,75,4.3
+crowd,iron_shortage,9,100,8,0,False,each,7,7,7,37.0,44,4.2
+crowd,iron_shortage,9,100,16,0,False,each,7,7,7,0.0,44,4.2
+hoard,iron_shortage,9,100,0,0,False,each,38,0,0,0,2,5.1
+hoard,iron_shortage,9,100,0,0,False,shared,38,0,0,0,2,5.1
+hoard,iron_shortage,9,100,1,0,False,each,43,0,0,-600,0,5.2
+hoard,iron_shortage,9,100,1,0,False,shared,43,0,0,-600,0,5.2
+hoard,iron_shortage,9,100,4,0,False,each,42,0,0,-599.5,7,5.1
+hoard,iron_shortage,9,100,4,0,False,shared,48,0,0,-600.0,13,5.1
+hoard,iron_shortage,9,100,8,0,False,each,49,0,0,-600.0,101,5.2
+hoard,iron_shortage,9,100,8,0,False,shared,50,0,0,-600.0,100,7.1
+block,iron_shortage,9,100,8,0,False,No limit,7,7,5,30.0,44,4.2
+block,iron_shortage,9,100,8,0,False,Three at once,7,7,5,30.0,44,4.2
+block,iron_shortage,9,100,8,0,False,Earned,7,7,5,30.0,44,4.2
+block,iron_shortage,9,100,8,0,False,"Earned, and taking turns",7,7,7,37.0,44,4.2
+block,iron_shortage,9,100,8,1,False,No limit,30,0,0,0.0,13,5.3
+block,iron_shortage,9,100,8,1,False,Three at once,21,10,5,35.5,18,4.7
+block,iron_shortage,9,100,8,1,False,Earned,31,29,6,154.0,280,4.6
+block,iron_shortage,9,100,8,1,False,"Earned, and taking turns",29,27,7,89.0,275,4.6
+block,iron_shortage,9,100,8,2,False,No limit,30,0,0,0.0,13,5.3
+block,iron_shortage,9,100,8,2,False,Three at once,32,12,4,18.5,10,5.2
+block,iron_shortage,9,100,8,2,False,Earned,16,14,7,56.5,188,4.6
+block,iron_shortage,9,100,8,2,False,"Earned, and taking turns",15,13,7,74.5,187,4.6
+block,iron_shortage,9,100,8,4,False,No limit,30,0,0,0.0,13,5.3
+block,iron_shortage,9,100,8,4,False,Three at once,30,0,0,0.0,13,5.3
+block,iron_shortage,9,100,8,4,False,Earned,17,13,6,56.5,40,4.8
+block,iron_shortage,9,100,8,4,False,"Earned, and taking turns",18,14,6,55.0,37,4.8
+block,iron_shortage,9,100,8,4,True,Three at once,30,0,0,0.0,13,5.3
+block,iron_shortage,9,100,8,4,True,Earned,11,0,0,0.0,44,4.3
+block,iron_shortage,9,100,8,4,True,"Earned, and taking turns",7,3,3,0.0,44,4.2
+size,iron_shortage,10,400,8,0,False,each,84,83,8,703.5,954,4.6
+size,iron_shortage,10,200,8,0,False,each,26,25,8,131.5,294,4.4
+size,iron_shortage,10,100,8,0,False,each,13,13,8,48.5,99,4.4
+crowd,iron_shortage,10,100,0,0,False,each,36,0,0,0,12,5.4
+crowd,iron_shortage,10,100,1,0,False,each,13,13,1,455,113,4.4
+crowd,iron_shortage,10,100,2,0,False,each,10,10,2,185.5,87,4.4
+crowd,iron_shortage,10,100,4,0,False,each,15,15,4,119.5,138,4.4
+crowd,iron_shortage,10,100,8,0,False,each,13,13,8,48.5,99,4.4
+crowd,iron_shortage,10,100,16,0,False,each,13,13,12,32.0,131,4.4
+hoard,iron_shortage,10,100,0,0,False,each,36,0,0,0,12,5.4
+hoard,iron_shortage,10,100,0,0,False,shared,36,0,0,0,12,5.4
+hoard,iron_shortage,10,100,1,0,False,each,34,0,0,-600,5,4.8
+hoard,iron_shortage,10,100,1,0,False,shared,34,0,0,-600,5,4.8
+hoard,iron_shortage,10,100,4,0,False,each,46,0,0,-600.0,41,5.6
+hoard,iron_shortage,10,100,4,0,False,shared,45,0,0,-600.0,58,5.1
+hoard,iron_shortage,10,100,8,0,False,each,58,0,0,-600.0,142,5.6
+hoard,iron_shortage,10,100,8,0,False,shared,47,0,0,-600.0,112,5.9
+block,iron_shortage,10,100,8,0,False,No limit,13,13,6,42.5,131,4.4
+block,iron_shortage,10,100,8,0,False,Three at once,13,13,6,42.5,131,4.4
+block,iron_shortage,10,100,8,0,False,Earned,13,13,6,42.5,131,4.4
+block,iron_shortage,10,100,8,0,False,"Earned, and taking turns",13,13,8,48.5,99,4.4
+block,iron_shortage,10,100,8,1,False,No limit,33,0,0,0.0,11,5.4
+block,iron_shortage,10,100,8,1,False,Three at once,24,14,4,35.0,25,4.9
+block,iron_shortage,10,100,8,1,False,Earned,21,19,7,102.0,211,4.8
+block,iron_shortage,10,100,8,1,False,"Earned, and taking turns",19,18,7,91.5,206,4.8
+block,iron_shortage,10,100,8,2,False,No limit,33,0,0,0.0,11,5.4
+block,iron_shortage,10,100,8,2,False,Three at once,34,13,4,22.5,27,5.2
+block,iron_shortage,10,100,8,2,False,Earned,23,19,7,68.0,181,4.7
+block,iron_shortage,10,100,8,2,False,"Earned, and taking turns",31,26,7,83.0,182,4.7
+block,iron_shortage,10,100,8,4,False,No limit,33,0,0,0.0,11,5.4
+block,iron_shortage,10,100,8,4,False,Three at once,33,0,0,0.0,11,5.4
+block,iron_shortage,10,100,8,4,False,Earned,25,20,5,71.5,28,4.9
+block,iron_shortage,10,100,8,4,False,"Earned, and taking turns",27,22,5,53.0,27,4.9
+block,iron_shortage,10,100,8,4,True,Three at once,33,0,0,0.0,11,5.4
+block,iron_shortage,10,100,8,4,True,Earned,12,0,0,0.0,13,4.4
+block,iron_shortage,10,100,8,4,True,"Earned, and taking turns",13,5,5,33.5,131,4.4
+size,drought,1,400,8,0,False,each,94,87,8,738.5,1565,7.6
+size,drought,1,200,8,0,False,each,16,16,8,183.0,779,8.0
+size,drought,1,100,8,0,False,each,29,25,8,151.5,505,8.0
+crowd,drought,1,100,0,0,False,each,32,0,0,0,529,7.4
+crowd,drought,1,100,1,0,False,each,29,24,1,1186,511,8.0
+crowd,drought,1,100,2,0,False,each,37,31,2,842.0,545,8.0
+crowd,drought,1,100,4,0,False,each,12,12,4,210.5,501,8.0
+crowd,drought,1,100,8,0,False,each,29,25,8,151.5,505,8.0
+crowd,drought,1,100,16,0,False,each,27,26,14,64.0,496,8.0
+hoard,drought,1,100,0,0,False,each,32,0,0,0,529,7.4
+hoard,drought,1,100,0,0,False,shared,32,0,0,0,529,7.4
+hoard,drought,1,100,1,0,False,each,33,0,0,-600,526,8.3
+hoard,drought,1,100,1,0,False,shared,33,0,0,-600,526,8.3
+hoard,drought,1,100,4,0,False,each,60,0,0,-600.0,607,8.9
+hoard,drought,1,100,4,0,False,shared,75,0,0,-600.0,586,8.5
+hoard,drought,1,100,8,0,False,each,64,0,0,-600.0,590,9.1
+hoard,drought,1,100,8,0,False,shared,67,0,0,-600.0,604,8.5
+block,drought,1,100,8,0,False,No limit,23,23,7,126.5,491,8.0
+block,drought,1,100,8,0,False,Three at once,23,23,7,126.5,491,8.0
+block,drought,1,100,8,0,False,Earned,23,23,7,116.0,491,8.0
+block,drought,1,100,8,0,False,"Earned, and taking turns",29,25,8,151.5,505,8.0
+block,drought,1,100,8,1,False,No limit,30,0,0,0.0,544,7.4
+block,drought,1,100,8,1,False,Three at once,22,9,5,36.0,533,7.4
+block,drought,1,100,8,1,False,Earned,29,25,8,217.5,540,7.9
+block,drought,1,100,8,1,False,"Earned, and taking turns",49,45,8,311.5,581,7.9
+block,drought,1,100,8,2,False,No limit,30,0,0,0.0,544,7.4
+block,drought,1,100,8,2,False,Three at once,11,1,1,0.0,508,7.4
+block,drought,1,100,8,2,False,Earned,15,11,8,42.0,507,7.5
+block,drought,1,100,8,2,False,"Earned, and taking turns",14,11,8,42.0,506,7.5
+block,drought,1,100,8,4,False,No limit,30,0,0,0.0,544,7.4
+block,drought,1,100,8,4,False,Three at once,30,0,0,0.0,544,7.4
+block,drought,1,100,8,4,False,Earned,11,6,6,41.0,518,7.4
+block,drought,1,100,8,4,False,"Earned, and taking turns",11,6,6,41.0,518,7.4
+block,drought,1,100,8,4,True,Three at once,30,0,0,0.0,544,7.4
+block,drought,1,100,8,4,True,Earned,59,37,6,145.5,541,8.1
+block,drought,1,100,8,4,True,"Earned, and taking turns",30,12,8,81.5,483,8.1
+size,drought,2,400,8,0,False,each,23,19,8,185.5,1623,7.9
+size,drought,2,200,8,0,False,each,23,22,8,209.0,861,8.1
+size,drought,2,100,8,0,False,each,17,17,8,77.5,451,8.1
+crowd,drought,2,100,0,0,False,each,67,0,0,0,393,7.5
+crowd,drought,2,100,1,0,False,each,29,26,1,1055,423,8.1
+crowd,drought,2,100,2,0,False,each,10,10,2,338.5,444,8.1
+crowd,drought,2,100,4,0,False,each,10,9,4,112.0,445,8.1
+crowd,drought,2,100,8,0,False,each,17,17,8,77.5,451,8.1
+crowd,drought,2,100,16,0,False,each,17,17,12,39.5,451,8.1
+hoard,drought,2,100,0,0,False,each,67,0,0,0,393,7.5
+hoard,drought,2,100,0,0,False,shared,67,0,0,0,393,7.5
+hoard,drought,2,100,1,0,False,each,65,0,0,-600,384,8.4
+hoard,drought,2,100,1,0,False,shared,65,0,0,-600,384,8.4
+hoard,drought,2,100,4,0,False,each,74,0,0,-599.5,624,8.9
+hoard,drought,2,100,4,0,False,shared,59,0,0,-600.0,456,8.5
+hoard,drought,2,100,8,0,False,each,64,0,0,-600.0,640,9.0
+hoard,drought,2,100,8,0,False,shared,64,0,0,-600.0,460,8.5
+block,drought,2,100,8,0,False,No limit,17,17,6,108.5,451,8.1
+block,drought,2,100,8,0,False,Three at once,17,17,6,108.5,451,8.1
+block,drought,2,100,8,0,False,Earned,17,17,6,85.5,451,8.1
+block,drought,2,100,8,0,False,"Earned, and taking turns",17,17,8,77.5,451,8.1
+block,drought,2,100,8,1,False,No limit,55,0,0,0.0,391,7.5
+block,drought,2,100,8,1,False,Three at once,18,9,6,38.0,422,7.5
+block,drought,2,100,8,1,False,Earned,16,14,8,41.5,460,7.9
+block,drought,2,100,8,1,False,"Earned, and taking turns",15,13,8,38.0,448,7.9
+block,drought,2,100,8,2,False,No limit,55,0,0,0.0,391,7.5
+block,drought,2,100,8,2,False,Three at once,21,6,3,0.0,413,7.5
+block,drought,2,100,8,2,False,Earned,17,13,8,47.5,449,7.6
+block,drought,2,100,8,2,False,"Earned, and taking turns",17,13,8,41.5,458,7.6
+block,drought,2,100,8,4,False,No limit,55,0,0,0.0,391,7.5
+block,drought,2,100,8,4,False,Three at once,55,0,0,0.0,391,7.5
+block,drought,2,100,8,4,False,Earned,18,13,8,82.5,432,7.5
+block,drought,2,100,8,4,False,"Earned, and taking turns",18,13,8,82.5,424,7.5
+block,drought,2,100,8,4,True,Three at once,55,0,0,0.0,391,7.5
+block,drought,2,100,8,4,True,Earned,48,25,4,110.5,429,8.1
+block,drought,2,100,8,4,True,"Earned, and taking turns",17,5,5,36.5,451,8.1
+size,drought,3,400,8,0,False,each,30,23,8,97.0,1908,7.3
+size,drought,3,200,8,0,False,each,15,15,8,56.0,724,7.6
+size,drought,3,100,8,0,False,each,11,11,8,90.0,376,7.7
+crowd,drought,3,100,0,0,False,each,8,0,0,0,434,7.1
+crowd,drought,3,100,1,0,False,each,11,10,1,861,392,7.6
+crowd,drought,3,100,2,0,False,each,9,9,2,397.0,375,7.6
+crowd,drought,3,100,4,0,False,each,12,12,4,218.0,381,7.6
+crowd,drought,3,100,8,0,False,each,11,11,8,90.0,376,7.7
+crowd,drought,3,100,16,0,False,each,11,11,9,30.0,366,7.7
+hoard,drought,3,100,0,0,False,each,8,0,0,0,434,7.1
+hoard,drought,3,100,0,0,False,shared,8,0,0,0,434,7.1
+hoard,drought,3,100,1,0,False,each,11,0,0,-600,429,7.9
+hoard,drought,3,100,1,0,False,shared,11,0,0,-600,429,7.9
+hoard,drought,3,100,4,0,False,each,54,0,0,-600.0,506,8.7
+hoard,drought,3,100,4,0,False,shared,57,0,0,-600.0,519,8.2
+hoard,drought,3,100,8,0,False,each,63,0,0,-600.0,532,8.8
+hoard,drought,3,100,8,0,False,shared,54,0,0,-599.0,527,8.2
+block,drought,3,100,8,0,False,No limit,11,11,5,53.5,366,7.7
+block,drought,3,100,8,0,False,Three at once,11,11,5,53.5,366,7.7
+block,drought,3,100,8,0,False,Earned,11,11,6,41.5,366,7.7
+block,drought,3,100,8,0,False,"Earned, and taking turns",11,11,8,90.0,376,7.7
+block,drought,3,100,8,1,False,No limit,8,0,0,0.0,438,7.1
+block,drought,3,100,8,1,False,Three at once,8,2,2,0.0,442,7.1
+block,drought,3,100,8,1,False,Earned,7,5,5,34.5,390,7.3
+block,drought,3,100,8,1,False,"Earned, and taking turns",7,5,5,34.5,390,7.3
+block,drought,3,100,8,2,False,No limit,8,0,0,0.0,438,7.1
+block,drought,3,100,8,2,False,Three at once,8,0,0,0.0,438,7.1
+block,drought,3,100,8,2,False,Earned,13,9,7,61.0,444,7.2
+block,drought,3,100,8,2,False,"Earned, and taking turns",13,9,8,40.0,444,7.2
+block,drought,3,100,8,4,False,No limit,8,0,0,0.0,438,7.1
+block,drought,3,100,8,4,False,Three at once,8,0,0,0.0,438,7.1
+block,drought,3,100,8,4,False,Earned,8,4,4,19.0,438,7.1
+block,drought,3,100,8,4,False,"Earned, and taking turns",8,4,4,19.0,438,7.1
+block,drought,3,100,8,4,True,Three at once,8,0,0,0.0,438,7.1
+block,drought,3,100,8,4,True,Earned,14,0,0,0.0,387,7.6
+block,drought,3,100,8,4,True,"Earned, and taking turns",11,5,5,40.0,366,7.7
+size,drought,4,400,8,0,False,each,98,84,8,228.5,1752,7.6
+size,drought,4,200,8,0,False,each,75,73,8,540.0,967,8.5
+size,drought,4,100,8,0,False,each,27,27,8,167.0,402,8.3
+crowd,drought,4,100,0,0,False,each,19,0,0,0,462,7.5
+crowd,drought,4,100,1,0,False,each,42,30,1,1394,509,8.2
+crowd,drought,4,100,2,0,False,each,57,41,2,961.5,490,8.2
+crowd,drought,4,100,4,0,False,each,45,42,4,339.5,441,8.3
+crowd,drought,4,100,8,0,False,each,27,27,8,167.0,402,8.3
+crowd,drought,4,100,16,0,False,each,47,46,16,141.5,445,8.3
+hoard,drought,4,100,0,0,False,each,19,0,0,0,462,7.5
+hoard,drought,4,100,0,0,False,shared,19,0,0,0,462,7.5
+hoard,drought,4,100,1,0,False,each,76,0,0,-600,559,8.4
+hoard,drought,4,100,1,0,False,shared,76,0,0,-600,559,8.4
+hoard,drought,4,100,4,0,False,each,64,0,0,-599.0,617,9.0
+hoard,drought,4,100,4,0,False,shared,70,0,0,-600.0,600,8.6
+hoard,drought,4,100,8,0,False,each,75,0,0,-600.0,743,9.1
+hoard,drought,4,100,8,0,False,shared,75,0,0,-600.0,601,8.6
+block,drought,4,100,8,0,False,No limit,40,39,8,186.5,361,8.3
+block,drought,4,100,8,0,False,Three at once,40,39,8,186.5,361,8.3
+block,drought,4,100,8,0,False,Earned,46,46,7,224.5,447,8.3
+block,drought,4,100,8,0,False,"Earned, and taking turns",27,27,8,167.0,402,8.3
+block,drought,4,100,8,1,False,No limit,24,0,0,0.0,450,7.5
+block,drought,4,100,8,1,False,Three at once,23,9,5,37.5,542,7.5
+block,drought,4,100,8,1,False,Earned,18,16,8,73.5,509,8.0
+block,drought,4,100,8,1,False,"Earned, and taking turns",19,17,8,86.0,485,8.0
+block,drought,4,100,8,2,False,No limit,24,0,0,0.0,450,7.5
+block,drought,4,100,8,2,False,Three at once,21,5,3,0.0,460,7.5
+block,drought,4,100,8,2,False,Earned,52,44,8,157.5,526,7.8
+block,drought,4,100,8,2,False,"Earned, and taking turns",56,48,8,271.5,548,7.8
+block,drought,4,100,8,4,False,No limit,24,0,0,0.0,450,7.5
+block,drought,4,100,8,4,False,Three at once,24,0,0,0.0,450,7.5
+block,drought,4,100,8,4,False,Earned,16,10,8,43.0,486,7.5
+block,drought,4,100,8,4,False,"Earned, and taking turns",18,10,8,43.0,497,7.5
+block,drought,4,100,8,4,True,Three at once,24,0,0,0.0,450,7.5
+block,drought,4,100,8,4,True,Earned,43,21,6,90.0,441,8.3
+block,drought,4,100,8,4,True,"Earned, and taking turns",48,28,8,217.5,452,8.3
+size,drought,5,400,8,0,False,each,33,29,8,82.5,1963,7.6
+size,drought,5,200,8,0,False,each,19,19,8,220.0,878,8.3
+size,drought,5,100,8,0,False,each,17,17,8,59.5,505,8.0
+crowd,drought,5,100,0,0,False,each,31,0,0,0,479,7.3
+crowd,drought,5,100,1,0,False,each,11,11,1,651,452,7.8
+crowd,drought,5,100,2,0,False,each,15,14,2,302.0,451,7.9
+crowd,drought,5,100,4,0,False,each,17,17,4,138.5,474,8.0
+crowd,drought,5,100,8,0,False,each,17,17,8,59.5,505,8.0
+crowd,drought,5,100,16,0,False,each,16,16,13,41.0,480,8.0
+hoard,drought,5,100,0,0,False,each,31,0,0,0,479,7.3
+hoard,drought,5,100,0,0,False,shared,31,0,0,0,479,7.3
+hoard,drought,5,100,1,0,False,each,51,0,0,-600,531,8.2
+hoard,drought,5,100,1,0,False,shared,51,0,0,-600,531,8.2
+hoard,drought,5,100,4,0,False,each,76,0,0,-600.0,548,8.9
+hoard,drought,5,100,4,0,False,shared,56,0,0,-600.0,566,8.5
+hoard,drought,5,100,8,0,False,each,74,0,0,-600.0,615,8.9
+hoard,drought,5,100,8,0,False,shared,57,0,0,-600.0,561,8.5
+block,drought,5,100,8,0,False,No limit,29,21,7,78.5,525,8.0
+block,drought,5,100,8,0,False,Three at once,29,21,7,78.5,525,8.0
+block,drought,5,100,8,0,False,Earned,16,16,8,120.5,492,8.0
+block,drought,5,100,8,0,False,"Earned, and taking turns",17,17,8,59.5,505,8.0
+block,drought,5,100,8,1,False,No limit,27,0,0,0.0,498,7.3
+block,drought,5,100,8,1,False,Three at once,17,9,5,41.0,497,7.3
+block,drought,5,100,8,1,False,Earned,15,13,6,54.5,481,7.8
+block,drought,5,100,8,1,False,"Earned, and taking turns",14,12,8,69.5,499,7.8
+block,drought,5,100,8,2,False,No limit,27,0,0,0.0,498,7.3
+block,drought,5,100,8,2,False,Three at once,18,6,4,20.0,511,7.3
+block,drought,5,100,8,2,False,Earned,16,12,8,46.0,461,7.4
+block,drought,5,100,8,2,False,"Earned, and taking turns",18,14,8,46.0,474,7.4
+block,drought,5,100,8,4,False,No limit,27,0,0,0.0,498,7.3
+block,drought,5,100,8,4,False,Three at once,27,0,0,0.0,498,7.3
+block,drought,5,100,8,4,False,Earned,15,11,8,41.0,499,7.3
+block,drought,5,100,8,4,False,"Earned, and taking turns",15,11,8,41.0,498,7.3
+block,drought,5,100,8,4,True,Three at once,27,0,0,0.0,498,7.3
+block,drought,5,100,8,4,True,Earned,41,17,5,109.5,440,8.0
+block,drought,5,100,8,4,True,"Earned, and taking turns",17,8,8,41.0,498,8.0
+size,drought,6,400,8,0,False,each,25,23,8,50.0,1800,7.8
+size,drought,6,200,8,0,False,each,14,14,8,245.0,754,7.9
+size,drought,6,100,8,0,False,each,51,51,8,312.5,551,7.9
+crowd,drought,6,100,0,0,False,each,20,0,0,0,449,7.3
+crowd,drought,6,100,1,0,False,each,10,9,1,969,420,7.9
+crowd,drought,6,100,2,0,False,each,9,9,2,363.5,453,7.9
+crowd,drought,6,100,4,0,False,each,13,13,4,257.5,424,7.9
+crowd,drought,6,100,8,0,False,each,51,51,8,312.5,551,7.9
+crowd,drought,6,100,16,0,False,each,12,12,11,35.5,412,7.9
+hoard,drought,6,100,0,0,False,each,20,0,0,0,449,7.3
+hoard,drought,6,100,0,0,False,shared,20,0,0,0,449,7.3
+hoard,drought,6,100,1,0,False,each,34,0,0,-600,498,8.2
+hoard,drought,6,100,1,0,False,shared,34,0,0,-600,498,8.2
+hoard,drought,6,100,4,0,False,each,71,0,0,-600.0,561,8.8
+hoard,drought,6,100,4,0,False,shared,59,0,0,-600.0,538,8.4
+hoard,drought,6,100,8,0,False,each,72,0,0,-600.0,612,9.0
+hoard,drought,6,100,8,0,False,shared,56,0,0,-600.0,561,8.4
+block,drought,6,100,8,0,False,No limit,12,12,6,76.0,412,7.9
+block,drought,6,100,8,0,False,Three at once,12,12,6,76.0,412,7.9
+block,drought,6,100,8,0,False,Earned,12,12,7,87.5,412,7.9
+block,drought,6,100,8,0,False,"Earned, and taking turns",51,51,8,312.5,551,7.9
+block,drought,6,100,8,1,False,No limit,20,0,0,0.0,449,7.3
+block,drought,6,100,8,1,False,Three at once,15,8,4,20.0,503,7.3
+block,drought,6,100,8,1,False,Earned,9,8,8,50.0,473,7.5
+block,drought,6,100,8,1,False,"Earned, and taking turns",9,8,8,50.0,473,7.5
+block,drought,6,100,8,2,False,No limit,20,0,0,0.0,449,7.3
+block,drought,6,100,8,2,False,Three at once,16,5,3,0.0,473,7.3
+block,drought,6,100,8,2,False,Earned,15,13,8,43.0,469,7.4
+block,drought,6,100,8,2,False,"Earned, and taking turns",15,13,8,43.0,455,7.4
+block,drought,6,100,8,4,False,No limit,20,0,0,0.0,449,7.3
+block,drought,6,100,8,4,False,Three at once,20,0,0,0.0,449,7.3
+block,drought,6,100,8,4,False,Earned,15,10,8,43.5,455,7.3
+block,drought,6,100,8,4,False,"Earned, and taking turns",14,10,8,60.0,480,7.3
+block,drought,6,100,8,4,True,Three at once,20,0,0,0.0,449,7.3
+block,drought,6,100,8,4,True,Earned,18,1,1,0.0,407,7.9
+block,drought,6,100,8,4,True,"Earned, and taking turns",12,5,5,37.0,412,7.9
+size,drought,7,400,8,0,False,each,34,27,8,129.5,1876,7.6
+size,drought,7,200,8,0,False,each,16,16,8,235.5,914,8.2
+size,drought,7,100,8,0,False,each,40,40,8,211.0,524,8.2
+crowd,drought,7,100,0,0,False,each,20,0,0,0,523,7.4
+crowd,drought,7,100,1,0,False,each,13,13,1,845,465,8.1
+crowd,drought,7,100,2,0,False,each,44,34,2,841.0,471,8.2
+crowd,drought,7,100,4,0,False,each,55,52,4,667.0,632,8.2
+crowd,drought,7,100,8,0,False,each,40,40,8,211.0,524,8.2
+crowd,drought,7,100,16,0,False,each,40,40,15,91.5,463,8.2
+hoard,drought,7,100,0,0,False,each,20,0,0,0,523,7.4
+hoard,drought,7,100,0,0,False,shared,20,0,0,0,523,7.4
+hoard,drought,7,100,1,0,False,each,42,0,0,-600,585,8.3
+hoard,drought,7,100,1,0,False,shared,42,0,0,-600,585,8.3
+hoard,drought,7,100,4,0,False,each,61,0,0,-600.0,554,9.0
+hoard,drought,7,100,4,0,False,shared,79,0,0,-600.0,680,8.6
+hoard,drought,7,100,8,0,False,each,71,0,0,-600.0,703,9.1
+hoard,drought,7,100,8,0,False,shared,77,0,0,-599.5,690,8.6
+block,drought,7,100,8,0,False,No limit,52,50,7,279.5,637,8.2
+block,drought,7,100,8,0,False,Three at once,52,50,7,279.5,637,8.2
+block,drought,7,100,8,0,False,Earned,55,55,7,220.5,635,8.2
+block,drought,7,100,8,0,False,"Earned, and taking turns",40,40,8,211.0,524,8.2
+block,drought,7,100,8,1,False,No limit,19,0,0,0.0,485,7.4
+block,drought,7,100,8,1,False,Three at once,16,8,5,68.5,509,7.4
+block,drought,7,100,8,1,False,Earned,14,11,8,63.5,526,7.7
+block,drought,7,100,8,1,False,"Earned, and taking turns",22,17,8,101.5,517,7.7
+block,drought,7,100,8,2,False,No limit,19,0,0,0.0,485,7.4
+block,drought,7,100,8,2,False,Three at once,23,5,4,22.0,557,7.4
+block,drought,7,100,8,2,False,Earned,17,13,8,43.5,513,7.7
+block,drought,7,100,8,2,False,"Earned, and taking turns",23,18,8,141.0,518,7.7
+block,drought,7,100,8,4,False,No limit,19,0,0,0.0,485,7.4
+block,drought,7,100,8,4,False,Three at once,19,0,0,0.0,485,7.4
+block,drought,7,100,8,4,False,Earned,19,11,8,110.0,505,7.4
+block,drought,7,100,8,4,False,"Earned, and taking turns",16,10,8,96.0,500,7.4
+block,drought,7,100,8,4,True,Three at once,19,0,0,0.0,485,7.4
+block,drought,7,100,8,4,True,Earned,50,25,6,132.5,474,8.1
+block,drought,7,100,8,4,True,"Earned, and taking turns",58,36,8,276.5,639,8.2
+size,drought,8,400,8,0,False,each,21,17,8,40.0,1924,7.5
+size,drought,8,200,8,0,False,each,24,19,8,173.0,842,8.0
+size,drought,8,100,8,0,False,each,13,13,8,93.5,480,7.7
+crowd,drought,8,100,0,0,False,each,15,0,0,0,469,7.1
+crowd,drought,8,100,1,0,False,each,19,17,1,967,518,7.7
+crowd,drought,8,100,2,0,False,each,61,38,2,984.0,647,7.7
+crowd,drought,8,100,4,0,False,each,23,23,4,235.0,459,7.7
+crowd,drought,8,100,8,0,False,each,13,13,8,93.5,480,7.7
+crowd,drought,8,100,16,0,False,each,54,54,16,190.5,643,7.7
+hoard,drought,8,100,0,0,False,each,15,0,0,0,469,7.1
+hoard,drought,8,100,0,0,False,shared,15,0,0,0,469,7.1
+hoard,drought,8,100,1,0,False,each,18,0,0,-600,486,8.0
+hoard,drought,8,100,1,0,False,shared,18,0,0,-600,486,8.0
+hoard,drought,8,100,4,0,False,each,60,0,0,-599.5,592,8.8
+hoard,drought,8,100,4,0,False,shared,45,0,0,-600.0,547,8.3
+hoard,drought,8,100,8,0,False,each,69,0,0,-600.0,611,8.9
+hoard,drought,8,100,8,0,False,shared,55,0,0,-599.5,542,8.3
+block,drought,8,100,8,0,False,No limit,13,13,7,84.5,480,7.7
+block,drought,8,100,8,0,False,Three at once,13,13,7,84.5,480,7.7
+block,drought,8,100,8,0,False,Earned,13,13,7,84.5,480,7.7
+block,drought,8,100,8,0,False,"Earned, and taking turns",13,13,8,93.5,480,7.7
+block,drought,8,100,8,1,False,No limit,10,0,0,0.0,490,7.1
+block,drought,8,100,8,1,False,Three at once,13,4,3,0.0,484,7.1
+block,drought,8,100,8,1,False,Earned,43,38,8,128.5,553,7.4
+block,drought,8,100,8,1,False,"Earned, and taking turns",41,37,8,159.0,551,7.4
+block,drought,8,100,8,2,False,No limit,10,0,0,0.0,490,7.1
+block,drought,8,100,8,2,False,Three at once,10,0,0,0.0,490,7.1
+block,drought,8,100,8,2,False,Earned,12,8,7,43.5,520,7.2
+block,drought,8,100,8,2,False,"Earned, and taking turns",12,8,7,43.5,520,7.2
+block,drought,8,100,8,4,False,No limit,10,0,0,0.0,490,7.1
+block,drought,8,100,8,4,False,Three at once,10,0,0,0.0,490,7.1
+block,drought,8,100,8,4,False,Earned,9,5,5,40.5,530,7.1
+block,drought,8,100,8,4,False,"Earned, and taking turns",9,5,5,40.5,530,7.1
+block,drought,8,100,8,4,True,Three at once,10,0,0,0.0,490,7.1
+block,drought,8,100,8,4,True,Earned,8,0,0,0.0,459,7.7
+block,drought,8,100,8,4,True,"Earned, and taking turns",12,3,3,0.0,457,7.8
+size,drought,9,400,8,0,False,each,23,19,8,61.5,1826,7.5
+size,drought,9,200,8,0,False,each,16,16,8,226.0,956,8.0
+size,drought,9,100,8,0,False,each,24,23,8,132.0,408,8.1
+crowd,drought,9,100,0,0,False,each,17,0,0,0,433,7.4
+crowd,drought,9,100,1,0,False,each,39,32,1,1361,468,8.1
+crowd,drought,9,100,2,0,False,each,38,33,2,812.5,425,8.1
+crowd,drought,9,100,4,0,False,each,54,51,4,622.5,573,8.1
+crowd,drought,9,100,8,0,False,each,24,23,8,132.0,408,8.1
+crowd,drought,9,100,16,0,False,each,30,29,15,75.0,434,8.1
+hoard,drought,9,100,0,0,False,each,17,0,0,0,433,7.4
+hoard,drought,9,100,0,0,False,shared,17,0,0,0,433,7.4
+hoard,drought,9,100,1,0,False,each,45,0,0,-600,473,8.3
+hoard,drought,9,100,1,0,False,shared,45,0,0,-600,473,8.3
+hoard,drought,9,100,4,0,False,each,74,0,0,-600.0,634,9.0
+hoard,drought,9,100,4,0,False,shared,67,0,0,-600.0,562,8.6
+hoard,drought,9,100,8,0,False,each,65,0,0,-600.0,580,9.1
+hoard,drought,9,100,8,0,False,shared,69,0,0,-599.5,571,8.6
+block,drought,9,100,8,0,False,No limit,31,30,7,160.0,429,8.1
+block,drought,9,100,8,0,False,Three at once,31,30,7,160.0,429,8.1
+block,drought,9,100,8,0,False,Earned,31,30,7,167.0,429,8.1
+block,drought,9,100,8,0,False,"Earned, and taking turns",24,23,8,132.0,408,8.1
+block,drought,9,100,8,1,False,No limit,21,0,0,0.0,458,7.4
+block,drought,9,100,8,1,False,Three at once,16,9,5,42.0,454,7.4
+block,drought,9,100,8,1,False,Earned,14,12,8,52.0,422,7.8
+block,drought,9,100,8,1,False,"Earned, and taking turns",23,16,8,113.5,463,7.8
+block,drought,9,100,8,2,False,No limit,21,0,0,0.0,458,7.4
+block,drought,9,100,8,2,False,Three at once,16,6,4,19.0,474,7.4
+block,drought,9,100,8,2,False,Earned,34,30,8,95.5,481,7.6
+block,drought,9,100,8,2,False,"Earned, and taking turns",15,11,8,75.5,448,7.6
+block,drought,9,100,8,4,False,No limit,21,0,0,0.0,458,7.4
+block,drought,9,100,8,4,False,Three at once,21,0,0,0.0,458,7.4
+block,drought,9,100,8,4,False,Earned,15,10,8,48.5,462,7.4
+block,drought,9,100,8,4,False,"Earned, and taking turns",27,14,8,74.5,489,7.4
+block,drought,9,100,8,4,True,Three at once,21,0,0,0.0,458,7.4
+block,drought,9,100,8,4,True,Earned,59,35,6,178.5,460,8.0
+block,drought,9,100,8,4,True,"Earned, and taking turns",31,12,8,81.5,432,8.1
+size,drought,10,400,8,0,False,each,49,45,8,232.0,1730,7.3
+size,drought,10,200,8,0,False,each,49,38,8,249.0,921,7.9
+size,drought,10,100,8,0,False,each,44,42,8,186.0,502,8.1
+crowd,drought,10,100,0,0,False,each,56,0,0,0,523,7.4
+crowd,drought,10,100,1,0,False,each,15,12,1,933,497,7.9
+crowd,drought,10,100,2,0,False,each,54,33,2,754.0,492,8.0
+crowd,drought,10,100,4,0,False,each,47,46,4,392.0,484,8.1
+crowd,drought,10,100,8,0,False,each,44,42,8,186.0,502,8.1
+crowd,drought,10,100,16,0,False,each,59,59,15,171.5,611,8.1
+hoard,drought,10,100,0,0,False,each,56,0,0,0,523,7.4
+hoard,drought,10,100,0,0,False,shared,56,0,0,0,523,7.4
+hoard,drought,10,100,1,0,False,each,61,0,0,-600,547,8.3
+hoard,drought,10,100,1,0,False,shared,61,0,0,-600,547,8.3
+hoard,drought,10,100,4,0,False,each,73,0,0,-600.0,682,8.9
+hoard,drought,10,100,4,0,False,shared,78,0,0,-600.0,681,8.5
+hoard,drought,10,100,8,0,False,each,65,0,0,-600.0,682,9.0
+hoard,drought,10,100,8,0,False,shared,79,0,0,-598.5,670,8.5
+block,drought,10,100,8,0,False,No limit,18,18,8,122.5,481,8.1
+block,drought,10,100,8,0,False,Three at once,18,18,8,122.5,481,8.1
+block,drought,10,100,8,0,False,Earned,18,18,8,112.0,481,8.1
+block,drought,10,100,8,0,False,"Earned, and taking turns",44,42,8,186.0,502,8.1
+block,drought,10,100,8,1,False,No limit,24,0,0,0.0,478,7.4
+block,drought,10,100,8,1,False,Three at once,35,18,6,93.5,590,7.4
+block,drought,10,100,8,1,False,Earned,61,59,8,330.5,687,7.9
+block,drought,10,100,8,1,False,"Earned, and taking turns",63,60,8,307.5,731,7.9
+block,drought,10,100,8,2,False,No limit,24,0,0,0.0,478,7.4
+block,drought,10,100,8,2,False,Three at once,52,24,7,155.0,550,7.4
+block,drought,10,100,8,2,False,Earned,54,45,8,207.5,589,7.5
+block,drought,10,100,8,2,False,"Earned, and taking turns",65,60,8,341.5,729,7.5
+block,drought,10,100,8,4,False,No limit,24,0,0,0.0,478,7.4
+block,drought,10,100,8,4,False,Three at once,24,0,0,0.0,478,7.4
+block,drought,10,100,8,4,False,Earned,49,39,8,282.0,590,7.4
+block,drought,10,100,8,4,False,"Earned, and taking turns",47,36,8,290.5,579,7.4
+block,drought,10,100,8,4,True,Three at once,24,0,0,0.0,478,7.4
+block,drought,10,100,8,4,True,Earned,51,26,7,140.5,431,8.0
+block,drought,10,100,8,4,True,"Earned, and taking turns",54,27,8,195.5,478,8.1
+size,mine_disaster,1,400,8,0,False,each,115,112,8,1779.5,1671,7.4
+size,mine_disaster,1,200,8,0,False,each,74,74,8,711.5,651,6.7
+size,mine_disaster,1,100,8,0,False,each,88,84,8,635.0,1231,6.1
+crowd,mine_disaster,1,100,0,0,False,each,106,0,0,0,918,9.8
+crowd,mine_disaster,1,100,1,0,False,each,73,40,1,3208,746,5.9
+crowd,mine_disaster,1,100,2,0,False,each,69,41,2,1583.5,773,5.9
+crowd,mine_disaster,1,100,4,0,False,each,87,81,4,1525.5,1192,6.3
+crowd,mine_disaster,1,100,8,0,False,each,88,84,8,635.0,1231,6.1
+crowd,mine_disaster,1,100,16,0,False,each,91,88,15,271.5,1132,6.7
+hoard,mine_disaster,1,100,0,0,False,each,106,0,0,0,918,9.8
+hoard,mine_disaster,1,100,0,0,False,shared,106,0,0,0,918,9.8
+hoard,mine_disaster,1,100,1,0,False,each,79,0,0,-600,332,10.1
+hoard,mine_disaster,1,100,1,0,False,shared,79,0,0,-600,332,10.1
+hoard,mine_disaster,1,100,4,0,False,each,119,0,0,-597.5,915,10.5
+hoard,mine_disaster,1,100,4,0,False,shared,131,0,0,-600.0,928,10.9
+hoard,mine_disaster,1,100,8,0,False,each,111,0,0,-595.5,1515,16.0
+hoard,mine_disaster,1,100,8,0,False,shared,111,0,0,-592.5,1429,16.0
+block,mine_disaster,1,100,8,0,False,No limit,93,90,7,698.0,1251,5.3
+block,mine_disaster,1,100,8,0,False,Three at once,93,90,7,698.0,1251,5.3
+block,mine_disaster,1,100,8,0,False,Earned,93,91,7,722.5,1257,5.3
+block,mine_disaster,1,100,8,0,False,"Earned, and taking turns",88,84,8,635.0,1231,6.1
+block,mine_disaster,1,100,8,1,False,No limit,83,0,0,0.0,1381,16.0
+block,mine_disaster,1,100,8,1,False,Three at once,99,73,4,625.0,1276,6.1
+block,mine_disaster,1,100,8,1,False,Earned,77,75,8,557.0,610,5.3
+block,mine_disaster,1,100,8,1,False,"Earned, and taking turns",67,65,8,475.0,589,5.5
+block,mine_disaster,1,100,8,2,False,No limit,83,0,0,0.0,1381,16.0
+block,mine_disaster,1,100,8,2,False,Three at once,109,55,4,457.0,1076,9.3
+block,mine_disaster,1,100,8,2,False,Earned,93,87,7,693.0,1380,5.5
+block,mine_disaster,1,100,8,2,False,"Earned, and taking turns",94,86,8,633.5,1364,5.7
+block,mine_disaster,1,100,8,4,False,No limit,83,0,0,0.0,1381,16.0
+block,mine_disaster,1,100,8,4,False,Three at once,83,0,0,0.0,1381,16.0
+block,mine_disaster,1,100,8,4,False,Earned,69,62,5,509.5,570,5.6
+block,mine_disaster,1,100,8,4,False,"Earned, and taking turns",60,54,6,487.5,579,5.9
+block,mine_disaster,1,100,8,4,True,Three at once,83,0,0,0.0,1381,16.0
+block,mine_disaster,1,100,8,4,True,Earned,78,50,5,462.0,1394,7.7
+block,mine_disaster,1,100,8,4,True,"Earned, and taking turns",87,60,8,513.0,1403,5.6
+size,mine_disaster,2,400,8,0,False,each,118,117,8,1664.0,1624,7.9
+size,mine_disaster,2,200,8,0,False,each,95,94,8,1062.0,1070,7.2
+size,mine_disaster,2,100,8,0,False,each,59,59,8,324.0,343,6.1
+crowd,mine_disaster,2,100,0,0,False,each,114,0,0,0,1325,16.0
+crowd,mine_disaster,2,100,1,0,False,each,78,46,1,3679,656,7.8
+crowd,mine_disaster,2,100,2,0,False,each,103,62,2,2729.5,1027,8.8
+crowd,mine_disaster,2,100,4,0,False,each,69,59,4,879.5,657,6.2
+crowd,mine_disaster,2,100,8,0,False,each,59,59,8,324.0,343,6.1
+crowd,mine_disaster,2,100,16,0,False,each,84,82,15,237.5,1159,7.3
+hoard,mine_disaster,2,100,0,0,False,each,114,0,0,0,1325,16.0
+hoard,mine_disaster,2,100,0,0,False,shared,114,0,0,0,1325,16.0
+hoard,mine_disaster,2,100,1,0,False,each,75,0,0,-600,326,9.6
+hoard,mine_disaster,2,100,1,0,False,shared,75,0,0,-600,326,9.6
+hoard,mine_disaster,2,100,4,0,False,each,83,0,0,-600.0,304,9.2
+hoard,mine_disaster,2,100,4,0,False,shared,120,0,0,-600.0,1404,16.0
+hoard,mine_disaster,2,100,8,0,False,each,125,0,0,-598.5,864,10.1
+hoard,mine_disaster,2,100,8,0,False,shared,119,0,0,-599.5,911,11.1
+block,mine_disaster,2,100,8,0,False,No limit,93,91,7,620.5,1157,6.7
+block,mine_disaster,2,100,8,0,False,Three at once,93,91,7,620.5,1157,6.7
+block,mine_disaster,2,100,8,0,False,Earned,88,87,8,639.5,1142,7.5
+block,mine_disaster,2,100,8,0,False,"Earned, and taking turns",59,59,8,324.0,343,6.1
+block,mine_disaster,2,100,8,1,False,No limit,98,0,0,0.0,1328,16.0
+block,mine_disaster,2,100,8,1,False,Three at once,95,72,5,679.0,1150,6.4
+block,mine_disaster,2,100,8,1,False,Earned,74,72,8,599.0,690,5.5
+block,mine_disaster,2,100,8,1,False,"Earned, and taking turns",67,65,8,592.0,618,5.9
+block,mine_disaster,2,100,8,2,False,No limit,98,0,0,0.0,1328,16.0
+block,mine_disaster,2,100,8,2,False,Three at once,79,37,5,333.0,554,7.8
+block,mine_disaster,2,100,8,2,False,Earned,76,72,8,535.5,595,5.6
+block,mine_disaster,2,100,8,2,False,"Earned, and taking turns",72,68,8,497.0,684,6.0
+block,mine_disaster,2,100,8,4,False,No limit,98,0,0,0.0,1328,16.0
+block,mine_disaster,2,100,8,4,False,Three at once,98,0,0,0.0,1328,16.0
+block,mine_disaster,2,100,8,4,False,Earned,61,53,6,505.0,343,5.6
+block,mine_disaster,2,100,8,4,False,"Earned, and taking turns",65,57,8,480.5,367,5.9
+block,mine_disaster,2,100,8,4,True,Three at once,98,0,0,0.0,1328,16.0
+block,mine_disaster,2,100,8,4,True,Earned,60,36,5,349.0,332,6.6
+block,mine_disaster,2,100,8,4,True,"Earned, and taking turns",90,61,8,547.5,1175,6.5
+size,mine_disaster,3,400,8,0,False,each,113,111,8,1500.0,1770,7.3
+size,mine_disaster,3,200,8,0,False,each,94,93,8,955.5,1086,6.0
+size,mine_disaster,3,100,8,0,False,each,68,68,8,453.5,557,5.2
+crowd,mine_disaster,3,100,0,0,False,each,110,0,0,0,1300,16.0
+crowd,mine_disaster,3,100,1,0,False,each,75,43,1,3145,563,5.7
+crowd,mine_disaster,3,100,2,0,False,each,105,57,2,2407.0,1292,5.8
+crowd,mine_disaster,3,100,4,0,False,each,69,61,4,912.0,519,5.2
+crowd,mine_disaster,3,100,8,0,False,each,68,68,8,453.5,557,5.2
+crowd,mine_disaster,3,100,16,0,False,each,70,68,15,209.0,566,5.5
+hoard,mine_disaster,3,100,0,0,False,each,110,0,0,0,1300,16.0
+hoard,mine_disaster,3,100,0,0,False,shared,110,0,0,0,1300,16.0
+hoard,mine_disaster,3,100,1,0,False,each,69,0,0,-600,243,8.1
+hoard,mine_disaster,3,100,1,0,False,shared,69,0,0,-600,243,8.1
+hoard,mine_disaster,3,100,4,0,False,each,86,0,0,-600.0,233,7.8
+hoard,mine_disaster,3,100,4,0,False,shared,113,0,0,-600.0,719,10.4
+hoard,mine_disaster,3,100,8,0,False,each,117,0,0,-600.0,1478,15.5
+hoard,mine_disaster,3,100,8,0,False,shared,120,0,0,-594.0,1409,15.9
+block,mine_disaster,3,100,8,0,False,No limit,77,77,7,474.0,568,5.1
+block,mine_disaster,3,100,8,0,False,Three at once,77,77,7,474.0,568,5.1
+block,mine_disaster,3,100,8,0,False,Earned,74,74,8,496.0,567,5.3
+block,mine_disaster,3,100,8,0,False,"Earned, and taking turns",68,68,8,453.5,557,5.2
+block,mine_disaster,3,100,8,1,False,No limit,91,0,0,0.0,1286,16.0
+block,mine_disaster,3,100,8,1,False,Three at once,97,68,7,514.5,1210,7.3
+block,mine_disaster,3,100,8,1,False,Earned,66,64,8,289.0,368,5.4
+block,mine_disaster,3,100,8,1,False,"Earned, and taking turns",92,88,8,631.5,1167,6.9
+block,mine_disaster,3,100,8,2,False,No limit,91,0,0,0.0,1286,16.0
+block,mine_disaster,3,100,8,2,False,Three at once,63,33,5,284.0,194,6.3
+block,mine_disaster,3,100,8,2,False,Earned,61,57,8,374.0,379,5.6
+block,mine_disaster,3,100,8,2,False,"Earned, and taking turns",67,63,8,353.5,381,5.7
+block,mine_disaster,3,100,8,4,False,No limit,91,0,0,0.0,1286,16.0
+block,mine_disaster,3,100,8,4,False,Three at once,91,0,0,0.0,1286,16.0
+block,mine_disaster,3,100,8,4,False,Earned,82,72,8,495.0,728,5.3
+block,mine_disaster,3,100,8,4,False,"Earned, and taking turns",95,82,8,665.0,1172,6.3
+block,mine_disaster,3,100,8,4,True,Three at once,91,0,0,0.0,1286,16.0
+block,mine_disaster,3,100,8,4,True,Earned,66,44,5,285.5,330,6.1
+block,mine_disaster,3,100,8,4,True,"Earned, and taking turns",89,59,8,573.0,1267,6.0
+size,mine_disaster,4,400,8,0,False,each,111,110,8,1482.5,1643,7.6
+size,mine_disaster,4,200,8,0,False,each,90,90,8,856.0,1132,6.5
+size,mine_disaster,4,100,8,0,False,each,95,91,8,703.0,1311,5.2
+crowd,mine_disaster,4,100,0,0,False,each,97,0,0,0,1388,16.0
+crowd,mine_disaster,4,100,1,0,False,each,94,57,1,4963,1395,5.5
+crowd,mine_disaster,4,100,2,0,False,each,72,42,2,1663.5,751,5.3
+crowd,mine_disaster,4,100,4,0,False,each,67,60,4,1034.0,770,5.4
+crowd,mine_disaster,4,100,8,0,False,each,95,91,8,703.0,1311,5.2
+crowd,mine_disaster,4,100,16,0,False,each,67,66,13,119.5,747,5.2
+hoard,mine_disaster,4,100,0,0,False,each,97,0,0,0,1388,16.0
+hoard,mine_disaster,4,100,0,0,False,shared,97,0,0,0,1388,16.0
+hoard,mine_disaster,4,100,1,0,False,each,110,0,0,-600,1377,16.0
+hoard,mine_disaster,4,100,1,0,False,shared,110,0,0,-600,1377,16.0
+hoard,mine_disaster,4,100,4,0,False,each,78,0,0,-598.5,410,9.6
+hoard,mine_disaster,4,100,4,0,False,shared,109,0,0,-600.0,1422,16.0
+hoard,mine_disaster,4,100,8,0,False,each,108,0,0,-598.0,1547,16.0
+hoard,mine_disaster,4,100,8,0,False,shared,105,0,0,-593.5,1407,16.0
+block,mine_disaster,4,100,8,0,False,No limit,68,68,7,445.5,738,5.1
+block,mine_disaster,4,100,8,0,False,Three at once,68,68,7,445.5,738,5.1
+block,mine_disaster,4,100,8,0,False,Earned,101,97,7,703.5,1328,5.2
+block,mine_disaster,4,100,8,0,False,"Earned, and taking turns",95,91,8,703.0,1311,5.2
+block,mine_disaster,4,100,8,1,False,No limit,98,0,0,0.0,982,11.7
+block,mine_disaster,4,100,8,1,False,Three at once,85,62,5,530.5,1268,7.9
+block,mine_disaster,4,100,8,1,False,Earned,62,60,7,387.0,597,5.7
+block,mine_disaster,4,100,8,1,False,"Earned, and taking turns",92,86,8,679.5,1103,6.8
+block,mine_disaster,4,100,8,2,False,No limit,98,0,0,0.0,982,11.7
+block,mine_disaster,4,100,8,2,False,Three at once,98,46,4,327.5,1201,7.3
+block,mine_disaster,4,100,8,2,False,Earned,99,89,7,611.0,1147,7.1
+block,mine_disaster,4,100,8,2,False,"Earned, and taking turns",65,61,8,409.0,630,6.0
+block,mine_disaster,4,100,8,4,False,No limit,98,0,0,0.0,982,11.7
+block,mine_disaster,4,100,8,4,False,Three at once,98,0,0,0.0,982,11.7
+block,mine_disaster,4,100,8,4,False,Earned,65,57,8,395.5,355,6.0
+block,mine_disaster,4,100,8,4,False,"Earned, and taking turns",61,53,8,409.5,355,6.4
+block,mine_disaster,4,100,8,4,True,Three at once,98,0,0,0.0,982,11.7
+block,mine_disaster,4,100,8,4,True,Earned,91,62,4,442.0,1216,6.5
+block,mine_disaster,4,100,8,4,True,"Earned, and taking turns",83,54,7,465.0,1380,5.7
+size,mine_disaster,5,400,8,0,False,each,113,112,8,1394.5,1379,7.5
+size,mine_disaster,5,200,8,0,False,each,105,104,8,1110.5,1878,6.8
+size,mine_disaster,5,100,8,0,False,each,62,62,8,291.5,497,5.2
+crowd,mine_disaster,5,100,0,0,False,each,87,0,0,0,88,8.6
+crowd,mine_disaster,5,100,1,0,False,each,66,40,1,3116,524,6.9
+crowd,mine_disaster,5,100,2,0,False,each,58,36,2,1133.5,344,5.4
+crowd,mine_disaster,5,100,4,0,False,each,56,49,4,612.5,348,5.4
+crowd,mine_disaster,5,100,8,0,False,each,62,62,8,291.5,497,5.2
+crowd,mine_disaster,5,100,16,0,False,each,85,84,15,300.5,1197,7.2
+hoard,mine_disaster,5,100,0,0,False,each,87,0,0,0,88,8.6
+hoard,mine_disaster,5,100,0,0,False,shared,87,0,0,0,88,8.6
+hoard,mine_disaster,5,100,1,0,False,each,72,0,0,-600,257,9.1
+hoard,mine_disaster,5,100,1,0,False,shared,72,0,0,-600,257,9.1
+hoard,mine_disaster,5,100,4,0,False,each,111,0,0,-600.0,630,8.9
+hoard,mine_disaster,5,100,4,0,False,shared,119,0,0,-600.0,1419,16.0
+hoard,mine_disaster,5,100,8,0,False,each,113,0,0,-597.5,1537,15.8
+hoard,mine_disaster,5,100,8,0,False,shared,119,0,0,-596.0,1416,16.0
+block,mine_disaster,5,100,8,0,False,No limit,90,88,7,625.5,1193,7.6
+block,mine_disaster,5,100,8,0,False,Three at once,90,88,7,625.5,1193,7.6
+block,mine_disaster,5,100,8,0,False,Earned,90,88,8,636.5,1193,7.6
+block,mine_disaster,5,100,8,0,False,"Earned, and taking turns",62,62,8,291.5,497,5.2
+block,mine_disaster,5,100,8,1,False,No limit,59,0,0,0.0,225,7.9
+block,mine_disaster,5,100,8,1,False,Three at once,88,64,4,485.5,1252,7.4
+block,mine_disaster,5,100,8,1,False,Earned,57,54,8,377.5,506,5.2
+block,mine_disaster,5,100,8,1,False,"Earned, and taking turns",54,52,8,288.0,504,5.2
+block,mine_disaster,5,100,8,2,False,No limit,59,0,0,0.0,225,7.9
+block,mine_disaster,5,100,8,2,False,Three at once,101,52,5,471.5,1148,7.5
+block,mine_disaster,5,100,8,2,False,Earned,57,53,8,361.5,236,5.4
+block,mine_disaster,5,100,8,2,False,"Earned, and taking turns",50,46,8,378.5,291,5.5
+block,mine_disaster,5,100,8,4,False,No limit,59,0,0,0.0,225,7.9
+block,mine_disaster,5,100,8,4,False,Three at once,59,0,0,0.0,225,7.9
+block,mine_disaster,5,100,8,4,False,Earned,60,54,5,475.5,605,5.4
+block,mine_disaster,5,100,8,4,False,"Earned, and taking turns",54,49,8,376.0,304,5.5
+block,mine_disaster,5,100,8,4,True,Three at once,59,0,0,0.0,225,7.9
+block,mine_disaster,5,100,8,4,True,Earned,61,39,4,301.0,318,6.1
+block,mine_disaster,5,100,8,4,True,"Earned, and taking turns",58,35,8,313.0,512,6.5
+size,mine_disaster,6,400,8,0,False,each,122,119,8,1347.0,1654,7.5
+size,mine_disaster,6,200,8,0,False,each,94,93,8,851.0,995,7.2
+size,mine_disaster,6,100,8,0,False,each,85,84,8,618.0,1211,7.2
+crowd,mine_disaster,6,100,0,0,False,each,116,0,0,0,768,10.6
+crowd,mine_disaster,6,100,1,0,False,each,67,40,1,3235,567,6.6
+crowd,mine_disaster,6,100,2,0,False,each,92,56,2,2179.0,1286,6.5
+crowd,mine_disaster,6,100,4,0,False,each,83,72,4,1291.0,1253,6.6
+crowd,mine_disaster,6,100,8,0,False,each,85,84,8,618.0,1211,7.2
+crowd,mine_disaster,6,100,16,0,False,each,69,69,14,230.0,578,5.6
+hoard,mine_disaster,6,100,0,0,False,each,116,0,0,0,768,10.6
+hoard,mine_disaster,6,100,0,0,False,shared,116,0,0,0,768,10.6
+hoard,mine_disaster,6,100,1,0,False,each,111,0,0,-600,1330,16.0
+hoard,mine_disaster,6,100,1,0,False,shared,111,0,0,-600,1330,16.0
+hoard,mine_disaster,6,100,4,0,False,each,121,0,0,-600.0,694,9.6
+hoard,mine_disaster,6,100,4,0,False,shared,120,0,0,-600.0,832,10.5
+hoard,mine_disaster,6,100,8,0,False,each,112,0,0,-597.0,1527,15.9
+hoard,mine_disaster,6,100,8,0,False,shared,110,0,0,-596.5,1429,16.0
+block,mine_disaster,6,100,8,0,False,No limit,72,72,6,500.0,582,5.4
+block,mine_disaster,6,100,8,0,False,Three at once,72,72,6,500.0,582,5.4
+block,mine_disaster,6,100,8,0,False,Earned,72,72,7,484.0,582,5.4
+block,mine_disaster,6,100,8,0,False,"Earned, and taking turns",85,84,8,618.0,1211,7.2
+block,mine_disaster,6,100,8,1,False,No limit,59,0,0,0.0,274,9.7
+block,mine_disaster,6,100,8,1,False,Three at once,75,55,6,385.5,548,6.5
+block,mine_disaster,6,100,8,1,False,Earned,69,67,8,482.0,594,5.6
+block,mine_disaster,6,100,8,1,False,"Earned, and taking turns",68,66,8,472.5,579,6.1
+block,mine_disaster,6,100,8,2,False,No limit,59,0,0,0.0,274,9.7
+block,mine_disaster,6,100,8,2,False,Three at once,70,35,4,251.0,582,7.1
+block,mine_disaster,6,100,8,2,False,Earned,94,86,8,708.5,1225,7.1
+block,mine_disaster,6,100,8,2,False,"Earned, and taking turns",68,64,8,553.5,460,6.3
+block,mine_disaster,6,100,8,4,False,No limit,59,0,0,0.0,274,9.7
+block,mine_disaster,6,100,8,4,False,Three at once,59,0,0,0.0,274,9.7
+block,mine_disaster,6,100,8,4,False,Earned,62,54,7,359.5,330,5.6
+block,mine_disaster,6,100,8,4,False,"Earned, and taking turns",56,51,8,387.5,343,5.9
+block,mine_disaster,6,100,8,4,True,Three at once,59,0,0,0.0,274,9.7
+block,mine_disaster,6,100,8,4,True,Earned,63,39,4,296.0,333,6.1
+block,mine_disaster,6,100,8,4,True,"Earned, and taking turns",68,44,8,349.5,541,7.1
+size,mine_disaster,7,400,8,0,False,each,144,142,8,1971.0,2186,8.9
+size,mine_disaster,7,200,8,0,False,each,88,87,8,884.5,921,7.2
+size,mine_disaster,7,100,8,0,False,each,95,92,8,761.0,1367,5.3
+crowd,mine_disaster,7,100,0,0,False,each,110,0,0,0,1415,16.0
+crowd,mine_disaster,7,100,1,0,False,each,64,40,1,3329,536,6.2
+crowd,mine_disaster,7,100,2,0,False,each,111,54,2,2215.0,1433,6.0
+crowd,mine_disaster,7,100,4,0,False,each,64,57,4,873.5,632,5.3
+crowd,mine_disaster,7,100,8,0,False,each,95,92,8,761.0,1367,5.3
+crowd,mine_disaster,7,100,16,0,False,each,98,94,13,326.0,1355,5.2
+hoard,mine_disaster,7,100,0,0,False,each,110,0,0,0,1415,16.0
+hoard,mine_disaster,7,100,0,0,False,shared,110,0,0,0,1415,16.0
+hoard,mine_disaster,7,100,1,0,False,each,102,0,0,-600,852,10.7
+hoard,mine_disaster,7,100,1,0,False,shared,102,0,0,-600,852,10.7
+hoard,mine_disaster,7,100,4,0,False,each,110,0,0,-600.0,1418,16.0
+hoard,mine_disaster,7,100,4,0,False,shared,106,0,0,-600.0,1424,16.0
+hoard,mine_disaster,7,100,8,0,False,each,113,0,0,-598.0,1547,16.0
+hoard,mine_disaster,7,100,8,0,False,shared,108,0,0,-591.5,1422,16.0
+block,mine_disaster,7,100,8,0,False,No limit,101,100,7,856.0,1395,5.6
+block,mine_disaster,7,100,8,0,False,Three at once,101,100,7,856.0,1395,5.6
+block,mine_disaster,7,100,8,0,False,Earned,101,100,7,810.0,1395,5.6
+block,mine_disaster,7,100,8,0,False,"Earned, and taking turns",95,92,8,761.0,1367,5.3
+block,mine_disaster,7,100,8,1,False,No limit,101,0,0,0.0,1419,16.0
+block,mine_disaster,7,100,8,1,False,Three at once,101,75,5,613.0,1319,5.8
+block,mine_disaster,7,100,8,1,False,Earned,80,77,6,495.0,652,5.3
+block,mine_disaster,7,100,8,1,False,"Earned, and taking turns",99,92,8,776.5,1326,5.6
+block,mine_disaster,7,100,8,2,False,No limit,101,0,0,0.0,1419,16.0
+block,mine_disaster,7,100,8,2,False,Three at once,110,60,4,516.0,1193,7.6
+block,mine_disaster,7,100,8,2,False,Earned,71,66,7,390.5,625,5.6
+block,mine_disaster,7,100,8,2,False,"Earned, and taking turns",97,88,8,717.0,1277,6.5
+block,mine_disaster,7,100,8,4,False,No limit,101,0,0,0.0,1419,16.0
+block,mine_disaster,7,100,8,4,False,Three at once,101,0,0,0.0,1419,16.0
+block,mine_disaster,7,100,8,4,False,Earned,62,57,7,375.5,348,5.7
+block,mine_disaster,7,100,8,4,False,"Earned, and taking turns",64,58,8,451.0,596,5.9
+block,mine_disaster,7,100,8,4,True,Three at once,101,0,0,0.0,1419,16.0
+block,mine_disaster,7,100,8,4,True,Earned,60,37,4,326.0,571,6.0
+block,mine_disaster,7,100,8,4,True,"Earned, and taking turns",79,50,8,471.5,1424,5.8
+size,mine_disaster,8,400,8,0,False,each,126,123,8,1669.0,1867,8.6
+size,mine_disaster,8,200,8,0,False,each,101,101,8,1038.0,1706,6.0
+size,mine_disaster,8,100,8,0,False,each,74,74,8,537.0,695,5.3
+crowd,mine_disaster,8,100,0,0,False,each,70,0,0,0,304,9.4
+crowd,mine_disaster,8,100,1,0,False,each,80,46,1,3490,622,6.4
+crowd,mine_disaster,8,100,2,0,False,each,87,52,2,1863.0,739,5.3
+crowd,mine_disaster,8,100,4,0,False,each,67,61,4,869.5,681,5.1
+crowd,mine_disaster,8,100,8,0,False,each,74,74,8,537.0,695,5.3
+crowd,mine_disaster,8,100,16,0,False,each,68,67,14,224.0,704,5.4
+hoard,mine_disaster,8,100,0,0,False,each,70,0,0,0,304,9.4
+hoard,mine_disaster,8,100,0,0,False,shared,70,0,0,0,304,9.4
+hoard,mine_disaster,8,100,1,0,False,each,96,0,0,-600,685,10.2
+hoard,mine_disaster,8,100,1,0,False,shared,96,0,0,-600,685,10.2
+hoard,mine_disaster,8,100,4,0,False,each,107,0,0,-600.0,1383,16.0
+hoard,mine_disaster,8,100,4,0,False,shared,112,0,0,-600.0,1378,16.0
+hoard,mine_disaster,8,100,8,0,False,each,106,0,0,-599.0,1507,15.8
+hoard,mine_disaster,8,100,8,0,False,shared,111,0,0,-593.5,1403,16.0
+block,mine_disaster,8,100,8,0,False,No limit,71,69,7,451.0,696,5.3
+block,mine_disaster,8,100,8,0,False,Three at once,71,69,7,451.0,696,5.3
+block,mine_disaster,8,100,8,0,False,Earned,71,69,8,514.5,696,5.3
+block,mine_disaster,8,100,8,0,False,"Earned, and taking turns",74,74,8,537.0,695,5.3
+block,mine_disaster,8,100,8,1,False,No limit,59,0,0,0.0,231,9.1
+block,mine_disaster,8,100,8,1,False,Three at once,97,68,7,475.0,1192,6.9
+block,mine_disaster,8,100,8,1,False,Earned,59,57,7,359.0,362,5.5
+block,mine_disaster,8,100,8,1,False,"Earned, and taking turns",58,56,8,364.5,374,5.8
+block,mine_disaster,8,100,8,2,False,No limit,59,0,0,0.0,231,9.1
+block,mine_disaster,8,100,8,2,False,Three at once,74,36,5,291.5,489,7.4
+block,mine_disaster,8,100,8,2,False,Earned,86,80,8,655.5,1239,7.2
+block,mine_disaster,8,100,8,2,False,"Earned, and taking turns",79,73,8,432.0,551,6.0
+block,mine_disaster,8,100,8,4,False,No limit,59,0,0,0.0,231,9.1
+block,mine_disaster,8,100,8,4,False,Three at once,59,0,0,0.0,231,9.1
+block,mine_disaster,8,100,8,4,False,Earned,90,80,8,635.0,1173,7.0
+block,mine_disaster,8,100,8,4,False,"Earned, and taking turns",89,78,8,660.0,1173,6.4
+block,mine_disaster,8,100,8,4,True,Three at once,59,0,0,0.0,231,9.1
+block,mine_disaster,8,100,8,4,True,Earned,75,53,5,434.0,668,5.9
+block,mine_disaster,8,100,8,4,True,"Earned, and taking turns",65,44,8,423.0,677,5.8
+size,mine_disaster,9,400,8,0,False,each,114,106,8,1470.0,1329,8.3
+size,mine_disaster,9,200,8,0,False,each,107,106,8,1180.0,1285,7.6
+size,mine_disaster,9,100,8,0,False,each,64,64,8,416.5,569,5.5
+crowd,mine_disaster,9,100,0,0,False,each,76,0,0,0,307,10.2
+crowd,mine_disaster,9,100,1,0,False,each,65,40,1,3134,525,6.0
+crowd,mine_disaster,9,100,2,0,False,each,66,40,2,1531.5,603,5.7
+crowd,mine_disaster,9,100,4,0,False,each,66,60,4,962.0,555,5.8
+crowd,mine_disaster,9,100,8,0,False,each,64,64,8,416.5,569,5.5
+crowd,mine_disaster,9,100,16,0,False,each,65,65,14,138.5,598,5.4
+hoard,mine_disaster,9,100,0,0,False,each,76,0,0,0,307,10.2
+hoard,mine_disaster,9,100,0,0,False,shared,76,0,0,0,307,10.2
+hoard,mine_disaster,9,100,1,0,False,each,110,0,0,-600,1349,16.0
+hoard,mine_disaster,9,100,1,0,False,shared,110,0,0,-600,1349,16.0
+hoard,mine_disaster,9,100,4,0,False,each,114,0,0,-599.0,1371,16.0
+hoard,mine_disaster,9,100,4,0,False,shared,102,0,0,-600.0,587,10.8
+hoard,mine_disaster,9,100,8,0,False,each,111,0,0,-599.0,1531,16.0
+hoard,mine_disaster,9,100,8,0,False,shared,105,0,0,-600.0,751,11.1
+block,mine_disaster,9,100,8,0,False,No limit,73,73,7,478.5,576,5.4
+block,mine_disaster,9,100,8,0,False,Three at once,73,73,7,478.5,576,5.4
+block,mine_disaster,9,100,8,0,False,Earned,73,73,7,453.5,576,5.4
+block,mine_disaster,9,100,8,0,False,"Earned, and taking turns",64,64,8,416.5,569,5.5
+block,mine_disaster,9,100,8,1,False,No limit,101,0,0,0.0,1385,16.0
+block,mine_disaster,9,100,8,1,False,Three at once,67,50,6,305.5,388,5.8
+block,mine_disaster,9,100,8,1,False,Earned,66,64,8,380.5,366,5.7
+block,mine_disaster,9,100,8,1,False,"Earned, and taking turns",55,53,8,346.0,351,6.0
+block,mine_disaster,9,100,8,2,False,No limit,101,0,0,0.0,1385,16.0
+block,mine_disaster,9,100,8,2,False,Three at once,75,37,4,287.5,607,7.0
+block,mine_disaster,9,100,8,2,False,Earned,96,88,8,615.0,1196,7.5
+block,mine_disaster,9,100,8,2,False,"Earned, and taking turns",63,59,8,374.0,484,5.8
+block,mine_disaster,9,100,8,4,False,No limit,101,0,0,0.0,1385,16.0
+block,mine_disaster,9,100,8,4,False,Three at once,101,0,0,0.0,1385,16.0
+block,mine_disaster,9,100,8,4,False,Earned,62,56,7,407.0,322,5.6
+block,mine_disaster,9,100,8,4,False,"Earned, and taking turns",60,53,8,357.5,346,5.8
+block,mine_disaster,9,100,8,4,True,Three at once,101,0,0,0.0,1385,16.0
+block,mine_disaster,9,100,8,4,True,Earned,96,69,5,609.5,1052,7.6
+block,mine_disaster,9,100,8,4,True,"Earned, and taking turns",89,61,8,588.0,1226,6.0
+size,mine_disaster,10,400,8,0,False,each,116,115,8,1383.5,1693,6.8
+size,mine_disaster,10,200,8,0,False,each,83,82,8,774.5,705,6.5
+size,mine_disaster,10,100,8,0,False,each,70,70,8,423.5,673,5.5
+crowd,mine_disaster,10,100,0,0,False,each,65,0,0,0,270,9.8
+crowd,mine_disaster,10,100,1,0,False,each,71,44,1,3095,618,6.5
+crowd,mine_disaster,10,100,2,0,False,each,69,45,2,1670.0,632,5.9
+crowd,mine_disaster,10,100,4,0,False,each,69,60,4,808.0,649,5.9
+crowd,mine_disaster,10,100,8,0,False,each,70,70,8,423.5,673,5.5
+crowd,mine_disaster,10,100,16,0,False,each,69,69,16,170.5,673,5.4
+hoard,mine_disaster,10,100,0,0,False,each,65,0,0,0,270,9.8
+hoard,mine_disaster,10,100,0,0,False,shared,65,0,0,0,270,9.8
+hoard,mine_disaster,10,100,1,0,False,each,115,0,0,-600,886,11.1
+hoard,mine_disaster,10,100,1,0,False,shared,115,0,0,-600,886,11.1
+hoard,mine_disaster,10,100,4,0,False,each,73,0,0,-600.0,247,8.7
+hoard,mine_disaster,10,100,4,0,False,shared,107,0,0,-600.0,1402,16.0
+hoard,mine_disaster,10,100,8,0,False,each,104,0,0,-597.0,1520,16.0
+hoard,mine_disaster,10,100,8,0,False,shared,105,0,0,-600.0,1412,16.0
+block,mine_disaster,10,100,8,0,False,No limit,70,70,7,444.0,688,5.3
+block,mine_disaster,10,100,8,0,False,Three at once,70,70,7,444.0,688,5.3
+block,mine_disaster,10,100,8,0,False,Earned,70,70,8,377.0,664,5.3
+block,mine_disaster,10,100,8,0,False,"Earned, and taking turns",70,70,8,423.5,673,5.5
+block,mine_disaster,10,100,8,1,False,No limit,96,0,0,0.0,1322,16.0
+block,mine_disaster,10,100,8,1,False,Three at once,92,67,5,512.5,1242,7.0
+block,mine_disaster,10,100,8,1,False,Earned,62,60,8,320.0,363,5.6
+block,mine_disaster,10,100,8,1,False,"Earned, and taking turns",61,59,8,408.5,361,5.9
+block,mine_disaster,10,100,8,2,False,No limit,96,0,0,0.0,1322,16.0
+block,mine_disaster,10,100,8,2,False,Three at once,63,31,4,181.5,233,7.0
+block,mine_disaster,10,100,8,2,False,Earned,85,79,8,534.0,1204,7.4
+block,mine_disaster,10,100,8,2,False,"Earned, and taking turns",84,76,8,523.5,1219,6.5
+block,mine_disaster,10,100,8,4,False,No limit,96,0,0,0.0,1322,16.0
+block,mine_disaster,10,100,8,4,False,Three at once,96,0,0,0.0,1322,16.0
+block,mine_disaster,10,100,8,4,False,Earned,63,55,7,320.5,344,5.9
+block,mine_disaster,10,100,8,4,False,"Earned, and taking turns",60,52,8,355.5,344,6.1
+block,mine_disaster,10,100,8,4,True,Three at once,96,0,0,0.0,1322,16.0
+block,mine_disaster,10,100,8,4,True,Earned,92,65,5,493.0,1124,6.5
+block,mine_disaster,10,100,8,4,True,"Earned, and taking turns",70,47,8,406.0,702,6.2

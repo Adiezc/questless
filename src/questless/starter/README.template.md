@@ -38,6 +38,15 @@ questless serve --save my-save.json      # carry on where you stopped
 questless serve --day-every 60           # a day passes every minute, played or not
 ```
 
+## Share it
+
+```bash
+questless web                            # writes web/, a page that needs no server
+python -m http.server --directory web    # try it at http://localhost:8000
+```
+
+Put `web/` on any host for plain files, and people can play in a browser, on a phone too.
+
 ## Guides
 
 - [Make your own world](https://github.com/Adiezc/questless/blob/main/docs/MAKE_A_WORLD.md)

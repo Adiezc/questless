@@ -24,8 +24,13 @@ uv run questless run scenarios/reactor_failure.toml --days 40     # the same sta
 | `[professions.<name>]` | A job: how many people do it, where, what they start with and what they make. |
 | `[guilds.<name>]` | A group of professions that pools money and posts quests for its members. |
 | `[institutions.<name>]` | A bank, court, university or mixture, built from a charter: see [INSTITUTIONS.md](INSTITUTIONS.md). |
+| `[quests]` | More kinds of job, such as guarding the road or brokering a truce: see [QUESTS.md](QUESTS.md). |
+| `[theft]` | Hungry people may steal food at night: see [QUESTS.md](QUESTS.md#investigate-a-theft). |
 | `[story]` | What a storyteller may do to this world, and how much of it: see [STORY_DESK.md](STORY_DESK.md). |
-| `[[shocks]]` | Something going wrong (or right) at a site, or on the roads between them. |
+| `[steering]` | Who decides which of those happen: a studio, a game master, a vote, anyone or chance. It can also let players vote on taxes and laws. See [STEERING.md](STEERING.md). |
+| `[players]` | Opens the world to several people, each with their own coin and jobs: see [SHARED_WORLDS.md](SHARED_WORLDS.md). |
+| `[promise]` | What players are owed if you stop running it: notice, copies, and who may carry it on. See [OUTLIVING.md](OUTLIVING.md). |
+| `[[shocks]]` | Something going wrong (or right) at a site, or on the roads between them, or a rumour that makes people hoard a good. |
 
 Names use lowercase letters, digits and underscores, and start with a letter. A name used but never
 declared is an error that lists the valid ones, so typos don't slip through.
@@ -66,6 +71,11 @@ hungry = "without oxygen"      # "40% of ice miners went without oxygen"
 ```
 
 A few words are still fixed: money is "coin", imports are "caravans" and the market is "market".
+
+## Joining towns together
+
+Several worlds of yours can be the towns of one realm, with roads and trade between them:
+[REALMS.md](REALMS.md).
 
 ## Building from pieces
 

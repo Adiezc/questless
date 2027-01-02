@@ -59,6 +59,7 @@ That takes about 45 seconds. Last regenerated on 2026-10-23, after the town rese
 
 - **Exploit hunt (M52):** scripted attackers against honest play on the same scenarios, in [`experiments/results/exploit_hunt.md`](../experiments/results/exploit_hunt.md). No exploit since #93, which hid the shock schedule from players and capped how much of a good they can buy in a day; before that, buying ore ahead of the Iron Shortage won on most seeds and added hunger.
 - **Late joiners (M58.2):** a newcomer to a 1,000-day-old world, in [`experiments/results/late_joiners.md`](../experiments/results/late_joiners.md).
+- **Giving (M31.1):** what somebody with several accounts gains once players can give each other things, in [`experiments/results/giving.md`](../experiments/results/giving.md).
 
 ## Limitations
 

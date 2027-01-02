@@ -43,3 +43,11 @@ effect = "site_output"
 site = "farms"
 factor = 1.3        # above 1 is a gift, and costs points too
 days = [10, 30]
+
+# Word gets round, true or not, and people lay in more than they need.
+[story.pressures.bad_harvest_talk]
+name = "Talk of a bad harvest"
+effect = "hoarding"
+good = "food"
+factor = 5          # at full strength, people want five times the food they usually keep
+days = [5, 20]
