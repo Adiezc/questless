@@ -374,6 +374,21 @@ def test_the_last_few_replaced_copies_stay(kept, tmp_path):
     assert left == {"h.ark", *(f"h.day-{day}.ark" for day in range(4, 9))}
 
 
+def test_a_second_change_on_the_same_day_overwrites_nothing(kept, tmp_path):
+    game, _, _ = kept
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (tmp_path / "h.day-one.ark").write_text("a player's own file")
+    with served(game, game_dir=folder) as url:
+        for text in ("the real game", "", "x"):
+            (folder / "index.html").write_text(text)
+            keeping.keep(url, tmp_path / "h.ark", key=HOST)
+    for name, text in {"h.day-2": b"the real game", "h.day-2-2": b"", "h": b"x"}.items():
+        with zipfile.ZipFile(tmp_path / f"{name}.ark") as inside:
+            assert inside.read("game/index.html") == text
+    assert (tmp_path / "h.day-one.ark").exists()
+
+
 def test_two_at_once_do_no_harm(kept, tmp_path):
     game, keys, _ = kept
     out = tmp_path / "h.ark"

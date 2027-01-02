@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import glob
 import os
+import re
 import tempfile
 import time
 from dataclasses import dataclass
@@ -102,7 +103,7 @@ def _take(part: Path, out: Path, key: str | None, large: bool) -> Kept:
             )
         if changed := ark.changes(older, checked.ark):
             # Often honest, and sometimes not, so the older one stays too.
-            before = out.with_name(f"{out.stem}.day-{int(older.manifest['day'])}.ark")
+            before = _replaced(out, int(older.manifest["day"]))
             notes = [*changed, f"Your older copy is in {before}.", *notes]
     elif not checked.ark.same_engine:
         notes.append("The engine inside isn't the one that checked it.")
@@ -110,13 +111,26 @@ def _take(part: Path, out: Path, key: str | None, large: bool) -> Kept:
         opens = f"{whose}'s place" if whose else "nobody's place"
         notes.insert(0, f"Your key opens {opens} in it.")
     if before is not None:
-        os.replace(out, before)
+        try:
+            os.link(out, before)  # so that there is a good copy at ``out`` all along
+        except OSError:  # a disk that can't
+            os.replace(out, before)
     os.replace(part, out)
-    replaced = [p for p in out.parent.glob(f"{glob.escape(out.stem)}.day-*.ark") if p != before]
+    mine = re.compile(rf"{re.escape(out.stem)}\.day-\d+(-\d+)?\.ark")
+    replaced = [p for p in out.parent.iterdir() if mine.fullmatch(p.name) and p != before]
     for old in sorted(replaced, key=lambda p: p.stat().st_mtime)[: -(MOST_ASIDE - 1)]:
         old.unlink(missing_ok=True)
     checked.ark.path = out
     return Kept(checked, int(older.manifest["day"]) if older else None, notes)
+
+
+def _replaced(out: Path, day: int) -> Path:
+    """A name that nothing has yet: a second change on the same day mustn't cost the first copy."""
+    there, number = out.with_name(f"{out.stem}.day-{day}.ark"), 1
+    while there.exists():
+        number += 1
+        there = out.with_name(f"{out.stem}.day-{day}-{number}.ark")
+    return there
 
 
 def _aside(part: Path, out: Path, why: str) -> str:
