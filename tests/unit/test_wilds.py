@@ -245,6 +245,32 @@ def test_a_map_shows_what_each_player_knows(data):
     assert realm.known() > realm.known("ada"), "whoever runs it sees past the towns made"
 
 
+def test_nobody_learns_from_an_answer_where_others_went(data):
+    shared = country(data) | {"players": {"places": 3, "buy_share_each": 0.1}}
+    realm = Realm(parse_realm(shared))
+    realm.join("ada"), realm.join("ben")
+    first = first_road(realm)
+    further_on = min({r.other(first) for r in realm._routes_of(first)} - LISTED)
+
+    def asked():
+        with pytest.raises(UnknownIdError) as refused:
+            realm.seat("ben").town(further_on)
+        return str(refused.value)
+
+    before = asked()
+    go(realm, first, player="ada")
+    assert further_on in realm.towns and asked() == before == f"'ben' hasn't been to {further_on}"
+    again = Realm.from_save(json.loads(json.dumps(realm.to_save())))
+    assert again.state_hash() == realm.state_hash(), "and it replays with several players"
+
+
+def test_towns_made_on_one_day_come_in_a_fixed_order(data):
+    realm = Realm(parse_realm(country(data, quiet={"after": 120, "near": 20})))
+    realm.step()
+    new = [t for t in realm.towns if t in realm.config.wild]
+    assert len(new) == 30 and new == sorted(new)
+
+
 def test_the_server_sends_the_known_part_of_the_map():
     with serving("open_country") as client:
         seen = client.get("/v1/realm")[1]
@@ -288,6 +314,13 @@ def test_mistakes_in_the_wilds_are_explained(data, change, message):
         parse_realm(country(data, **change))
 
 
+def test_a_share_too_large_to_roll_is_refused(data):
+    out = country(data)
+    out["wilds"]["kinds"]["mine"]["share"] = 10**400
+    with pytest.raises(ConfigError, match="wilds.kinds.mine.share: must be at most"):
+        parse_realm(out)
+
+
 def test_wilds_need_quiet_and_towns_that_can_be(data):
     with pytest.raises(ConfigError, match="needs a .quiet. table"):
         parse_realm({k: v for k, v in country(data).items() if k != "quiet"})
@@ -300,13 +333,19 @@ def test_wilds_need_quiet_and_towns_that_can_be(data):
         parse_realm(out)
 
 
-def test_a_copy_of_a_realm_with_wilds_counts_the_towns_somebody_can_have_seen(data):
+def test_a_copy_of_a_realm_with_wilds_counts_the_towns_somebody_can_have_seen(data, monkeypatch):
     save = Realm(parse_realm(country(data, 5_000))).to_save()
     assert ark._crowded(save) is None
-    trip = {"tick": 0, "town": "harrow", "action": "travel", "args": {}}
-    assert "GB of memory" in ark._crowded(save | {"actions": [trip] * 2_000})
+    trips = [{"tick": 0, "action": "travel", "args": {"to": f"t{i}"}} for i in range(2_000)]
+    assert "GB of memory" in ark._crowded(save | {"actions": trips})
+    assert ark._crowded(save | {"actions": trips[:2] * 1_000}) is None, "the same two places"
     save["realm"]["quiet"]["near"] = 100
     assert "GB of memory" in ark._crowded(save)
+    save["realm"]["quiet"]["near"] = 0
+    monkeypatch.setattr(ark, "MOST_MEMORY", 60 * 1024**2)
+    assert ark._crowded(save) is None
+    save["realm"]["wilds"]["towns"] = 20_000
+    assert ark._crowded(save) is not None, "towns take room before anybody sees them"
 
 
 def test_a_copy_of_a_realm_with_wilds_opens(data, tmp_path):

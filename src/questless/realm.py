@@ -347,7 +347,9 @@ def _wilds(table: Any, towns: Mapping[str, Any]) -> WildsConfig:
         cfg = _town(where, {"world": k["world"]})
         if why := quiet.never(cfg):
             raise ConfigError(f"{where}: {why}, so a town of the wilds can't have them yet")
-        kinds[kind] = KindConfig(cfg, _pos_int(k.get("share", 1), f"{where}.share"))
+        kinds[kind] = KindConfig(
+            cfg, _up_to(MOST, _pos_int(k.get("share", 1), f"{where}.share"), f"{where}.share")
+        )
     default = WildsConfig(count, _one_of(table["beside"], towns, "wilds.beside"), kinds)
     days = table.get("days", default.days)
     if not isinstance(days, list | tuple) or len(days) != 2:
@@ -658,7 +660,11 @@ class PlayerInRealm:
         town_id = self.here if town_id is None else town_id
         if town_id is None:
             raise ActionError("you are on the road")
-        return self._realm.town(town_id).seat(self.id)
+        town = self._realm.towns.get(town_id)
+        if town is None or self.id not in town.world.players:
+            # The same answer whether or not it has been made, or it would tell where others went.
+            raise UnknownIdError(f"{self.id!r} hasn't been to {town_id}")
+        return town.seat(self.id)
 
     def travel(
         self, to: str, goods: Mapping[str, int] | None = None, coin: int | None = None

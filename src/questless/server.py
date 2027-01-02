@@ -1001,10 +1001,9 @@ class RealmGame(Game):
                 )
             assert person.here is not None
             town = person.here
-        found = self.realm.town(town)
         if who is not None:
-            found.seat(who)  # refuses a town they have never been to
-        return TownDesk(self, found)
+            self.realm.seat(who).town(town)  # refuses a town they have never been to
+        return TownDesk(self, self.realm.town(town))
 
     def map(self, who: str | None = None) -> dict[str, Any]:
         """The towns, the roads between them as they are today, and who is where."""

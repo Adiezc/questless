@@ -276,8 +276,11 @@ def _made(quiet: Any, actions: list[Any]) -> int:
     somebody went to, on a grid."""
     near = quiet.get("near", 1) if isinstance(quiet, dict) else 1
     near = near if type(near) is int and near > 0 else 0
-    went = sum(isinstance(a, dict) and a.get("action") == "travel" for a in actions)
-    return (went + 1) * (2 * near * (near + 1) + 1)
+    went = set()
+    for a in actions:
+        if isinstance(a, dict) and a.get("action") == "travel" and isinstance(a.get("args"), dict):
+            went.add(str(a["args"].get("to")))
+    return (len(went) + 1) * (2 * near * (near + 1) + 1)
 
 
 def _memory(world: Any, days: int) -> int:
