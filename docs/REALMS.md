@@ -64,6 +64,7 @@ buy_share_each = 0.1
 [quiet]                      # optional: towns with nobody near run in less detail (section 2)
 after = 120                  # days without a player near before that starts
 near = 1                     # a player keeps towns this many roads away in full
+asleep = 240                 # optional: after this many days without a player near, a town stops
 
 [wilds]                      # optional: thousands more towns, made on the first visit (section 2)
 towns = 4_997
@@ -211,6 +212,28 @@ gained or lost, and quests start again once people have waited long enough for s
 
 How close a quiet town stays is in section 4.
 
+### Sleeping towns
+
+A quiet town still costs about a tenth of a town in full, and several MB of memory. With `asleep` in the `[quiet]`
+table, a quiet town that nobody has been near for that many days **stops**: its day stands still and it is packed into
+60 to 100 KB, more in an old realm. It costs no time at all until somebody comes.
+
+When a player is within one road more than `near`, it lives the days it missed, by habit, and is quiet again. By the
+time they get there it is awake as usual. Wagons that were on their way come in on the day they were due.
+
+- **It doesn't trade while it sleeps.** Towns in full never lose a neighbour this way, because the towns beside
+  them don't sleep. So a town that always stays in full, such as one with institutions, keeps its neighbours awake. A quiet
+  town can lose one. If a shortage leads back to one that slept, `realm.explain` says so.
+- Reading a sleeping town works and changes nothing, and shows it as it was when it stopped, with an older `day`.
+  `summary()` has `asleep_since`, and `contracts()` unpacks every town, which takes a moment. Nobody can act on it, whoever runs the realm included: that is refused.
+- The `start` town never sleeps, nor does one where goods that a player ordered are still to come.
+- The common fund leaves sleeping towns out.
+- The days it lived meanwhile are in its log, so it still replays and its quests still verify alone.
+- What happened on those days joins the end of `realm.events()` when it catches up, with the older `day`, except that
+  each day ended.
+- The [seals](OUTLIVING.md) players write down cover everything done anywhere, but not the daily figures of towns
+  that were asleep that day, nor of the wilds.
+
 ### The wilds
 
 A realm file lists its towns one by one. `[wilds]` adds up to 100,000 more without listing them. The realm's seed
@@ -348,6 +371,14 @@ there all along. Figures: [wilds.md](../experiments/results/wilds.md).
   tools, and mining towns a quarter more for food.
 - **Opening a save takes as long as making its towns did.** Every town that was seen is made again, about a second each.
 
+### Sleeping towns
+
+- **Time and room:** with 203 towns seen and the player staying home, a day took 150 ms with the others quiet and 31 ms with
+  195 of them asleep. Those 195 took 11 MB together. Python keeps the memory it had for them and uses it for later towns.
+- **Close:** after 330 days asleep, hunger was the same as in towns that had stayed quiet, and food cost within 6%.
+- **Not close:** farming towns, which buy their ore and weapons elsewhere, paid nearly twice as much for them, because no
+  wagon had come. Ore in mining towns cost 38% less, because none had left.
+
 ## 5. Making towns that need each other
 
 1. Give each town plenty of one thing and too little of another. Keep the realm's **totals** close to
@@ -359,7 +390,5 @@ there all along. Figures: [wilds.md](../experiments/results/wilds.md).
 
 ## 6. What's next
 
-1. A town that was made stays: quiet towns take about a tenth of the time, not none, and about 10 MB of memory each.
-   Realms where players have seen thousands of towns need ones that skip days altogether (M34.5).
-2. `questless check` (`ark check` works), `web`, `export`, the dashboard and `--tales` only know single worlds.
-3. A copy of an old realm that opens fast, as single worlds have.
+1. `questless check` (`ark check` works), `web`, `export`, the dashboard and `--tales` only know single worlds.
+2. A copy of an old realm that opens fast, as single worlds have.

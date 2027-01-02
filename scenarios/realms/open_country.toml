@@ -11,6 +11,7 @@ days = 60
 [quiet]                   # towns left behind run by habit
 after = 120
 near = 1
+asleep = 240              # and stop altogether once nobody has been near for this long
 
 [wilds]
 towns = 4_997

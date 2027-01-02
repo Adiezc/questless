@@ -678,7 +678,13 @@ def _run_realm(args: argparse.Namespace) -> int:
         print(
             f"\n{names[town_id]}: {len(town.world.npcs)} people, {summary['hungry_npcs']} "
             f"{cfg.towns[town_id].labels.hungry}, {len(town.contracts())} quests"
-            + (" (quiet: nobody is near)" if "quiet" in summary else "")
+            + (
+                f" (asleep since day {realm.asleep[town_id].since})"
+                if town_id in realm.asleep
+                else " (quiet: nobody is near)"
+                if "quiet" in summary
+                else ""
+            )
         )
         print("  prices: " + ", ".join(f"{_words(g)} {p:g}" for g, p in summary["prices"].items()))
         for c in [] if args.brief else town.contracts():

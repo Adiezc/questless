@@ -535,7 +535,12 @@ def seal(world: Kept, day: int, key: SealKey) -> str:
             add(action)
     if day:
         if isinstance(world, Realm):
-            add({t: _totals(town.world.stats[day - 1]) for t, town in world.towns.items()})
+            # Left out, as they live that day later or never: towns of the wilds, which are made
+            # when somebody gets near, and towns that slept. What was done there is in the actions.
+            spans = [*world.slept, *((t, a.since, day) for t, a in world.asleep.items())]
+            out = world.config.wild | {t for t, since, to in spans if since < day <= to}
+            kept = {t: town for t, town in world.towns.items() if t not in out}
+            add({t: _totals(town.world.stats[day - 1]) for t, town in kept.items()})
         else:
             add(_totals(world.stats[day - 1]))
     return f"{day}:{hmac.new(bytes.fromhex(key.key), digest.digest(), 'sha256').hexdigest()[:40]}"
