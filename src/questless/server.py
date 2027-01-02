@@ -978,7 +978,9 @@ class TownDesk(Place):
         self.lock, self.shared, self.town = hub.lock, hub.shared, town.id
 
     def _where(self) -> dict[str, Any]:
-        return {"town": self.town}
+        assert isinstance(self.hub, RealmGame)
+        asleep = self.hub.realm.asleep.get(self.town)
+        return {"town": self.town, **({"asleep_since": asleep.since} if asleep else {})}
 
 
 class RealmGame(Game):

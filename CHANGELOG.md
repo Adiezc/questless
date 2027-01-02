@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
   `questless ark keep` fetches a copy, checks it, and refuses one whose history isn't the one in the copy before it
   (also `questless ark check --since`). `ark check` lists other computers that a game's files name, and a world without a promise
   says so. Existing promises and state hashes are unchanged. Guide: [docs/OUTLIVING.md](docs/OUTLIVING.md).
+- Towns that sleep. With `asleep` in a realm's `[quiet]` table, a town that nobody has been near for that many days stops,
+  takes 60 to 100 KB and no time, and lives the days it missed when somebody comes back. `Realm.asleep` lists them.
+  Existing state hashes are unchanged. Guide: [docs/REALMS.md](docs/REALMS.md#sleeping-towns).
+  Seals now fit in realms with wilds after new towns are made.
 - Realms of up to 100,000 towns. `[wilds]` in a realm file lays out towns and roads from the seed, and each town is only made
   when somebody first gets near, with the past it had on its own. `Realm.known()` gives the towns for a map,
   `Realm.unseen` how many nobody has been near, and `GET /v1/realm` has `unknown`. New realm: `open_country.toml`, with

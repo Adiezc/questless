@@ -159,6 +159,7 @@ curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' 
 
 - **Add `?town=harrow`** to look at another town the player has been to, such as at the jobs they hold there. One
   they have never seen answers 404. They can act only where they are.
+  A town that [sleeps](REALMS.md#sleeping-towns) answers as it was when it stopped, with that `day` and `asleep_since`.
 - **On the road** a player is in no town, so anything about a town needs `?town=`, and actions answer 409. The road
   map, events and `/v1/ready` still work. With `--when-ready` the day waits for travellers too.
 - **With the host's key**, say which town (`?town=`) or which player (`?as=`).
