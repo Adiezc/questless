@@ -975,15 +975,16 @@ class Game(Place):
 
     def _keep_copy(self, every: int) -> None:
         """Leave a copy of an old world beside its save, so that it opens fast next time. It takes
-        about half a second, and does without if it can't be written."""
+        about half a second (a big realm one or more), and does without if it can't be written."""
         day = self.day
         if self.save is None or day < SNAPSHOT_FROM or day - self._copied < every:
             return
         self._copied = day
         try:
             self._snapshot(self.save)
-        except OSError as exc:
-            print(f"could not write {snapshot.beside(self.save)}: {exc}", file=sys.stderr)
+        except Exception as exc:  # the save has it all, so nothing is lost
+            why = f"{type(exc).__name__}: {exc}"
+            print(f"could not write {snapshot.beside(self.save)}: {why}", file=sys.stderr)
 
     def _leave_whole(self) -> None:
         """Leave one whole save, whatever has happened to the files."""
@@ -1045,7 +1046,8 @@ class RealmGame(Game):
     realm: Realm
 
     def _open(self, save: Path) -> None:
-        self.realm = Realm.from_save(persistence.read_save(save), follow=True)
+        self.realm = Realm.load(save, quick=True)
+        self.realm.follow()  # start now, so later calls never need a replay
 
     def _make(self, config: ScenarioConfig | RealmConfig) -> None:
         assert isinstance(config, RealmConfig)
@@ -1180,7 +1182,7 @@ class RealmGame(Game):
         return self.realm.event_count(who)
 
     def _snapshot(self, save: Path) -> None:
-        """A realm opens by replaying: nothing keeps a copy of several towns yet."""
+        self.realm.save_snapshot(save)
 
 
 def host(config: ScenarioConfig | RealmConfig | None, **options: Any) -> Game:
@@ -1568,6 +1570,8 @@ class Server(ThreadingHTTPServer):
         if game.has_port:
             game.post = Post(game.calling, game.call)
             game.post.start()
+        if isinstance(game, RealmGame) and game.realm.config.wilds:
+            threading.Thread(target=self._ahead, daemon=True).start()
         if game.when_ready is not None:  # somebody going quiet can end the day too
             threading.Thread(target=self._watch, daemon=True).start()
 
@@ -1588,6 +1592,19 @@ class Server(ThreadingHTTPServer):
                 self.game.end_day_if_done()
             except Exception as exc:  # a bug, but the others shouldn't be left waiting for good
                 print(f"could not end the day: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+    def _ahead(self) -> None:
+        """Get towns that somebody may soon be near ready, a little at a time, while nothing else
+        needs the realm."""
+        assert isinstance(self.game, RealmGame)
+        pause = 1.0
+        while not self._stop.wait(pause):
+            try:
+                with self.game.lock:
+                    pause = 0.05 if self.game.realm.work_ahead() else 1.0
+            except Exception as exc:  # a bug, but the game only gets slower without this
+                print(f"could not work ahead: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return
 
     def server_close(self) -> None:
         self._stop.set()
