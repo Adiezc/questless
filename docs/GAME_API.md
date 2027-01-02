@@ -167,6 +167,7 @@ curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' 
 - **In a realm for one player** whoever calls the server runs it, so every town answers and every event is listed from
   the start.
 - **`/v1/step`** answers with `posted` as a list of ids for each town, because two towns can use the same id.
+  A town that [sleeps](REALMS.md#sleeping-towns) answers as it was when it stopped, with that `day` and `asleep_since`.
   A town of the wilds that was made meanwhile lists the quests open there.
 
 ## When something is refused

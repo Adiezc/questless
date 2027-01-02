@@ -2,12 +2,13 @@
 # Copyright (c) 2026 Adrian Diez Cuadrado
 """Towns that stop when nobody has been near for long, and catch up later (docs/REALMS.md)."""
 
+import dataclasses
 import json
 from collections import Counter
 
 import pytest
 
-from questless import Realm
+from questless import Realm, promise
 from questless.bundled import realms
 from questless.config import ConfigError
 from questless.player import ActionError
@@ -15,8 +16,6 @@ from questless.realm import Cause, load_realm, parse_realm, realm_dict
 from questless.sim.entities import trader_account
 from questless.sim.ledger import Asset
 from tests.unit.test_realm import everything
-
-ROAD = ("saltmere", "ferry", "anvil", "stonepit")
 
 
 @pytest.fixture(scope="module")
@@ -185,3 +184,130 @@ def test_a_quest_says_that_the_town_it_relied_on_came_to_rest(data, order):
 def test_asleep_comes_after_quiet(data, asleep):
     with pytest.raises(ConfigError, match="quiet.asleep"):
         parse_realm(data | {"quiet": {"after": 31, "asleep": asleep}})
+
+
+def test_seals_still_fit_after_towns_slept_or_were_made(data, order):
+    lasting = realm_dict(load_realm(realms()["lasting_valleys"]))["promise"]
+    wilds = realm_dict(load_realm(realms()["open_country"]))["wilds"]
+    wilds |= {"towns": 20, "beside": order[0]}
+    realm = Realm(parse_realm(data | {"promise": lasting, "wilds": wilds}))
+    realm.act("check_in", today="2032-01-01")
+    key = promise.SealKey.new(realm)
+    seals = []
+    for day in (0, 20, 35, 36, 50):
+        realm.step(day - realm.day)
+        seals.append(promise.seal(realm, day, key))
+    assert realm.asleep
+    made = set(realm.towns)
+    for town_id in [order[1], order[2], order[1], order[0]]:
+        go(realm, town_id)
+        seals.append(promise.seal(realm, realm.day, key))
+    go(realm, next(t for t in realm.known() if t in realm.config.wild))
+    realm.step(2)
+    assert realm.slept and set(realm.towns) > made
+    again = Realm.from_save(realm.to_save())
+    assert all(promise.seal_matches(r, s, key) for r in (realm, again) for s in seals)
+
+
+def test_a_seat_kept_while_its_town_slept_shows_it_awake(data, order):
+    realm = Realm(parse_realm(data | {"players": {"places": 2, "buy_share_each": 0.1}}))
+    realm.join("ada")
+    for town_id in order[1:4]:
+        go(realm, town_id, player="ada")
+    seat = realm.seat("ada").town()
+    for town_id in reversed(order[:3]):
+        go(realm, town_id, player="ada")
+    realm.step(40)
+    assert order[3] in realm.asleep and seat.day < realm.day
+    for town_id in order[1:4]:
+        go(realm, town_id, player="ada")
+    assert seat.day == realm.day and seat.world is realm.town(order[3]).world
+    assert seat.prices() == realm.prices()[order[3]]
+
+
+def test_a_town_still_in_full_keeps_its_neighbours_awake(data, order):
+    """After somebody left, and although nobody was ever near the next one."""
+    realm = Realm(parse_realm(data | {"quiet": {"after": 40, "near": 0, "asleep": 45}}))
+    go(realm, order[1])
+    go(realm, order[2])
+    realm.step(15)
+    go(realm, order[1])
+    go(realm, order[0])
+    seen = False
+    for _ in range(60):
+        realm.step()
+        for town_id, town in realm._awake().items():
+            if town.world.quiet is None:
+                beside = {r.other(town_id) for r in realm._routes_of(town_id)}
+                assert not beside & realm.asleep.keys()
+                seen = seen or town_id == order[2] and realm.day > 45
+    assert seen and realm.asleep
+
+
+def test_trouble_just_before_a_town_slept_is_still_named(data, order):
+    realm = Realm.from_file(
+        parse_realm(data | {"quiet": {"after": 31, "near": 0, "asleep": 50}}), seed=6
+    )
+    realm.step(40)
+    origin, to = order[2], order[1]
+    for site in sorted({str(n.site) for n in realm.town(origin).world.npcs_in_order()}):
+        args = {"effect": "site_output", "factor": 0.0, "duration": 30, "site": site}
+        realm.people[None].here = origin  # only who is there can
+        realm.town(origin).act("shock", name="Flood", **args)
+    realm.people[None].here = order[0]
+    realm.step(20)
+    found = [c.text for c in realm._upstream(to, Asset("tools"), 36, 52, frozenset({to}), set())]
+    assert any("flood" in text for text in found)
+    assert any("came to rest" in text for text in found)
+
+
+def test_what_a_sleeping_town_remembers_of_players_counts(data, order):
+    realm = Realm(parse_realm(data | {"players": {"places": 3, "buy_share_each": 0.1}}))
+    realm.join("zoe"), realm.join("ada")
+    for who in ("zoe", "ada"):  # one after the other, and not in the order of the alphabet
+        for town_id in order[1:4]:
+            go(realm, town_id, player=who)
+    realm.town(order[3]).world.players["zoe"].ran_out = 2
+    for town_id in reversed(order[:3]):
+        for who in ("zoe", "ada"):
+            realm.travel(town_id, player=who)
+        realm.step(4)
+    told = realm.people["zoe"].told
+    assert told == 2
+    realm.step(40)
+    assert order[3] in realm.asleep and realm._visitors(order[3]) == ["zoe", "ada"]
+    assert realm.people["zoe"].told == told, "jobs that ran out there aren't forgiven"
+
+
+def test_which_towns_sleep_is_in_the_hash(data):
+    realm = Realm(parse_realm(data))
+    realm.step(40)
+    before = realm.state_hash()
+    town_id = next(iter(realm.asleep))
+    realm.asleep[town_id] = dataclasses.replace(realm.asleep[town_id], since=34)
+    assert realm.state_hash() != before
+
+
+def test_what_happened_while_it_slept_is_told_at_once(data, order):
+    flood = {"name": "Flood", "effect": "site_output", "start": 38, "duration": 3, "factor": 0.5}
+    far = order[2]
+    world = data["towns"][far]["world"]
+    site = next(p["site"] for p in world["professions"].values())
+    towns = data["towns"] | {far: {"world": world | {"shocks": [flood | {"site": site}]}}}
+    realm = Realm(parse_realm(data | {"towns": towns}))
+    realm.follow()
+    realm.step(50)
+    assert not any(e["type"].startswith("shock") for e in realm.events())
+    realm.travel(order[1])
+    realm.step()
+    assert far not in realm.asleep
+    told = [(e["type"], e["day"]) for e in realm.events() if e["type"].startswith("shock")]
+    assert told == [("shock.started", 38), ("shock.ended", 41)]
+
+
+def test_joining_leaves_sleeping_towns_packed(data):
+    realm = Realm(parse_realm(data | {"players": {"places": 3, "buy_share_each": 0.1}}))
+    realm.step(50)
+    assert realm.asleep
+    realm.join("ada")
+    assert not any("world" in realm.towns[t].__dict__ for t in realm.asleep)

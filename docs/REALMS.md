@@ -215,18 +215,23 @@ How close a quiet town stays is in section 4.
 
 A quiet town still costs about a tenth of a town in full, and several MB of memory. With `asleep` in the `[quiet]`
 table, a quiet town that nobody has been near for that many days **stops**: its day stands still and it is packed into
-about 60 KB. It costs no time at all until somebody comes.
+60 to 100 KB, more in an old realm. It costs no time at all until somebody comes.
 
 When a player is within one road more than `near`, it lives the days it missed, by habit, and is quiet again. By the
 time they get there it is awake as usual. Wagons that were on their way come in on the day they were due.
 
 - **It doesn't trade while it sleeps.** Towns in full never lose a neighbour this way, because the towns beside
-  them don't sleep. A quiet town can. If a shortage leads back to one that slept, `realm.explain` says so.
+  them don't sleep. So a town that always stays in full, such as one with institutions, keeps its neighbours awake. A quiet
+  town can lose one. If a shortage leads back to one that slept, `realm.explain` says so.
 - Reading a sleeping town works and changes nothing, and shows it as it was when it stopped, with an older `day`.
-  `summary()` has `asleep_since`. Nobody can act on it, whoever runs the realm included: that is refused.
+  `summary()` has `asleep_since`, and `contracts()` unpacks every town, which takes a moment. Nobody can act on it, whoever runs the realm included: that is refused.
 - The `start` town never sleeps, nor does one where goods that a player ordered are still to come.
 - The common fund leaves sleeping towns out.
 - The days it lived meanwhile are in its log, so it still replays and its quests still verify alone.
+- What happened on those days joins the end of `realm.events()` when it catches up, with the older `day`, except that
+  each day ended.
+- The [seals](OUTLIVING.md) players write down cover everything done anywhere, but not the daily figures of towns
+  that were asleep that day, nor of the wilds.
 
 ### The wilds
 

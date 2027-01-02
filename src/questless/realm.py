@@ -585,6 +585,15 @@ class _NoWhatIf:
 class TownSeat(_NoWhatIf, Seat):
     """One town as one of several players sees it (``PlayerInRealm.town``)."""
 
+    def __init__(self, town: Town, player_id: str) -> None:
+        self._sim, self._player_id = town, player_id
+
+    def __getattr__(self, name: str) -> Any:
+        """The world is asked for each time: a town that slept has a new one when it wakes."""
+        if name != "world":
+            raise AttributeError(name)
+        return self._sim.world
+
 
 class Town(_NoWhatIf, Simulation):
     """One town of a realm. It has a simulation's methods, except that only the realm moves time
@@ -923,7 +932,7 @@ class Realm:
         if action == "hand_over":
             assert self.config.promise is not None  # or that would have been refused
             passes = {"to": self.config.promise.power_passes_to, "keeper": result}
-            for town in self.towns.values():
+            for town in self._awake().values():  # one with votes never sleeps
                 if town.world.config.steering is not None:
                     town._apply(None, "pass_power", passes)
         return result
@@ -964,7 +973,7 @@ class Realm:
             raise ActionError(f"player_id: expected a name, got {player_id!r}")
         if not isinstance(with_role, bool):
             raise ActionError("with_role: expected true or false")
-        for town_id, town in self.towns.items():
+        for town_id, town in self._awake().items():  # one with votes never sleeps
             if player_id in steering.named(town.world.config.steering) and not with_role:
                 raise ActionError(
                     f"{player_id!r} has a part in steering {town_id}. To give it to this player, "
@@ -1175,8 +1184,9 @@ class Realm:
             if not edge:
                 break
             busy |= edge
-        # A town that somebody sees keeps its neighbours from sleeping, or its trade would stop.
-        beside = {r.other(t) for t in edge for r in self._routes_of(t)} | busy
+        # A town in full keeps its neighbours from sleeping, or its trade would stop.
+        full = busy | {t for t, town in self._awake().items() if town.world.quiet is None}
+        beside = {r.other(t) for t in full for r in self._routes_of(t)} | busy
         for town_id in sorted(beside & self.asleep.keys()):
             self._rouse(town_id)
         new = sorted(busy - self.towns.keys())
@@ -1446,12 +1456,13 @@ class Realm:
                 asked.add(question)
                 # Wagons load in the morning, so what they carried was settled the day before.
                 slept = self._slept_since(origin, until)
+                last = until - 1 if slept is None else min(until, slept) - 1
+                if before <= last:
+                    there = scarcity(self.towns[origin].world, good, before, last)
+                    out += self._follow(origin, there, path | {origin}, asked)
                 if slept is not None:
                     text = f"Day {slept}: {self._name(origin)} came to rest, with nobody near it."
                     out.append(Cause(None, text, road=route.id))
-                else:
-                    there = scarcity(self.towns[origin].world, good, before, until - 1)
-                    out += self._follow(origin, there, path | {origin}, asked)
             text = (
                 f"Day {until}: {self._name(origin)} sent {self._name(to)} {now:g} "
                 f"{str(good).replace('_', ' ')} a day (normal {normal:g})."
