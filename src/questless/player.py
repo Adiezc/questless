@@ -1007,9 +1007,9 @@ def take_stock(world: World) -> None:
     _kept(port.take_stock, world)
 
 
-def hear_link(world: World, partner: str, letter: dict[str, Any]) -> str:
+def hear_link(world: World, partner: str, letter: dict[str, Any], past: str | None = None) -> str:
     """A partner's letter. Only ``questless.link`` takes this, once it knows who wrote it."""
-    return _kept(port.hear_link, world, partner, letter)
+    return _kept(port.hear_link, world, partner, letter, past)
 
 
 def _kept(action: Callable[..., Any], world: World, *args: Any) -> Any:

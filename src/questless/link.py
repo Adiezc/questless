@@ -20,6 +20,7 @@ import hmac
 import json
 import re
 import secrets
+from collections.abc import Callable
 from typing import Any
 
 from questless.api import Simulation
@@ -52,17 +53,23 @@ def name_of(sim: Simulation) -> str:
     return sim.world.config.port.name
 
 
-def seal(sender: str, to: str, letter: dict[str, Any] | None, key: str) -> dict[str, str]:
+def seal(
+    sender: str, to: str, letter: dict[str, Any] | None, key: str, past: str | None = None
+) -> dict[str, str]:
     """A signed envelope. The letter travels as text, so that what is signed is exactly what is
-    read. ``None`` is an empty envelope, which only asks for the partner's letter."""
+    read. ``None`` is an empty envelope, which only asks for the partner's letter. ``past`` is the
+    sender's seal of everything that has happened there (``questless.promise.seal``)."""
     text = json.dumps(letter, sort_keys=True, separators=(",", ":"))
     envelope = {"protocol": PROTOCOL, "from": sender, "to": to, "letter": text}
+    if past is not None:
+        envelope["past"] = past
     return {**envelope, "signature": _signature(envelope, key)}
 
 
 def _signature(envelope: dict[str, str], key: str) -> str:
     check_key(key)
-    signed = json.dumps([envelope[f] for f in _FIELDS]).encode()
+    past = [envelope["past"]] if "past" in envelope else []
+    signed = json.dumps([*(envelope[f] for f in _FIELDS), *past]).encode()
     return hmac.new(key.encode(), signed, hashlib.sha256).hexdigest()
 
 
@@ -70,7 +77,7 @@ def read(envelope: Any, me: str, partner: str, key: str) -> dict[str, Any] | Non
     """The letter inside, if ``partner`` sealed it for the world called ``me``."""
     if (
         not isinstance(envelope, dict)
-        or set(envelope) != {*_FIELDS, "signature"}
+        or set(envelope) - {"past"} != {*_FIELDS, "signature"}
         or not all(isinstance(v, str) for v in envelope.values())
     ):
         raise LinkError("that isn't a letter from another world")
@@ -91,14 +98,16 @@ def read(envelope: Any, me: str, partner: str, key: str) -> dict[str, Any] | Non
         raise LinkError(f"{partner}'s letter can't be read: {exc}") from None
 
 
-def outgoing(sim: Simulation, partner: str, key: str) -> dict[str, str]:
+def outgoing(
+    sim: Simulation, partner: str, key: str, past: Callable[[], str | None] = lambda: None
+) -> dict[str, str]:
     """What to send a partner now: the last letter to them, again and again until they answer it,
     or an empty envelope. Repeating one is harmless. Raises ``LinkError`` while the link
-    isn't open."""
+    isn't open. ``past`` makes this world's seal, for a letter that needs one."""
     me, link = name_of(sim), _with(sim, partner)
     if link.status != port.OPEN:
         raise LinkError(f"the link to {partner} is {link.status}")
-    return seal(me, partner, link.letter, key)
+    return seal(me, partner, link.letter, key, past() if link.letter else None)
 
 
 def receive(sim: Simulation, partner: str, envelope: Any, key: str) -> str:
@@ -110,7 +119,8 @@ def receive(sim: Simulation, partner: str, envelope: Any, key: str) -> str:
     if letter is None or port.heard_already(link, letter):
         return "nothing new"
     try:
-        status = sim._apply(None, "hear_link", {"partner": partner, "letter": letter})
+        past = {"past": envelope["past"]} if "past" in envelope else {}
+        status = sim._apply(None, "hear_link", {"partner": partner, "letter": letter, **past})
     except ActionError as exc:
         raise LinkError(str(exc)) from exc
     return "heard" if status == port.OPEN else status

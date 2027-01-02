@@ -599,6 +599,75 @@ def check(path: str | Path, *, large: bool = False) -> Checked:
     return Checked(ark, world, keys, seal_key, _notes(ark, world))
 
 
+@dataclass(frozen=True)
+class Word:
+    """What another world's history says about one. ``good`` is ``None`` if it can't tell."""
+
+    good: bool | None
+    text: str
+
+
+def vouch(checked: Checked, witness: Checked) -> Word:
+    """Whether a world's history is the one it told a partner about at the time. Linked worlds send
+    each other a seal with every letter (docs/LINKED_WORLDS.md), and it stays in the partner's own
+    history. Raises ``ArkError`` for worlds that can't have written to each other."""
+    world, other = checked.world, witness.world
+    if not isinstance(world, World) or world.original.port is None:
+        raise ArkError("this world has no port, so no other world can have heard from it")
+    if not isinstance(other, World) or other.original.port is None:
+        raise ArkError("the witness has no port, so it can't have heard from another world")
+    name, by = world.original.port.name, other.original.port.name
+    heard: list[tuple[int, str]] = []
+    more, lost, bare = "", 0, None
+    for a in other.actions:
+        if a["action"] != "hear_link" or a["args"]["partner"] != name:
+            continue
+        past = a["args"].get("past")
+        if past is None:
+            bare = a["tick"]
+            continue
+        day, bare = int(past.partition(":")[0]), None
+        if heard and day < heard[-1][0]:
+            lost = max(lost, heard[-1][0])
+            more = (
+                f" {name} once went back from day {heard[-1][0]} to day {day}: it was started "
+                "again, or put back to an older copy."
+            )
+        heard.append((day, past))
+    if not heard:
+        return Word(None, f"{by} never got a seal from {name}, so it can't tell.")
+    if checked.seal_key is None:
+        raise ArkError("this ark has no key to check seals with")
+    last = max(day for day, _ in heard)
+    if last > world.tick:
+        more += f" {by} heard from it until day {last}, so this copy stops short of that."
+    if bare is not None:
+        more += f" Its letters went on without a seal, the last on {by}'s day {bare}."
+    here = [(day, past) for day, past in heard if day <= world.tick]
+    if not here:
+        return Word(None, f"{by} first heard from {name} on day {heard[0][0]}.{more}")
+    # Each of them, not only the last: whoever changes the past can go on sending seals of it.
+    true = promise.seals(world, [day for day, _ in here], checked.seal_key)
+    wrong = [day for (day, past), fits in zip(here, true, strict=True) if past != fits]
+    if not wrong:
+        until = max(day for day, _ in here)
+        if lost > world.tick:  # the seals of what it lived before can't be tried on this copy
+            return Word(
+                None,
+                f"{name} told {by} of two histories. This copy fits every seal up to day {until}, "
+                f"but it ends before some that {by} heard first, so it can't tell which of the two "
+                f"it is.{more}",
+            )
+        text = f"Up to day {until} this is the history that {name} told {by} of at the time."
+        return Word(True, text + more)
+    return Word(
+        False,
+        f"This is NOT the history that {name} told {by} of at the time: {len(wrong)} of "
+        f"{len(here)} seals don't fit, the first from day {min(wrong)}. Either one of the two was "
+        f"changed later, or {name} lost its seal key and made a new one.{more}",
+    )
+
+
 UNREADABLE = (ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError)
 
 

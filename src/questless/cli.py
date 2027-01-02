@@ -273,6 +273,14 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument(
         "--since", metavar="OLDER", help="an older copy: does this one carry on from it, unchanged?"
     )
+    ck.add_argument(
+        "--witness",
+        metavar="ARK",
+        action="append",
+        default=[],
+        help="a copy of a world it was linked to, which you got from somebody else: is this the "
+        "history it told that one of?",
+    )
     kp = arks.add_parser(
         "keep",
         help="fetch a copy of a world you play in, and check that it carries on from your last one",
@@ -602,7 +610,25 @@ def _is_this_computer(host: str | None) -> bool:
     return host in ("localhost", "127.0.0.1", "::1")
 
 
+def _witnesses(files: list[str], large: bool) -> list[ark.Checked] | None:
+    """The worlds to ask, or ``None`` after saying which one is no good."""
+    out = []
+    for file in files:
+        try:
+            out.append(ark.check(file, large=large))
+        except ReplayMismatch as exc:
+            _say(f"The witness {file} does NOT hold up: {exc}", file=sys.stderr)
+            return None
+        except BAD_INPUT as exc:
+            _say(f"could not use the witness {file}: {exc}", file=sys.stderr)
+            return None
+    return out
+
+
 def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
+    witnesses = _witnesses(args.witness, args.large)
+    if witnesses is None:
+        return 2
     world, found = checked.world, checked.ark
     _say(f"{found.name}, day {world.tick}: whole, and its history adds up.")
     _say(f"  {len(world.players)} players joined, and {len(world.actions)} things were done")
@@ -632,6 +658,10 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
         _say(f"It does NOT carry on from {args.since}: {wrong}." if wrong else _CARRIES_ON)
         for line in ark.changes(older, found):
             _say(line)
+    for witness in witnesses:
+        word = ark.vouch(checked, witness)
+        good = good and word.good is True
+        _say(word.text)
     if args.seal:
         true = checked.seal_matches(args.seal)
         good = good and true
@@ -641,10 +671,11 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
             else "The seal does NOT fit. Either this isn't the history it was made for, or whoever "
             "ran the world lost its seal key since and had to make a new one."
         )
-    elif world.original.promise and not args.since:
+    elif world.original.promise and not args.since and not args.witness:
         _say(
             "This can't tell whether somebody made up another history. A seal that a player "
-            "wrote down can (--seal), or an older copy (--since)."
+            "wrote down can (--seal), or an older copy (--since), or a world it was linked to "
+            "(--witness)."
         )
     return 0 if good else 1
 

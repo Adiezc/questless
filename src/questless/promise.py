@@ -29,7 +29,8 @@ import hmac
 import json
 import re
 import secrets
-from collections.abc import Mapping
+from bisect import bisect_left
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypeAlias
@@ -574,30 +575,45 @@ class SealKey:
 def seal(world: Kept, day: int, key: SealKey) -> str:
     """The code for every rule the world began with, everybody's actions before ``day``, and how the
     day before ended. ``day`` must be over, or its actions could still grow."""
+    return seals(world, [day], key)[0]
+
+
+def seals(world: Kept, days: Iterable[int], key: SealKey) -> list[str]:
+    """One for each of these days, writing the actions out only once."""
     from questless.realm import Realm
 
-    if not 0 <= day <= world.tick:
-        raise ValueError(f"this world has reached day {world.tick}, not day {day}")
-    digest = hashlib.sha256()
+    days = list(days)
+    for day in days:
+        if not 0 <= day <= world.tick:
+            raise ValueError(f"this world has reached day {world.tick}, not day {day}")
 
-    def add(entry: Any) -> None:
-        digest.update(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n")
+    def line(entry: Any) -> bytes:
+        return json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n"
 
-    add([day, key.founding])
-    for action in world.actions:
-        if action["tick"] < day:
-            add(action)
-    if day:
-        if isinstance(world, Realm):
+    written, ends = bytearray(), [0]  # the actions in order, and where each one ends
+    ticks = [a["tick"] for a in world.actions]  # never going down
+    for action in world.actions[: bisect_left(ticks, max(days, default=0))]:
+        written += line(action)
+        ends.append(len(written))
+    out = []
+    for day in days:
+        digest = hashlib.sha256(line([day, key.founding]))
+        digest.update(memoryview(written)[: ends[bisect_left(ticks, day)]])
+        if not day:
+            pass
+        elif isinstance(world, Realm):
             # Left out, as they live that day later or never: towns of the wilds, which are made
             # when somebody gets near, and towns that slept. What was done there is in the actions.
             spans = [*world.slept, *((t, a.since, day) for t, a in world.asleep.items())]
-            out = world.config.wild | {t for t, since, to in spans if since < day <= to}
-            kept = {t: town for t, town in world.towns.items() if t not in out}
-            add({t: _totals(town.world.stats[day - 1]) for t, town in kept.items()})
+            gone = world.config.wild | {t for t, since, to in spans if since < day <= to}
+            kept = {t: town for t, town in world.towns.items() if t not in gone}
+            totals = {t: _totals(town.world.stats[day - 1]) for t, town in kept.items()}
+            digest.update(line(totals))
         else:
-            add(_totals(world.stats[day - 1]))
-    return f"{day}:{hmac.new(bytes.fromhex(key.key), digest.digest(), 'sha256').hexdigest()[:40]}"
+            digest.update(line(_totals(world.stats[day - 1])))
+        code = hmac.new(bytes.fromhex(key.key), digest.digest(), "sha256").hexdigest()
+        out.append(f"{day}:{code[:40]}")
+    return out
 
 
 def _totals(s: TickStats) -> dict[str, Any]:

@@ -226,6 +226,7 @@ and ask for what came after it:
 | `rule.changed` | the rule, such as `town.market_tax` | `before`, `after`, `proposal`, and `until` for a law that ends |
 | `law.ended` | the rule | `proposal`, `status` (`ended` or `replaced`), `became` (what the rule is now), `aim`, `before`, `during`, `reached` |
 | `link.opened`, `link.paused`, `link.resumed`, `link.frozen`, `link.closed`, `link.trusted`, `link.settled` | the partner world | none ([LINKED_WORLDS.md](LINKED_WORLDS.md)) |
+| `link.retold` | the partner world | `was`, `now`: two [seals](LINKED_WORLDS.md#they-keep-proof-of-each-others-past) that don't follow from each other |
 | `link.sent`, `link.arrived` | the partner world | `goods`: units of each that set off or came |
 | `world.closing` | none | `last` (the last real day, such as `2032-05-01`), `why`. Again if the date is put off |
 | `world.stays` | none | none: it isn't closing after all |
