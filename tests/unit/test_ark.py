@@ -114,6 +114,19 @@ def test_the_save_is_never_taken_for_part_of_the_game(tmp_path):
     assert not list(folder.glob("*.part"))
 
 
+def test_another_worlds_save_and_keys_are_left_out_and_said_to_be(tmp_path):
+    folder = tmp_path / "game"
+    folder.mkdir()
+    (folder / "index.html").write_text("<html>")
+    for name in ("world.json", "other.json"):
+        Simulation.from_scenario("lasting_town").save(folder / name)
+    (folder / "other.json.keys").write_text(persistence.keys_text({}, None))
+    made = ark.make(folder / "world.json", tmp_path / "w.ark", game=folder)
+    assert [n for n in made.manifest["files"] if n.startswith("game/")] == ["game/index.html"]
+    said = " ".join(made.manifest["left_out"])
+    assert "other.json," in said and "other.json.keys" in said and "world.json" not in said
+
+
 def test_the_game_is_left_out_if_the_promise_does_not_cover_it(tmp_path):
     from questless.config import load_raw, parse_scenario
     from tests.conftest import SCENARIOS

@@ -422,3 +422,71 @@ def test_requests_at_the_same_moment_all_count(client):
     assert client.get("/v1/world")[1]["day"] == 12
     days = [e["day"] for e in client.get("/v1/events")[1]["events"] if e["type"] == "day.ended"]
     assert days == list(range(12))
+
+
+def test_a_shock_too_long_to_write_down_is_refused(tmp_path):
+    """A number of 4,300 digits can't be saved, so the world could never be saved again."""
+    with serving(save=tmp_path / "w.json") as c:
+        endless = json.dumps({**FLOOD, "duration": 77}).replace("77", "9" * 4300)
+        status, _ = c.post("/v1/actions", f'{{"action": "shock", "args": {endless}}}')
+        assert status == 409
+        assert c.post("/v1/step", {"days": 1})[0] == 200
+        assert c.server.game.unsaved is False
+        assert c.act("shock", **{**FLOOD, "duration": 10**9})[0] == 200
+
+
+def test_a_guilds_terms_can_be_changed(client):
+    charter = {"name": "Free", "professions": ["miner"], "treasury": 500, "dues_rate": 0.02}
+    assert client.act("found_guild", guild_id="free", charter=charter)[0] == 200
+    assert client.act("run_guild", guild_id="free", dues_rate=0.04)[0] == 200
+    assert client.server.game.sim.world.guilds["free"].dues_rate == 0.04
+    status, body = client.act("run_guild", guild_id="free", colour="red")
+    assert status == 409 and "dues_rate" in body["error"]["message"]
+    for name in ("action", "self", "world", "player"):
+        args = {"guild_id": "free", "dues_rate": 0.04, name: "x"}
+        assert client.post("/v1/actions", {"action": "run_guild", "args": args})[0] == 400, name
+    status, body = client.act("run_guild", dues_rate=0.04)
+    assert status == 400 and "missing 'guild_id'" in body["error"]["message"]
+
+
+def _say(port, request):
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+        s.sendall(request)
+        s.shutdown(socket.SHUT_WR)
+        with s.makefile("rb") as answer:
+            return answer.readline()
+
+
+def test_half_an_address_and_half_a_body_change_nothing(client):
+    bad = b"GET http://[bad/v1/world HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+    assert b" 404 " in _say(client.port, bad)
+    short = (
+        b"POST /v1/step HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+        b"Content-Length: 12\r\n\r\n{}"
+    )
+    assert b" 400 " in _say(client.port, short)
+    assert client.get("/v1/world")[1]["day"] == 0
+
+
+def test_no_worlds_save_or_keys_are_served_from_the_game_folder(tmp_path):
+    save, game = tmp_path / "w.json", tmp_path / "game"
+    with serving("shared_town", save=save, token="host") as c:
+        key = {"Authorization": "Bearer host"}
+        assert c.post("/v1/players", {"id": "ada"}, **key)[0] == 200
+        assert c.post("/v1/step", {"days": 2}, **key)[0] == 200
+        game.mkdir()
+        for file in tmp_path.glob("w.json*"):
+            (game / f"other{file.name[1:]}").write_bytes(file.read_bytes())
+        (game / "backup.bak").write_bytes(save.read_bytes())
+        last = json.loads(save.read_text())
+        last["format"] = last.pop("format")
+        (game / "sorted.json").write_text(" " * 5000 + json.dumps({"a": "x" * 2**21, **last}))
+        padded = "{" + " " * (5 * 2**19) + save.read_text().lstrip()[1:]
+        (game / "padded.json").write_text(padded)
+        found = sorted(p.name for p in game.iterdir())
+        assert {"other.json", "other.json.keys", "other.json.running", "backup.bak"} <= set(found)
+    (game / "level.json").write_text('{"format": "my-level/1"}')
+    with serving(game_dir=game) as c:
+        assert c.raw("GET", "/level.json")[0] == 200
+        for name in found:
+            assert c.raw("GET", f"/{name}")[0] == 404, name

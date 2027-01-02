@@ -33,7 +33,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import SplitResult, parse_qs, unquote, urlsplit
 
 from questless import __version__, ark, persistence, post, promise, signing, snapshot
 from questless.api import Simulation, UnknownIdError
@@ -947,10 +947,12 @@ class Game(Place):
                 self.unsaved = self.stopped = False
 
     def keeps(self, file: Path) -> bool:
-        """Whether this is the save or something kept beside it, which hold what everybody did."""
+        """Whether this is a save or something kept beside one, which hold what everybody did."""
         if file.name.lower().endswith((".ark", ".ark.part")):  # a whole world, keys and all
             return True
-        return self.save is not None and persistence.belongs(self.save, file)
+        if self.save is not None and persistence.belongs(self.save, file):
+            return True
+        return persistence.is_private(file)  # another world's, or a copy made by hand
 
     def _keep_copy(self, every: int) -> None:
         """Leave a copy of an old world beside its save, so that it opens fast next time. It takes
@@ -996,7 +998,7 @@ class Game(Place):
             else:
                 self.write_save()
             self._keep_copy(SNAPSHOT_EVERY)
-        except OSError as exc:  # the change itself happened, so don't fail the request
+        except Exception as exc:  # the change itself happened, so don't fail the request
             print(f"could not save to {self.save}: {exc}", file=sys.stderr)
             self.unsaved = True
             if self.running:
@@ -1175,15 +1177,25 @@ def host(config: ScenarioConfig | RealmConfig | None, **options: Any) -> Game:
 def _check_args(handler: Callable[..., Any], args: dict[str, Any]) -> None:
     """Match ``args`` to the action's own parameters. The actions check the values."""
     params = list(inspect.signature(handler).parameters.values())[1:]  # not world
+    if open_ended := any(p.kind is p.VAR_KEYWORD for p in params):  # it checks the rest itself
+        params = [p for p in params if p.kind is not p.VAR_KEYWORD]
     names = [p.name for p in params]
     missing = [p.name for p in params if p.default is p.empty and p.name not in args]
-    unknown = sorted(set(args) - set(names))
+    spare = set(args) - set(names)
+    unknown = sorted(spare & {"self", "world", "action", "player"} if open_ended else spare)
     if missing or unknown:
         wrong = [f"missing {n!r}" for n in missing] + [f"unknown {n!r}" for n in unknown]
         raise _bad(f"{', '.join(wrong)}; this action takes: {', '.join(names)}")
     for p in params:
         if p.annotation in (str, "str") and not isinstance(args.get(p.name, ""), str):
             raise _bad(f"{p.name!r} must be text")
+
+
+def _split(target: str) -> SplitResult:
+    try:
+        return urlsplit(target)
+    except ValueError:  # such as an address with half an IPv6 host in it
+        raise _no_such(target) from None
 
 
 def _no_such(target: str) -> ApiError:
@@ -1200,7 +1212,7 @@ def respond(
     """The answer to one request under ``/v1/``, ready for JSON. Raises ``ApiError`` or
     ``UnknownIdError``. ``who`` is the player whose key came with it, or ``None`` for the host's. It
     knows nothing about connections, so a page can use it too (``questless.web``)."""
-    url = urlsplit(target)
+    url = _split(target)
     path = [unquote(p) for p in url.path.split("/") if p]
     query = parse_qs(url.query)
     named_by = parse_qs(url.query, keep_blank_values=True).get("as")  # empty mustn't mean the host
@@ -1358,7 +1370,7 @@ class Handler(BaseHTTPRequestHandler):
     # --- routes ---------------------------------------------------------------------------------
 
     def _get(self) -> None:
-        path = urlsplit(self.path).path
+        path = _split(self.path).path
         if path.split("/")[1:2] != ["v1"]:
             self._file(path)
             return
@@ -1456,6 +1468,9 @@ class Handler(BaseHTTPRequestHandler):
                 HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "bad_request", "the body is too large"
             )
         raw = self.rfile.read(int(length))
+        if len(raw) < int(length):  # cut short, so what arrived may not be what was meant
+            self.close_connection = True
+            raise _bad("the body ended too soon")
         self._body_read = True
         try:
             body = json.loads(raw or b"{}", parse_constant=_no_constant)
@@ -1561,6 +1576,6 @@ class Server(ThreadingHTTPServer):
             self.game.post.stop()
         try:
             self.game.close()  # before another server can have the port, and the save
-        except OSError as exc:
+        except Exception as exc:  # the port must be given back whatever happens
             print(f"could not save to {self.game.save}: {exc}", file=sys.stderr)
         super().server_close()

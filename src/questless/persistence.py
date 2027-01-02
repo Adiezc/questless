@@ -162,6 +162,28 @@ def belongs(save: Path, file: Path) -> bool:
     return str(file.resolve()).removesuffix(".part").casefold() in names
 
 
+_PRIVATE = re.compile(rb'"format"\s*:\s*"questless-(save|realm|running|snapshot|keys|links)/')
+
+
+def is_private(file: Path) -> bool:
+    """Whether ``file`` is a save, or something kept beside one, of any world and under any name:
+    they hold what everybody did, or keys. A file that can't be read isn't called private."""
+    try:
+        with file.open("rb") as fh:
+            last, started = b"", False
+            while block := fh.read(1 << 20):
+                if not started and (first := block.lstrip()[:1]):
+                    if first != b"{":
+                        return False  # none of them starts like this, so don't read all of a film
+                    started = True
+                last = last[-200:] + block
+                if _PRIVATE.search(last):
+                    return True
+            return False
+    except OSError:
+        return False
+
+
 class InUse(OSError):
     """Another program is running this save."""
 

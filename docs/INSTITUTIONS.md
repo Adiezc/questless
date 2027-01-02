@@ -279,7 +279,7 @@ rob goods on their way from the farms and the mine.
   crew sells it for whatever coin outside traders have, which is often none.
 - **The crew keeps its starting coin and shares out the rest every night,** equally. A founder gets
   back at most what they put in. A player with a seat gets the day's wage, and their deputy keeps the
-  share.
+  share. The founder gets no wage for a seat, and on a day when no hand could be paid, the takings go to the town.
 - **It can't have other duties.** Otherwise people's premiums and loans would end up among the spoils.
 - **The poorest people join** when it starts, and never guards. They keep their usual jobs, and nobody robs their own
   shipmates.

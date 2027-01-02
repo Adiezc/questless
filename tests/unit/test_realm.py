@@ -1047,6 +1047,28 @@ def test_towns_nobody_is_near_run_by_habit_and_lose_nothing(data):
     )
 
 
+def test_a_town_stays_awake_while_an_institution_somebody_founded_is_open(data):
+    """Its savers, wages and debts would all stand still, and so would its failure."""
+    realm = quiet_realm(data)
+    bank = {
+        "name": "Bank",
+        "treasury": 300,
+        "staff": {"title": "clerk", "seats": 1, "wage": 1},
+        "deposits": {"fee_share": 0.5},
+        "loans": {"limit": 100, "fee": 0.1, "days": 20, "repay_share": 0.5, "keep_share": 0.3},
+        "if_it_fails": {"grace_days": 5, "pay_first": ["savers"], "remainder": "founder"},
+    }
+    town = realm.town("harrow")
+    town.found("bank", bank)
+    realm.step(5)
+    realm.travel("stonepit")
+    realm.step(45)
+    assert "harrow" not in asleep(realm) and "anvil" in asleep(realm)
+    del town.world.institutions["bank"]
+    realm.step(1)
+    assert "harrow" in asleep(realm)
+
+
 def test_a_town_wakes_before_the_player_gets_there_and_everybody_has_things_again(data):
     realm = quiet_realm(data)
     realm.step(50)
