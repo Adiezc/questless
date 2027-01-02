@@ -522,7 +522,7 @@ def _promise(args: argparse.Namespace) -> int:
     return 0
 
 
-_CARRIES_ON = "It carries on from the older copy, with nothing in that changed."
+_CARRIES_ON = "Its history carries on from the older copy, and nothing in that changed."
 
 
 def _say(text: str = "", file: TextIO | None = None) -> None:
@@ -592,7 +592,7 @@ def _keep(args: argparse.Namespace) -> int:
     checked = kept.checked
     _say(f"{args.out} is {checked.ark.name} on day {checked.world.tick}. Its history adds up.")
     if kept.before is not None:
-        _say(f"It carries on from your copy of day {kept.before}, with nothing in that changed.")
+        _say(f"Its history carries on from your copy of day {kept.before}, with nothing changed.")
     for line in kept.notes:
         _say(line)
     return 0

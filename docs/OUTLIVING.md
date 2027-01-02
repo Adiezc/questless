@@ -130,7 +130,8 @@ questless ark keep https://harbour.example --out harbour.ark
 
 It also compares the two. Whoever runs the world can add to its history. If anything you already had of that history was
 changed, removed or slipped in afterwards, or the new copy lacks the players' keys, the key for seals or the game, it says
-so, leaves your copy alone and puts the new one beside it. To compare
+so, leaves your copy alone and puts the new one beside it. If files of the game, the engine or other players' keys changed, which
+is often honest, it takes the new one, says what changed and keeps the last five it replaced this way, such as `harbour.day-120.ark`. To compare
 two files you already have: `questless ark check new.ark --since old.ark`.
 
 **Write down a seal now and then.** In a shared world `/v1/promise` has a `seal` such as `120:9f2c…`. It stands

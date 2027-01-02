@@ -419,7 +419,7 @@ def copy_overdue(world: Kept, today: date) -> bool:
     """Whether the promise wants a player to have a fresher copy than any of them has. A server that
     is switched off hands out nothing, so this asks while it still runs."""
     days = _promise(world).fresh_copy_days
-    if days is None or wrong_clock(world, today):
+    if days is None:
         return False
     return all((today - day).days > days for _, day in _copies(world, today))
 

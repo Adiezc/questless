@@ -33,6 +33,7 @@ FORMAT = "questless-links/1"
 ADDRESS = "/v1/letters"
 LARGEST = 64 * 1024  # bytes of an answer
 TIMEOUT = 10.0  # seconds for a whole trip
+CONNECT = 20.0  # and to be let in
 OFTEN, SELDOM = 15.0, 600.0  # seconds between trips, and at most while a partner doesn't answer
 
 
@@ -114,7 +115,9 @@ def reach(url: str, timeout: float, longest: float) -> Iterator[HTTPConnection]:
     secure = parts.scheme == "https"
     kind = HTTPSConnection if secure else HTTPConnection
     # Always with a port, or it would take the end of an IPv6 address for one.
-    conn = kind(parts.hostname, parts.port or (443 if secure else 80), timeout=timeout)
+    conn = kind(
+        parts.hostname, parts.port or (443 if secure else 80), timeout=min(timeout, CONNECT)
+    )
     late = threading.Event()
 
     def hang_up() -> None:
@@ -127,6 +130,7 @@ def reach(url: str, timeout: float, longest: float) -> Iterator[HTTPConnection]:
     try:
         HTTPConnection.connect(conn)
         sock: socket.socket = conn.sock  # the connection lets go of it before the answer is read
+        sock.settimeout(timeout)
         if secure:
             sock = conn.sock = ssl.create_default_context().wrap_socket(
                 sock, server_hostname=parts.hostname, do_handshake_on_connect=False

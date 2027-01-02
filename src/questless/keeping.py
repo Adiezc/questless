@@ -12,8 +12,11 @@ but can't change what a copy already holds without this saying so.
 
 from __future__ import annotations
 
+import contextlib
+import glob
 import os
 import tempfile
+import time
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.client import HTTPException
@@ -30,7 +33,6 @@ from questless.post import _why, check_url, reach
 
 TIMEOUT = 300.0  # seconds without a byte: making a copy of an old world can take minutes
 LONGEST = 3600.0  # for the whole of it
-_BLOCK = 1024 * 1024
 
 
 MOST_ASIDE = 5  # copies that couldn't be trusted, kept beside the good one
@@ -53,6 +55,10 @@ def keep(url: str, out: str | Path, *, key: str | None = None, large: bool = Fal
         ark.read(out, large=True)  # refuses some other file before anything is fetched
     out.parent.mkdir(parents=True, exist_ok=True)
     # A name of its own, because two of these may run at once. Only this user may read it.
+    for left in out.parent.glob(f".{glob.escape(out.name)}-*.ark.part"):  # by one that was killed
+        with contextlib.suppress(OSError):
+            if time.time() - left.stat().st_mtime > 2 * LONGEST:
+                left.unlink()
     handle, name = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}-", suffix=".ark.part")
     part = Path(name)
     try:
@@ -84,6 +90,7 @@ def _take(part: Path, out: Path, key: str | None, large: bool) -> Kept:
     older = ark.read(out, large=True) if out.exists() else None
     notes = list(checked.notes)
     whose = checked.whose(key) if key else None
+    before: Path | None = None
     if older is not None:
         wrong = ark.departs(older, checked.ark)
         if wrong is None and key and whose is None and ark.opens(older, key):
@@ -93,13 +100,21 @@ def _take(part: Path, out: Path, key: str | None, large: bool) -> Kept:
                 f"{wrong}. {_aside(part, out, 'differs')}. If you know why and want the new one, "
                 "move the old one away first"
             )
-        notes = ark.changes(older, checked.ark) + notes
+        if changed := ark.changes(older, checked.ark):
+            # Often honest, and sometimes not, so the older one stays too.
+            before = out.with_name(f"{out.stem}.day-{int(older.manifest['day'])}.ark")
+            notes = [*changed, f"Your older copy is in {before}.", *notes]
     elif not checked.ark.same_engine:
         notes.append("The engine inside isn't the one that checked it.")
     if key:
         opens = f"{whose}'s place" if whose else "nobody's place"
         notes.insert(0, f"Your key opens {opens} in it.")
+    if before is not None:
+        os.replace(out, before)
     os.replace(part, out)
+    replaced = [p for p in out.parent.glob(f"{glob.escape(out.stem)}.day-*.ark") if p != before]
+    for old in sorted(replaced, key=lambda p: p.stat().st_mtime)[: -(MOST_ASIDE - 1)]:
+        old.unlink(missing_ok=True)
     checked.ark.path = out
     return Kept(checked, int(older.manifest["day"]) if older else None, notes)
 

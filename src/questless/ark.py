@@ -670,9 +670,21 @@ def opens(ark: Ark, key: str) -> bool:
 def changes(older: Ark, newer: Ark) -> list[str]:
     """What else is different between two copies. It can be honest, and is worth knowing."""
     out = []
-    if gone := sorted(_game(older) - _game(newer)):
-        more = f" and {len(gone) - 5} more" if gone[5:] else ""
-        out.append(f"The game has lost files since your older copy: {', '.join(gone[:5])}{more}.")
+    was, now = older.manifest["files"], newer.manifest["files"]
+    here = _game(older) & _game(newer)
+    empty = {n for n in here if was[n]["size"] and not now[n]["size"]}
+    for names, what in (
+        (_game(older) - _game(newer), "The game has lost files since your older copy"),
+        (empty, "Files of the game are empty now"),
+        ({n for n in here - empty if was[n]["sha256"] != now[n]["sha256"]}, "The game changed"),
+    ):
+        if names:
+            some = sorted(names)[:5]
+            more = f" and {len(names) - 5} more" if len(names) > 5 else ""
+            out.append(f"{what}: {', '.join(some)}{more}.")
+    keys, keys_now = _inside(older)[2], _inside(newer)[2]
+    if others := sorted(p for p, h in keys.items() if keys_now.get(p, h) != h):
+        out.append(f"{len(others)} of the players have another key than in your older copy.")
     engines = [
         {n: f["sha256"] for n, f in a.manifest["files"].items() if n.startswith("engine/")}
         for a in (older, newer)
@@ -711,12 +723,17 @@ def addresses(ark: Ark) -> tuple[list[str], bool]:
                 continue
             with inside.open(name) as file:
                 tail = b""
-                while block := file.read(_BLOCK):
+                block = file.read(_BLOCK)
+                while block:
+                    after = file.read(_BLOCK)
                     text = (tail + block).decode("utf-8", "replace")
                     tail = block[-_LONGEST_HOST:]  # one may begin here and end in the next
                     left -= len(block)
-                    for host in _ADDRESS.findall(text):
-                        host = host.lower()
+                    block = after
+                    for match in _ADDRESS.finditer(text):
+                        if after and match.end() > len(text) - 70:  # perhaps cut off; seen again
+                            continue
+                        host = match[1].lower()
                         if host not in _NO_MATTER and not host.startswith("127."):
                             found.add(host)
                         if len(found) >= MOST_HOSTS:

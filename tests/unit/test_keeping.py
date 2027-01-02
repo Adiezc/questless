@@ -4,6 +4,7 @@
 
 import contextlib
 import json
+import os
 import re
 import socket
 import threading
@@ -260,7 +261,7 @@ def test_a_big_game_is_read_to_the_end_and_a_hostile_one_is_not(kept, tmp_path, 
     game.game_dir = folder
     (tmp_path / "g.ark").write_bytes(game.copy())
     hosts, all_read = ark.addresses(ark.read(tmp_path / "g.ark"))
-    assert all_read and {f"login{n}.studio.example" for n in range(0, 40, 9)} <= set(hosts)
+    assert (set(hosts), all_read) == ({f"login{n}.studio.example" for n in range(0, 40, 9)}, True)
     (folder / "0.js").write_text(" ".join(f"http://a{n}.example" for n in range(5000)))
     game._copy = None
     (tmp_path / "g.ark").write_bytes(game.copy())
@@ -282,7 +283,9 @@ def serve_file(game, monkeypatch, path):
     monkeypatch.setattr(game, "copy", lambda who=None: path.read_bytes())
 
 
-@pytest.mark.parametrize("what", ["players", "ada", "seal", "game", "one file", "engine"])
+@pytest.mark.parametrize(
+    "what", ["players", "ada", "seal", "game", "one file", "engine", "empty", "ben"]
+)
 def test_a_copy_without_what_players_need_is_set_aside(kept, tmp_path, monkeypatch, what):
     game, keys, _ = kept
     folder = tmp_path / "game"
@@ -306,15 +309,21 @@ def test_a_copy_without_what_players_need_is_set_aside(kept, tmp_path, monkeypat
         drop = ("game/index.html", "game/a.png")
     elif what == "one file":
         drop = ("game/a.png",)
+    elif what == "empty":
+        changes = {"game/index.html": b""}
+    elif what == "ben":
+        players = {**players, "ben": "0" * 64}
     else:
         changes = {"engine/evil.py": b"1"}
     changes[ark.KEYS] = persistence.keys_text(players, seal).encode()
     serve_file(game, monkeypatch, rewrite(bad, changes, drop=drop))
     with served(game) as url:
-        if what in ("one file", "engine"):  # can be honest, so it only says so
+        if what in ("one file", "engine", "empty", "ben"):  # can be honest, so it says so
             notes = keeping.keep(url, out, key=keys["ada"]).notes
             says = {"one file": "lost files.*game/a.png", "engine": "isn't the one in your older"}
+            says |= {"empty": "empty now: game/index.html", "ben": "1 of the players"}
             assert any(re.search(says[what], n) for n in notes)
+            assert (tmp_path / "h.day-2.ark").read_bytes() == whole
             return
         says = {"players": "for ben", "ada": "opens nobody's", "seal": "seals", "game": "the game"}
         with pytest.raises(ark.ArkError, match=says[what]):
@@ -331,6 +340,38 @@ def test_a_copy_from_the_future_counts_for_nothing(kept):
     assert not any("2099" in line for line in game.promise()["news"])
     game.copy_sent("ada")
     assert not game.promise("ben")["you_may_copy"]
+
+
+def test_a_sign_of_life_from_the_future_keeps_nobody_from_a_copy(kept):
+    game, _, day = kept
+    day.now = date(2099, 1, 1)
+    game.keep_promise("check-in", {})
+    day.now = START + timedelta(days=60)
+    assert promise.wrong_clock(game.whole, day.now) and game.promise("ben")["you_may_copy"]
+
+
+def test_what_a_killed_run_left_is_cleared(kept, tmp_path):
+    game, _, _ = kept
+    old, new = (tmp_path / f".h.ark-{n}.ark.part" for n in ("old", "new"))
+    for file in (old, new):
+        file.write_text("x")
+    os.utime(old, (1, 1))
+    with served(game) as url:
+        keeping.keep(url, tmp_path / "h.ark", key=HOST)
+    assert not old.exists() and new.exists()
+
+
+def test_the_last_few_replaced_copies_stay(kept, tmp_path):
+    game, _, _ = kept
+    folder = tmp_path / "game"
+    folder.mkdir()
+    with served(game, game_dir=folder) as url:
+        for n in range(8):
+            (folder / "index.html").write_text(str(n))
+            keeping.keep(url, tmp_path / "h.ark", key=HOST)
+            game.advance()
+    left = {p.name for p in tmp_path.glob("h.*")}
+    assert left == {"h.ark", *(f"h.day-{day}.ark" for day in range(4, 9))}
 
 
 def test_two_at_once_do_no_harm(kept, tmp_path):
