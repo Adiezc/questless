@@ -233,6 +233,38 @@ def test_a_founder_makes_nothing_from_a_crew_that_never_pays_its_hands(wage):
         sim.step(1)
         sim.close(f"c{i}")
         assert sim.world.ledger.balance("player", Asset.COIN) <= purse
-    left = [e for e in sim.world.ledger.journal if e.reason == "loot left over"]
+    left = [e for e in sim.world.ledger.journal if e.reason == "loot nobody shared"]
     assert bool(left) == (wage > 2) and all(e.dst == "town" for e in left)
     assert not any(sim.audit().values())
+
+
+def test_a_founder_earns_nothing_by_robbing_in_person_but_gets_their_own_coin_back():
+    def found(sim):
+        charter = {
+            "name": "C",
+            "treasury": 100,
+            "staff": {"title": "hand", "seats": 1, "wage": 50},
+            "raids": {"reach": 60, "ransom": 0.5},
+            "if_it_fails": {"grace_days": 30, "pay_first": [], "remainder": "founder"},
+        }
+        sim.step(1)
+        purse = sim.world.ledger.balance("player", Asset.COIN)
+        sim.found("c", charter)
+        return purse
+
+    sim = Simulation.from_scenario(SCENARIOS / "pirate_road.toml")
+    purse = found(sim)
+    sim.take_post("c")
+    for _ in range(15):
+        for q in sim.agenda():
+            sim.decide(q["id"], "rob")
+        sim.step(1)
+    sim.close("c")
+    assert sim.world.ledger.balance("player", Asset.COIN) <= purse
+    assert not any(sim.audit().values())
+
+    sim = Simulation.from_scenario(SCENARIOS / "pirate_road.toml")
+    purse = found(sim)
+    sim.support("c", 100)
+    sim.close("c")
+    assert sim.world.ledger.balance("player", Asset.COIN) == purse

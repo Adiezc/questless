@@ -703,8 +703,10 @@ def _run_realm(args: argparse.Namespace) -> int:
     return 0
 
 
-def _unsavable(path: str) -> OSError | None:
+def _unsavable(path: str) -> Exception | None:
     """Why nothing can be saved at ``path``, found out before a long run and not after it."""
+    if "\0" in path:
+        return ValueError("no file can have such a name")
     try:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         if Path(path).is_dir():

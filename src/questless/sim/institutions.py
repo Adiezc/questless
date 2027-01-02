@@ -469,9 +469,6 @@ def _pay_claims(world: World, inst: Institution) -> None:
     if inst.gifts and to != TOWN:  # what it spent counts as the founder's own coin first
         given = min(inst.gifts, cash(world, inst))
         pay(world, inst.account, TOWN, given, "gifts left over")
-    if inst.charter.raids and to != TOWN:  # loot its hands were never paid to share isn't profit
-        loot = max(cash(world, inst) - inst.charter.treasury, 0)
-        pay(world, inst.account, TOWN, loot, "loot left over")
     pay(world, inst.account, to, cash(world, inst), "institution remainder")
     tell(world, inst, "closed", repaid=inst.repaid, lost=inst.owed)
     inst.standing = Standing.CLOSED
@@ -784,12 +781,14 @@ def player_wage(world: World, inst: Institution) -> int:
     """What a day's decisions pay the player who holds a post here. In a shared world that is a
     guard's wage at most, and nothing from an institution they founded: a charter can promise any
     wage, so two friends could pass a whole purse through one day's work. The deputy keeps the
-    rest."""
+    rest. Nor does a pirate crew ever pay its founder, because its wages come out of the loot."""
     wage = inst.charter.staff.wage
-    if not world.shared or inst.desk is None:
+    if inst.desk is None:
         return wage
-    if inst.desk.holder == inst.founder:
+    if inst.desk.holder == inst.founder and (world.shared or inst.charter.raids):
         return 0
+    if not world.shared:
+        return wage
     return min(wage, world.config.town.guard_wage)
 
 

@@ -116,6 +116,11 @@ def test_nowhere_to_save_is_said_before_the_run(tmp_path, capsys, world):
     assert not out and "it is a folder" in err and len(err.strip().splitlines()) == 1
 
 
+def test_a_name_no_file_can_have_is_refused_in_words(capsys):
+    assert main(["run", "baseline", "--days", "1", "--save", "a\0b"]) == 2
+    assert len(capsys.readouterr().err.strip().splitlines()) == 1
+
+
 def test_tables_cannot_go_where_a_file_is(tmp_path, capsys):
     (tmp_path / "out").write_text("mine")
     args = ["export", "baseline", "--seeds", "1", "--days", "1", "--out", str(tmp_path / "out")]

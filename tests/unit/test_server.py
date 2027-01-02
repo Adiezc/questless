@@ -435,24 +435,6 @@ def test_a_shock_too_long_to_write_down_is_refused(tmp_path):
         assert c.act("shock", **{**FLOOD, "duration": 10**9})[0] == 200
 
 
-def test_the_clock_goes_on_after_a_day_that_broke(monkeypatch):
-    broken = []
-    step = Game._step
-
-    def once(self, days):
-        if not broken:
-            broken.append(1)
-            raise RuntimeError("a bug")
-        return step(self, days)
-
-    monkeypatch.setattr(Game, "_step", once)
-    with serving(clock=0.02) as c:
-        until = time.time() + 10
-        while c.get("/v1/world")[1]["day"] < 2 and time.time() < until:
-            time.sleep(0.02)
-        assert broken and c.get("/v1/world")[1]["day"] >= 2
-
-
 def test_a_guilds_terms_can_be_changed(client):
     charter = {"name": "Free", "professions": ["miner"], "treasury": 500, "dues_rate": 0.02}
     assert client.act("found_guild", guild_id="free", charter=charter)[0] == 200
@@ -460,6 +442,9 @@ def test_a_guilds_terms_can_be_changed(client):
     assert client.server.game.sim.world.guilds["free"].dues_rate == 0.04
     status, body = client.act("run_guild", guild_id="free", colour="red")
     assert status == 409 and "dues_rate" in body["error"]["message"]
+    for name in ("action", "self", "world", "player"):
+        args = {"guild_id": "free", "dues_rate": 0.04, name: "x"}
+        assert client.post("/v1/actions", {"action": "run_guild", "args": args})[0] == 400, name
     status, body = client.act("run_guild", dues_rate=0.04)
     assert status == 400 and "missing 'guild_id'" in body["error"]["message"]
 
@@ -493,6 +478,9 @@ def test_no_worlds_save_or_keys_are_served_from_the_game_folder(tmp_path):
         for file in tmp_path.glob("w.json*"):
             (game / f"other{file.name[1:]}").write_bytes(file.read_bytes())
         (game / "backup.bak").write_bytes(save.read_bytes())
+        last = json.loads(save.read_text())
+        last["format"] = last.pop("format")
+        (game / "sorted.json").write_text(" " * 5000 + json.dumps({"a": "x" * 2**21, **last}))
         found = sorted(p.name for p in game.iterdir())
         assert {"other.json", "other.json.keys", "other.json.running", "backup.bak"} <= set(found)
     (game / "level.json").write_text('{"format": "my-level/1"}')

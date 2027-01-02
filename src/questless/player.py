@@ -44,6 +44,7 @@ if TYPE_CHECKING:
 
 
 MAX_DURATION = 1_000_000_000_000  # a shock's, in days; a save can't hold a number of any length
+MAX_QTY = 10**30
 MAX_FACTOR = 1_000_000  # a shock's; output beyond what numbers can hold would stop the world
 
 
@@ -1096,4 +1097,6 @@ def _good(world: World, name: str) -> Asset:
 def _positive(qty: int) -> int:
     if not isinstance(qty, int) or isinstance(qty, bool) or qty <= 0:
         raise ActionError(f"quantity must be a positive integer, got {qty!r}")
+    if qty > MAX_QTY:
+        raise ActionError("quantity is too large")
     return qty

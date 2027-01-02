@@ -1134,7 +1134,8 @@ def _check_args(handler: Callable[..., Any], args: dict[str, Any]) -> None:
         params = [p for p in params if p.kind is not p.VAR_KEYWORD]
     names = [p.name for p in params]
     missing = [p.name for p in params if p.default is p.empty and p.name not in args]
-    unknown = [] if open_ended else sorted(set(args) - set(names))
+    spare = set(args) - set(names)
+    unknown = sorted(spare & {"self", "world", "action", "player"} if open_ended else spare)
     if missing or unknown:
         wrong = [f"missing {n!r}" for n in missing] + [f"unknown {n!r}" for n in unknown]
         raise _bad(f"{', '.join(wrong)}; this action takes: {', '.join(names)}")
@@ -1504,10 +1505,7 @@ class Server(ThreadingHTTPServer):
 
     def _tick(self, seconds: float) -> None:
         while not self._stop.wait(seconds):
-            try:
-                self.game.advance()
-            except Exception as exc:  # a bug, but one bad day shouldn't stop the clock for good
-                print(f"could not end the day: {type(exc).__name__}: {exc}", file=sys.stderr)
+            self.game.advance()
 
     def _watch(self) -> None:
         while not self._stop.wait(1):

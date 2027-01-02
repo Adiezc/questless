@@ -24,7 +24,7 @@ from questless.contracts import truces
 from questless.sim import institutions as kit
 from questless.sim.alloc import allocate, split
 from questless.sim.behaviour import productivity
-from questless.sim.entities import OUTSIDE, Role
+from questless.sim.entities import OUTSIDE, TOWN, Role
 from questless.sim.ledger import Asset
 
 if TYPE_CHECKING:
@@ -146,8 +146,16 @@ def _settle(world: World, crew: Institution, owner: str, good: Asset, qty: int, 
 
 
 def share_out(world: World, crew: Institution) -> None:
-    """At night: everything beyond the founder's stake, in equal shares, to those who were paid."""
-    if crew.charter.raids is None or not crew.working:
+    """At night: everything beyond the founder's stake, in equal shares, to those who were paid. If
+    nobody was, the day's takings go to the town, or closing the crew would hand them to whoever
+    founded it."""
+    if crew.charter.raids is None:
+        return
+    if not crew.working:
+        if crew.founder == TOWN:  # it isn't anybody's to profit from
+            return
+        spare = max(kit.cash(world, crew) - crew.charter.treasury, 0)
+        kit.pay(world, crew.account, TOWN, min(spare, crew.today["income"]), "loot nobody shared")
         return
     hands = [(npc_id, 1) for npc_id in crew.staff[: crew.working]]
     coin = max(kit.cash(world, crew) - crew.charter.treasury, 0)

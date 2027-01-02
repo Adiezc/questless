@@ -229,11 +229,12 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 - A review of everything merged since 0.3.0 found these:
   - A player could found a pirate crew whose wage nobody can pay, and close it after its first raid to keep the loot
-    (about 50 coin a day in `pirate_road`). A founder now gets back at most the treasury, and the rest goes to the town.
+    (about 50 coin a day in `pirate_road`), or take a seat in their own crew for the same. A founder now gets back at
+    most what they put in: no wage for that seat, and what nobody was paid to share goes to the town.
   - `questless serve` showed, and `questless ark` packed, another world's save and key file if they lay in the game's
     folder. Saves and keys are now recognised by what is in them, whatever they are called.
   - A shock lasting a number of days with thousands of digits stopped a world from ever being saved and stopped the
-    server's clock. A shock now lasts at most 1,000,000,000,000 days, and the clock goes on after a day that fails.
+    server's clock. A shock now lasts at most 1,000,000,000,000 days, and quantities have a limit too.
   - `run_guild` never worked over HTTP.
   - A realm's town fell quiet while an institution a player founded was open there, so its savers and debts stood still.
   - A guard job could blame hungry or unarmed guards, and whatever disarmed them, in a world with `watch = 0`, where
