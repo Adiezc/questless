@@ -156,7 +156,7 @@ class Place:
                 "last_event": hub.event_count(who),
                 "seconds_per_day": hub.clock,
                 # Whether all of it is on disk: null where nothing is kept.
-                "saved": None if hub.save is None else not hub.unsaved,
+                "saved": hub.saved,
                 "labels": {
                     "town": cfg.labels.town,
                     "watch": cfg.labels.watch,
@@ -333,8 +333,12 @@ class Place:
                 self.hub.active[who] = self.hub.now()
                 self.hub.ready.discard(who)
             seen = None if self.shared and who is None else self.player(who)
-            lost = {"saved": False} if self.hub.unsaved else {}  # it would be gone after a crash
-            return {"result": result, "day": self.sim.day, "player": seen, **lost}
+            return {
+                "result": result,
+                "day": self.sim.day,
+                "player": seen,
+                **({"saved": False} if self.hub.unsaved else {}),  # it'd be gone after a crash
+            }
 
 
 class Game(Place):
@@ -878,7 +882,8 @@ class Game(Place):
             self._changed()
             if self.post is not None:
                 self.post.soon()
-            return {"day": self.day, "posted": posted}
+            lost = {"saved": False} if self.unsaved else {}
+            return {"day": self.day, "posted": posted, **lost}
 
     def restart(self) -> dict[str, Any]:
         """Begin the same world again from day 0. A save file is kept beside it as ``.old``. In a
@@ -920,6 +925,11 @@ class Game(Place):
                 self.active, self.ready = {}, set()
             self._changed()
             return {"day": 0, "run": self.run}
+
+    @property
+    def saved(self) -> bool | None:
+        """Whether everything that has happened is on disk. ``None`` where nothing is kept."""
+        return None if self.save is None else not self.unsaved
 
     def write_save(self) -> None:
         """Write the whole save file, if there is one. Later changes are added beside it, a line
@@ -1074,6 +1084,7 @@ class RealmGame(Game):
                     if known.issuperset(road.between)
                 ],
                 "may_carry": cfg.travel.carries,
+                "saved": self.saved,
                 "you": who,
                 "journey": realm.player(who) if who is not None or not self.shared else None,
             }

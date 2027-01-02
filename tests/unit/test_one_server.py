@@ -61,6 +61,8 @@ def test_players_hear_when_the_save_cannot_be_written(tmp_path, monkeypatch, cap
         broken.setattr(persistence.RunningFile, "add", full)
         assert respond(game, "POST", "/v1/actions", buy)["saved"] is False
         assert respond(game, "GET", "/v1/world")["saved"] is False
+        broken.setattr(persistence, "write_whole", full)
+        assert respond(game, "POST", "/v1/step")["saved"] is False
     assert "saved" not in respond(game, "POST", "/v1/actions", buy)  # it was written after all
     assert respond(game, "GET", "/v1/world")["saved"] is True
     capsys.readouterr()
