@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Players can make sure that a copy of their world is never only on its studio's computer. `fresh_copy_days` in a `[promise]` lets
+  any player take one whenever none of them has a recent one, and `/v1/promise` shows who took one last.
+  `questless ark keep` fetches a copy, checks it, and refuses one whose history isn't the one in the copy before it
+  (also `questless ark check --since`). `ark check` lists other computers that a game's files name, and a world without a promise
+  says so. Existing promises and state hashes are unchanged. Guide: [docs/OUTLIVING.md](docs/OUTLIVING.md).
 - Towns that sleep. With `asleep` in a realm's `[quiet]` table, a town that nobody has been near for that many days stops,
   takes 60 to 100 KB and no time, and lives the days it missed when somebody comes back. `Realm.asleep` lists them.
   Existing state hashes are unchanged. Guide: [docs/REALMS.md](docs/REALMS.md#sleeping-towns).

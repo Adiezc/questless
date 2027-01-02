@@ -876,6 +876,11 @@ def hand_over(
     return who
 
 
+def copy_taken(world: World, who: str, today: str) -> str:
+    """A player was sent a whole copy of a world with a ``[promise]``, on the real day ``today``."""
+    return _kept(promise.copy_taken, world, who, today)
+
+
 def pass_power(world: World, to: str, keeper: str) -> None:
     """The realm this town belongs to has been taken over (``Realm.act``)."""
     _check_town(world)
@@ -962,6 +967,7 @@ ACTIONS: dict[str, Callable[..., Any]] = {
     "announce_end": announce_end,
     "call_off_end": call_off_end,
     "hand_over": hand_over,
+    "copy_taken": copy_taken,
     "pass_power": pass_power,
     "open_link": open_link,
     "pause_link": pause_link,

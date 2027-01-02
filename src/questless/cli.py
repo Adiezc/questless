@@ -18,6 +18,7 @@ questless check my_world.toml                         # does this world or piece
 questless credits my_world.toml                       # everyone to thank for it
 questless promise my_world.toml                       # what its players are owed if you stop
 questless ark make save.json --out world.ark          # the whole world in one file, to carry on
+questless ark keep https://harbour.example --out harbour.ark   # a fresh copy of a world you play in
 questless demo                                        # open the interactive dashboard
 """
 
@@ -37,8 +38,9 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, TextIO
+from urllib.parse import urlsplit
 
-from questless import __version__, ark, bugreport, bundled, promise, starter
+from questless import __version__, ark, bugreport, bundled, keeping, promise, starter
 from questless.api import Simulation
 from questless.config import ConfigError, one_line, read_toml
 from questless.persistence import ReplayMismatch
@@ -268,6 +270,20 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("ark")
     ck.add_argument("--seal", help="a seal a player wrote down: is this the history it was for?")
     ck.add_argument("--key", help="a player's key: whose place does it open? (--key=KEY)")
+    ck.add_argument(
+        "--since", metavar="OLDER", help="an older copy: does this one carry on from it, unchanged?"
+    )
+    kp = arks.add_parser(
+        "keep",
+        help="fetch a copy of a world you play in, and check that it carries on from your last one",
+    )
+    kp.add_argument("url", help="its server, such as https://harbour.example")
+    kp.add_argument("--out", required=True, metavar="FILE", help="such as harbour.ark")
+    kp.add_argument(
+        "--key",
+        default=os.environ.get("QUESTLESS_KEY"),
+        help="your player's key (--key=KEY), or set QUESTLESS_KEY so that it isn't on the screen",
+    )
     dr = arks.add_parser("drill", help="practise starting it again, leaving nothing behind")
     dr.add_argument("ark")
     op = arks.add_parser("open", help="unpack an ark to a new folder, ready to run")
@@ -280,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="this computer's date is right, and the later one in the world's history is wrong",
     )
-    for opens in (ck, dr, op):
+    for opens in (ck, kp, dr, op):
         opens.add_argument(
             "--large",
             action="store_true",
@@ -506,6 +522,9 @@ def _promise(args: argparse.Namespace) -> int:
     return 0
 
 
+_CARRIES_ON = "Its history carries on from the older copy, and nothing in that changed."
+
+
 def _say(text: str = "", file: TextIO | None = None) -> None:
     """Print a line that may have words from a file somebody else made, so that it can't pretend to
     be several lines or hide what follows."""
@@ -513,8 +532,11 @@ def _say(text: str = "", file: TextIO | None = None) -> None:
 
 
 def _ark(args: argparse.Namespace) -> int:
-    path = args.save if args.ark_command == "make" else args.ark
+    named = {"make": "save", "keep": "url"}.get(args.ark_command, "ark")
+    path = getattr(args, named)
     try:
+        if args.ark_command == "keep":
+            return _keep(args)
         if args.ark_command == "make":
             made = ark.make(args.save, args.out, game=args.game)
             _say(f"Made {args.out}: {made.name} on day {made.manifest['day']}.")
@@ -562,6 +584,24 @@ def _ark(args: argparse.Namespace) -> int:
     return 0
 
 
+def _keep(args: argparse.Namespace) -> int:
+    where = urlsplit(args.url)
+    if args.key and where.scheme == "http" and not _is_this_computer(where.hostname):
+        _say("Warning: without https, others on the way can read your key.", file=sys.stderr)
+    kept = keeping.keep(args.url, args.out, key=args.key, large=args.large)
+    checked = kept.checked
+    _say(f"{args.out} is {checked.ark.name} on day {checked.world.tick}. Its history adds up.")
+    if kept.before is not None:
+        _say(f"Its history carries on from your copy of day {kept.before}, with nothing changed.")
+    for line in kept.notes:
+        _say(line)
+    return 0
+
+
+def _is_this_computer(host: str | None) -> bool:
+    return host in ("localhost", "127.0.0.1", "::1")
+
+
 def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
     world, found = checked.world, checked.ark
     _say(f"{found.name}, day {world.tick}: whole, and its history adds up.")
@@ -585,6 +625,13 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
         whose = checked.whose(args.key)
         _say(f"That key opens {whose}'s place." if whose else "That key opens nobody's place.")
         good = whose is not None
+    if args.since:
+        older = ark.read(args.since, large=True)
+        wrong = ark.departs(older, found)
+        good = good and wrong is None
+        _say(f"It does NOT carry on from {args.since}: {wrong}." if wrong else _CARRIES_ON)
+        for line in ark.changes(older, found):
+            _say(line)
     if args.seal:
         true = checked.seal_matches(args.seal)
         good = good and true
@@ -594,10 +641,10 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
             else "The seal does NOT fit. Either this isn't the history it was made for, or whoever "
             "ran the world lost its seal key since and had to make a new one."
         )
-    elif world.original.promise:
+    elif world.original.promise and not args.since:
         _say(
             "This can't tell whether somebody made up another history. A seal that a player "
-            "wrote down can (--seal)."
+            "wrote down can (--seal), or an older copy (--since)."
         )
     return 0 if good else 1
 
@@ -912,12 +959,16 @@ def _serve(args: argparse.Namespace) -> int:
         if server.made_key:
             print(f"  Host's key, new each time unless you set QUESTLESS_TOKEN: {server.token}")
         print(f"  Add players with POST {server.url}/v1/players (docs/GAME_API.md).")
+    if game.shared and not game.config.promise:
+        print("  No promise: players can't get a copy of this world (docs/OUTLIVING.md).")
     if game.config.promise:
         print(f"  Promise:  {server.url}/v1/promise")
         print(
             f"Give a sign of life at least every {game.config.promise.silence_days} days (POST "
             f"{server.url}/v1/promise/check-in), or players may take the world over."
         )
+        if game.shared and game.whole.players and not game.whole.standing.copies:
+            print("No player has taken a copy yet, so if this computer breaks it could be lost.")
     print("Press Ctrl+C to stop." + ("" if args.save else " Nothing is saved without --save FILE."))
     sys.stdout.flush()
     with contextlib.suppress(ValueError):  # only a program's main thread may
