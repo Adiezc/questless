@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 from questless.sim.alloc import split
 from questless.sim.entities import TOWN, Profession, Site
+from questless.sim.institutions import Standing
 from questless.sim.ledger import Asset
 from questless.sim.market import MarketReport, in_yards, price_signal
 from questless.sim.shocks import ShockEffect
@@ -89,6 +90,8 @@ def why_not(world: World) -> str | None:
         return why
     if any(g.founder for g in world.guilds.values()):
         return "a player runs a guild there"
+    if any(i.standing is not Standing.CLOSED for i in world.institutions.values()):
+        return "an institution is open there, or still paying what it owes"
     if any(c.accepted_by for c in world.contracts.live()):
         return "somebody is doing a job for it"
     done = world.contracts.contracts.values()

@@ -244,6 +244,21 @@ All notable changes to this project are documented here. The format follows
   traced, which no shipped scenario could reach.
 
 ### Fixed
+- A review of everything merged since 0.3.0 found these:
+  - A player could found a pirate crew whose wage nobody can pay, and close it after its first raid to keep the loot
+    (about 50 coin a day in `pirate_road`), or take a seat in their own crew for the same. A founder now gets back at
+    most what they put in: no wage for that seat, and what nobody was paid to share goes to the town.
+  - `questless serve` showed, and `questless ark` packed, another world's save and key file if they lay in the game's
+    folder. Saves and keys are now recognised by what is in them, whatever they are called.
+  - A shock lasting a number of days with thousands of digits stopped a world from ever being saved and stopped the
+    server's clock. A shock now lasts at most 1,000,000,000,000 days, and quantities have a limit too.
+  - `run_guild` never worked over HTTP.
+  - A realm's town fell quiet while an institution a player founded was open there, so its savers and debts stood still.
+  - A guard job could blame hungry or unarmed guards, and whatever disarmed them, in a world with `watch = 0`, where
+    guards never stop raiders.
+  - A malformed address was answered with 500, and a request cut off half-way could still be acted on.
+  - `run --save` onto a folder and `export --out` onto a file ended in a traceback. `run` now says so before it runs.
+  - A save in which one of these happened may not replay, because the world would now go differently.
 - A road shock that held nothing up is no longer cited as a cause. A road at 80-95% capacity
   still moved the whole backlog, yet contracts for ore or food shortages blamed it: with a 95%
   road beside a mine collapse or a drought, all 63 such citations over 4 seeds failed

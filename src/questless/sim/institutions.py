@@ -781,12 +781,14 @@ def player_wage(world: World, inst: Institution) -> int:
     """What a day's decisions pay the player who holds a post here. In a shared world that is a
     guard's wage at most, and nothing from an institution they founded: a charter can promise any
     wage, so two friends could pass a whole purse through one day's work. The deputy keeps the
-    rest."""
+    rest. Nor does a pirate crew ever pay its founder, because its wages come out of the loot."""
     wage = inst.charter.staff.wage
-    if not world.shared or inst.desk is None:
+    if inst.desk is None:
         return wage
-    if inst.desk.holder == inst.founder:
+    if inst.desk.holder == inst.founder and (world.shared or inst.charter.raids):
         return 0
+    if not world.shared:
+        return wage
     return min(wage, world.config.town.guard_wage)
 
 

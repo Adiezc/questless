@@ -438,3 +438,24 @@ def test_the_table_survives_a_save_and_is_absent_without_one():
     cfg = road().world.config
     assert parse_scenario(to_dict(cfg)) == cfg
     assert "quests" not in to_dict(road_without().world.config)
+
+
+def test_guards_who_never_stop_raiders_are_not_blamed_for_raids():
+    """A mine disaster leaves guards without weapons, which makes no difference to raids in a world
+    whose guards don't watch the road."""
+
+    def blamed(watch):
+        raw = load_raw(SCENARIOS / "mine_disaster.toml")
+        pirates = load_raw(SCENARIOS / "pirate_road.toml")
+        raw["institutions"] = pirates["institutions"]
+        raw["chartering"] = {**pirates["chartering"], "watch": watch}
+        raw["quests"] = {"guard": {}}
+        sim = Simulation.from_scenario(parse_scenario(raw))
+        sim.step(76)
+        jobs = [c for c in sim.contracts() if c.kind is ContractKind.GUARD]
+        assert jobs and not any(sim.audit().values())
+        return {e.kind for c in jobs for e in c.provenance.chain}
+
+    assert "equipment_shortage" in blamed(0.5)
+    never = blamed(0.0)
+    assert "raiding" in never and not never & {"hunger", "equipment_shortage", "shock"}
