@@ -273,6 +273,13 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument(
         "--since", metavar="OLDER", help="an older copy: does this one carry on from it, unchanged?"
     )
+    ck.add_argument(
+        "--witness",
+        metavar="ARK",
+        action="append",
+        default=[],
+        help="a copy of a world it was linked to: is this the history it told that one of?",
+    )
     kp = arks.add_parser(
         "keep",
         help="fetch a copy of a world you play in, and check that it carries on from your last one",
@@ -632,6 +639,10 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
         _say(f"It does NOT carry on from {args.since}: {wrong}." if wrong else _CARRIES_ON)
         for line in ark.changes(older, found):
             _say(line)
+    for file in args.witness:
+        word = ark.vouch(checked, ark.check(file, large=args.large))
+        good = good and word.good is True
+        _say(word.text)
     if args.seal:
         true = checked.seal_matches(args.seal)
         good = good and true
@@ -641,10 +652,11 @@ def _checked(checked: ark.Checked, args: argparse.Namespace) -> int:
             else "The seal does NOT fit. Either this isn't the history it was made for, or whoever "
             "ran the world lost its seal key since and had to make a new one."
         )
-    elif world.original.promise and not args.since:
+    elif world.original.promise and not args.since and not args.witness:
         _say(
             "This can't tell whether somebody made up another history. A seal that a player "
-            "wrote down can (--seal), or an older copy (--since)."
+            "wrote down can (--seal), or an older copy (--since), or a world it was linked to "
+            "(--witness)."
         )
     return 0 if good else 1
 

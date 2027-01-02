@@ -145,6 +145,10 @@ questless ark check found.ark --seal 120:9f2c… --key=your-key
 A seal that fits is strong evidence. One that doesn't can also mean that whoever ran the world lost the key it was
 made with.
 
+**If the world was linked to another**, that one kept its seals, even if nobody wrote any down. With a copy of each,
+`questless ark check found.ark --witness partner.ark` compares them all. See
+[LINKED_WORLDS.md](LINKED_WORLDS.md#they-keep-proof-of-each-others-past).
+
 **What is in a copy.** Everything everybody did, private trades and votes included, under the ids they play by.
 There is no way to replay a world without that. So a world with a promise tells people before they join,
 and you should play under an id that isn't your name.

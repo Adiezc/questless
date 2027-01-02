@@ -24,6 +24,7 @@ without its partners.
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, fields
@@ -51,6 +52,7 @@ MOST_GOODS = 50  # in one letter
 MOST = 1_000_000  # units, or coin for one unit
 CHEAPEST = 0.01  # what a letter can say a unit costs
 LONGEST_WHY = 300
+PAST = re.compile("([0-9]{1,9}):[0-9a-f]{40}")  # a seal (questless.promise)
 
 OPEN, PAUSED, FROZEN, CLOSED = "open", "paused", "frozen", "closed"
 ACTIONS = frozenset(
@@ -105,6 +107,9 @@ class Link:
     got: int = 0
     sent: Counter[str] = field(default_factory=Counter)  # units, ever
     taken: Counter[str] = field(default_factory=Counter)
+    # A seal of everything that had happened in the partner's world, as it came with its last
+    # letter. Whoever gets a copy of that world can check it (``questless.ark.vouch``).
+    past: str | None = None
 
 
 @dataclass(slots=True)
@@ -186,6 +191,7 @@ def open_link(world: World, partner: Any, goods: Any, series: Any = None) -> Lin
     link = Link(partner, names, world.tick, series, my_turn=cfg.name < partner, since=world.tick)
     if old is not None:  # what it owes isn't forgotten by closing and opening again
         link.gave, link.got, link.sent, link.taken = old.gave, old.got, old.sent, old.taken
+        link.past = old.past
     port.links[partner] = link
     _tell(world, link, "opened", f"The port opened to {partner}, on trial.")
     return link
@@ -330,13 +336,16 @@ def heard_already(link: Link, letter: Mapping[str, Any]) -> bool:
     return letter["series"] == link.series and letter["number"] <= link.number
 
 
-def hear_link(world: World, partner: Any, letter: Any) -> str:
+def hear_link(world: World, partner: Any, letter: Any, past: Any = None) -> str:
     """A partner's letter, which ``questless.link`` has checked is really from them. Returns the
     link's status. A letter that brings what wasn't asked for freezes the link, and nothing in it
-    is taken. One that is out of turn is refused, and changes nothing."""
+    is taken. One that is out of turn is refused, and changes nothing. ``past`` is the
+    partner's seal of its own history."""
     _, port = _ours(world)
     link = _link(world, partner, OPEN)
     letter = check_letter(letter)
+    if past is not None and not (isinstance(past, str) and PAST.fullmatch(past)):
+        raise ConfigError("past: expected a seal")
     if letter["series"] != link.series:
         raise ConfigError(f"{partner} wrote in series {letter['series']}, not {link.series}")
     if heard_already(link, letter):
@@ -346,6 +355,8 @@ def hear_link(world: World, partner: Any, letter: Any) -> str:
             f"letter {letter['number']} from {partner} is out of step, after {link.number}. If "
             "either world was restored from a copy, both must close the link and open a new series"
         )
+    if past is not None:
+        _remember(world, link, past)
     wrong = [
         f"{qty} {good}"
         for good, qty in letter["goods"].items()
@@ -376,6 +387,23 @@ def hear_link(world: World, partner: Any, letter: Any) -> str:
     link.prices = _in_ours(link, letter["prices"])
     link.number, link.my_turn, link.since = letter["number"], True, world.tick
     return link.status
+
+
+def _remember(world: World, link: Link, past: str) -> None:
+    """Keep what a partner says of its own history. It can't be checked here, but one that goes
+    back, or says something else of the same day, isn't the same history any more."""
+    day = int(past.partition(":")[0])
+    was = None if link.past is None else int(link.past.partition(":")[0])
+    if was is not None and (day < was or (day == was and past != link.past)):
+        text = (
+            f"{link.partner} was on day {was} and now says it is on day {day}, so it was started "
+            "again or put back to an older copy."
+            if day < was
+            else f"{link.partner} now has another seal for day {day}, so its past was changed, or "
+            "the key that seals it."
+        )
+        _tell(world, link, "retold", text, was=link.past, now=past)
+    link.past = past
 
 
 def _in_ours(link: Link, table: Mapping[str, Any]) -> dict[str, Any]:
@@ -602,6 +630,7 @@ def status(world: World) -> dict[str, Any]:
                 "on_the_way": dict(sorted(x.held.items())),
                 "gave": x.gave,
                 "got": x.got,
+                "past": x.past,
             }
             for p, x in sorted(port.links.items())
         },
@@ -629,6 +658,8 @@ def state(world: World) -> dict[str, Any]:
 
 def _plain(thing: Port | Link) -> dict[str, Any]:
     out = {f.name: getattr(thing, f.name) for f in fields(thing) if f.name != "news"}
+    if out.get("past", "") is None:  # as it was before partners sent one
+        del out["past"]
     if isinstance(thing, Port):
         out["links"] = {p: _plain(link) for p, link in sorted(thing.links.items())}
     return out

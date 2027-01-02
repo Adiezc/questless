@@ -397,7 +397,7 @@ class Game(Place):
         self.book = self._read_book()  # partner world -> its link's key and where its server is
         self.calls: dict[str, dict[str, Any]] = {}  # how the last letter to or from each went
         self.post: Post | None = None  # the server's, if this world has a port
-        self._new_seal_key = self.shared and (
+        self._new_seal_key = (self.shared or self.has_port) and (
             self.seal_key is None or not self.seal_key.fits(self.whole)
         )
         if self._new_seal_key:
@@ -554,7 +554,8 @@ class Game(Place):
 
     def _read_keys(self) -> dict[str, str]:
         file = persistence.keys_beside(self.save) if self.save else None
-        if not self.shared or self.save is None or file is None or not file.exists():
+        sealed = self.shared or self.has_port
+        if not sealed or self.save is None or file is None or not file.exists():
             return {}
         if not self.resumed:  # they belong to a world that's gone, and could open this one
             try:
@@ -727,7 +728,7 @@ class Game(Place):
                 raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "internal", _CANT_SAVE)
             try:
                 self._hear(partner, envelope, entry)
-                return outgoing(self.sim, partner, entry.key)
+                return outgoing(self.sim, partner, entry.key, self._sealed())
             except LinkError as exc:
                 self._note(partner, str(exc))
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
@@ -768,7 +769,7 @@ class Game(Place):
                 entry = self._entry(partner)
                 if entry is None or entry.url is None or self.unsaved:
                     return True
-                envelope = outgoing(self.sim, partner, entry.key)
+                envelope = outgoing(self.sim, partner, entry.key, self._sealed())
             answer = post.carry(entry.url, envelope)
             with self.lock:
                 if self._same(partner, entry):
@@ -798,10 +799,14 @@ class Game(Place):
             if self.config.promise is None:
                 return out
             if self.shared and self.seal_key:
-                if self._seal is None:
-                    self._seal = promise.seal(self.whole, self.day, self.seal_key)
-                out["seal"] = self._seal
+                out["seal"] = self._sealed()
             return {**out, "you_may_copy": promise.may_copy(self.whole, who, today)}
+
+    def _sealed(self) -> str | None:
+        """Today's seal. It takes longer the more has happened, so it's made once a day."""
+        if self._seal is None and self.seal_key is not None:
+            self._seal = promise.seal(self.whole, self.day, self.seal_key)
+        return self._seal
 
     def keep_promise(self, what: str, body: dict[str, Any]) -> dict[str, Any]:
         """One of the host's four steps, dated today."""
@@ -940,7 +945,7 @@ class Game(Place):
                     self.running.stop()
                 self.running = None
                 self.running = persistence.RunningFile(self.whole, self.save)
-                if self._new_seal_key and self.config.promise is not None:
+                if self._new_seal_key and (self.config.promise is not None or self.has_port):
                     # Or a seal somebody writes down today would mean nothing after a restart.
                     persistence.write_keys(self.save, self.keys, self.seal_key)
                     self._new_seal_key = False

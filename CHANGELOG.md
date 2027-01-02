@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Linked worlds keep proof of each other's past. Each letter between two servers brings a seal of the sender's whole history,
+  which stays in the receiver's. `questless ark check harbour.ark --witness valley.ark` says whether a copy is the
+  history that Harbour told Valley of at the time. New event `link.retold`, `past` in `GET /v1/port`, `questless.ark.vouch` and
+  `questless.promise.seals`. Existing state hashes are unchanged. Two linked servers both need this version, or their
+  letters are refused. Guide: [docs/LINKED_WORLDS.md](docs/LINKED_WORLDS.md#they-keep-proof-of-each-others-past).
 - Two servers can no longer run the same save and write over each other, and players are told when a server can't save:
   `saved` in `/v1/world`, and `"saved": false` in an action's answer.
 - Players in a shared world can sign what they do (Ed25519, which browsers have). From then on nobody can act as them,
