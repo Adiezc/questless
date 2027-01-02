@@ -857,9 +857,9 @@ region), `sim/ledger.py` (pooled accounts), `persistence.py`.
 | M34.3 Aggregate mode | L | Per region and profession group: total output from the group's capacity and inputs; consumption from population; one pooled account per group. Calibrate it so its daily aggregates match full mode's averages in the baseline. **Built** as `questless.sim.quiet`, with one pool for the whole town and habits read from its own last days. |
 | M34.4 Switching levels | M | Full → aggregate: move every NPC's holdings into the group pool (ledger transfers). Aggregate → full: split back with `alloc.split` by each NPC's last known share. Totals are exact by construction. **Built.** |
 | M34.5 Dormant regions and fast-forward | M | Store the last tick; on wake-up, run the aggregate model for the missed days in one batch. |
-| M34.6 Lazy generation | M | Region contents from `rng.stream(f"region:{id}")`, created on first contact, so the same seed always generates the same region regardless of visit order. |
+| M34.6 Lazy generation | M | Region contents from `rng.stream(f"region:{id}")`, created on first contact, so the same seed always generates the same region regardless of visit order. **Built** as `[wilds]` in a realm file and `questless.wilds`: each town's seed comes from the realm's and its id, and it gets the past it had on its own. |
 | M34.7 LOD policy | S | Full if players or live contracts are present; aggregate if traded with in the last N days; else dormant. Config knobs. **Built** for full and aggregate: `[quiet]` in a realm file. |
-| M34.8 Benchmark | S | 1,000 regions, 10 active: time per day, recorded in `experiments/results/`. **Done** for 300 towns: `quiet_towns.md`. |
+| M34.8 Benchmark | S | 1,000 regions, 10 active: time per day, recorded in `experiments/results/`. **Done** for 300 towns in full and quiet (`quiet_towns.md`), and for up to 100,000 of which few are made (`wilds.md`). |
 
 **Tests:** conservation every day; full → aggregate → full keeps totals; visit order doesn't
 change a lazily generated region (generate A then B vs B then A); regional prices converge with

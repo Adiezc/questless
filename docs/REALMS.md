@@ -1,7 +1,7 @@
 # Realms: worlds of several towns
 
-Status: towns, roads, trade, causes that cross towns, travel, several players and quiet towns
-work, and so do a [founding promise](OUTLIVING.md#worlds-of-several-towns) and [a server](#over-http).
+Status: towns, roads, trade, causes that cross towns, travel, several players, quiet towns and
+[wilds of thousands of towns](#the-wilds) work, and so do a [founding promise](OUTLIVING.md#worlds-of-several-towns) and [a server](#over-http).
 
 ```python
 from questless import Realm
@@ -20,6 +20,7 @@ uv run questless run three_valleys --brief     # each town, and what they sent e
 uv run questless run two_stations              # the same idea in space
 uv run questless run hard_winter               # a mine caves in, and a road closes
 uv run questless run long_road                 # eight towns, most of them quiet by the end
+uv run questless run open_country --brief      # 5,000 towns, made as somebody gets near
 ```
 
 This is for the inside of one world, where every town has the same owner. Joining worlds that belong
@@ -63,6 +64,20 @@ buy_share_each = 0.1
 [quiet]                      # optional: towns with nobody near run in less detail (section 2)
 after = 120                  # days without a player near before that starts
 near = 1                     # a player keeps towns this many roads away in full
+
+[wilds]                      # optional: thousands more towns, made on the first visit (section 2)
+towns = 4_997
+beside = "harrow"            # the listed town from which a road leads into them
+days = [1, 3]                # the shortest and the longest road between them
+carries = 60
+loops = 0.4                  # how often a town has a second road towards the middle
+starts = ["Ash", "Mill"]     # a town's name is a start and an end. Leave both out for the usual ones
+ends = ["ford", "wick"]
+
+[wilds.kinds.farms]          # what these towns can be: a world file and changes, as for a town
+world = "../baseline.toml"
+change.mobility = { enabled = true }
+share = 4                    # how common this kind is beside the others
 
 [common_fund]                # optional, and worth having (section 4)
 every = 7                    # days
@@ -195,6 +210,38 @@ gained or lost, and quests start again once people have waited long enough for s
 
 How close a quiet town stays is in section 4.
 
+### The wilds
+
+A realm file lists its towns one by one. `[wilds]` adds up to 100,000 more without listing them. The realm's seed
+decides what each is called, what kind it is and where its roads lead, and a town is only made when somebody gets
+**near**: within `[quiet] near` roads of a player, or of where a player is going.
+
+```python
+realm = Realm.from_file("open_country")        # 5,000 towns, 3 of them made
+realm.known()                                  # the towns for a map: listed, made, or one road further
+realm.unseen                                   # how many nobody has been near
+realm.step(60)
+realm.travel("silverridge")
+```
+
+- **A new town has a past.** If somebody gets there on day 300, it has lived 300 days on its own: in full until it
+  would have fallen quiet, then by habit, and the last 30 days in full again. So it has prices, savings, hunger and
+  open quests, and every one of them can be checked from the town's own log.
+- **That past depends only on the seed and the day.** It is the same whichever way somebody came and whatever else
+  happened in the realm, and a save with the same actions makes the same towns.
+- **Nobody traded with it before.** Its roads open when the town at the other end is made too. So the first traveller
+  brings trade, and a town that lacked tools or food can now buy them (section 4).
+- Until then it costs nothing: it has no day, no coin in the common fund and no place in `realm.towns`.
+  `realm.town(...)` says that nobody has been near.
+- A player's own map, `realm.known("ada")`, shows only where she has been and one road further. Where others have been
+  is their business.
+- Its events are listed when it's made, with the days they happened on, except that a day ended. So a town can add older days to the end of
+  `realm.events()`. Go by `seq` for what is new, and by `day` for when it was.
+- With more `towns`, the same seed gives the same ones near the middle.
+
+`[wilds]` needs a `[quiet]` table, and its kinds can't have institutions, claims, legitimacy or `[steering]`, because those
+keep a town in full for good. The towns players live in can be listed, and have all of that.
+
 ### Causes that cross towns
 
 When less of a good comes by road than usual, a quest says so, and the realm asks the towns that used to send
@@ -286,6 +333,20 @@ other towns quiet from day 120, for 480 days. Figures: [quiet_towns.md](../exper
 
 Use quiet towns for the background of a big world, and don't draw conclusions about tools or trade from one.
 
+### Towns of the wilds
+
+[`experiments/wilds.py`](../experiments/wilds.py) measures what they cost and how a town made late differs from one that was
+there all along. Figures: [wilds.md](../experiments/results/wilds.md).
+
+- **A country of 10,000 towns opens in under half a second,** and its save starts at 27 KB. With 100,000 it's about three
+  seconds. A day takes as long as the towns that have been made need, whatever lies beyond.
+- **Getting to a new place takes a moment.** The towns around it are made on the day a traveller sets off. From day 0 that
+  takes under half a second, and in an old realm about six, in which a server answers nobody.
+- **A town nobody traded with is a little hungrier and has far more to do.** After 240 days, a mining town made late had
+  about 9 quests open, against fewer than 1 in one that had always had neighbours. Farming towns paid two thirds more for
+  tools, and mining towns a quarter more for food.
+- **Opening a save takes as long as making its towns did.** Every town that was seen is made again, about a second each.
+
 ## 5. Making towns that need each other
 
 1. Give each town plenty of one thing and too little of another. Keep the realm's **totals** close to
@@ -297,8 +358,7 @@ Use quiet towns for the background of a big world, and don't draw conclusions ab
 
 ## 6. What's next
 
-1. Quiet towns take about a tenth of the time, not none, and every town starts in full. Thousands of towns
-   would need ones that skip days altogether, and ones that are only made when somebody gets there
-   (M34.5 and M34.6).
+1. A town that was made stays: quiet towns take about a tenth of the time, not none, and about 10 MB of memory each.
+   Realms where players have seen thousands of towns need ones that skip days altogether (M34.5).
 2. `questless check` (`ark check` works), `web`, `export`, the dashboard and `--tales` only know single worlds.
 3. A copy of an old realm that opens fast, as single worlds have.

@@ -1,0 +1,36 @@
+# A country of 5,000 towns. Three are listed here. The rest is laid out from the seed, and each
+# town is only made when a traveller gets near. See "The wilds" in docs/REALMS.md.
+# SPDX-License-Identifier: MIT
+
+[realm]
+extends = "three_valleys.toml"
+name = "The Open Country"
+description = "Three valleys, and 4,997 towns beyond them that nobody has seen yet."
+days = 60
+
+[quiet]                   # towns left behind run by habit
+after = 120
+near = 1
+
+[wilds]
+towns = 4_997
+beside = "harrow"         # a road leads from here into the wilds
+days = [1, 3]             # the shortest and the longest road
+carries = 60
+
+[wilds.kinds.farms]       # fields, and food to sell
+share = 4
+world = "../baseline.toml"
+change.professions = { farmer = { count = 46 }, miner = { count = 8 }, blacksmith = { count = 6 } }
+change.mobility = { enabled = true }
+
+[wilds.kinds.market]      # a bit of everything
+share = 3
+world = "../baseline.toml"
+change.mobility = { enabled = true }
+
+[wilds.kinds.mine]        # ore, and not quite enough food
+share = 2
+world = "../baseline.toml"
+change.professions = { farmer = { count = 34 }, miner = { count = 26 }, blacksmith = { count = 6 } }
+change.mobility = { enabled = true }

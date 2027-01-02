@@ -67,7 +67,11 @@ def everything(realm):
 def test_nothing_appears_or_vanishes_between_towns(name):
     realm = Realm.from_file(name)
     before = everything(realm)
+    listed = set(realm.towns)
     realm.step(60)
+    for new in realm.towns.keys() - listed:  # of the wilds, made since with what it began with
+        ledger = realm._new_town(new).world.ledger
+        before.update({str(a): q for a, q in ledger.totals().items()})
     after = everything(realm)
     assert after["coin"] == before["coin"]
     for good in set(after) - {"coin"}:

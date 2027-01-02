@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Realms of up to 100,000 towns. `[wilds]` in a realm file lays out towns and roads from the seed, and each town is only made
+  when somebody first gets near, with the past it had on its own. `Realm.known()` gives the towns for a map,
+  `Realm.unseen` how many nobody has been near, and `GET /v1/realm` has `unknown`. New realm: `open_country.toml`, with
+  5,000 towns. Existing state hashes are unchanged. Guide: [docs/REALMS.md](docs/REALMS.md#the-wilds).
 - Ports: two worlds that different people run can trade, and neither can break the other. A `[port]` table sets how much
   may cross, how far a price may be from normal before trade stops pushing it, and how far either side may be ahead. New
   actions `open_link`, `pause_link`, `resume_link`, `close_link`, `trust_link`, `settle_link` and `take_stock`, events `link.*`,

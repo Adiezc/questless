@@ -154,7 +154,7 @@ curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' 
 
 | Address | What it does |
 |---|---|
-| `GET /v1/realm` | The `towns`, the `roads` between them (`days`, and whether each is `open` today), the most units somebody `may_carry`, and your `journey`: the `town` you are in, or where you're going `to` and when it `arrives`, what is `with_you` and what you left `elsewhere`. In a shared realm also the `players`, and for the host the `town` each is in |
+| `GET /v1/realm` | The `towns`, the `roads` between them (`days`, and whether each is `open` today), the most units somebody `may_carry`, and your `journey`: the `town` you are in, or where you're going `to` and when it `arrives`, what is `with_you` and what you left `elsewhere`. In a shared realm also the `players`, and for the host the `town` each is in. With [wilds](REALMS.md#the-wilds), only the part of the map the player knows, and `unknown` says how many more towns there are |
 | `POST /v1/travel` with `{"to": "stonepit"}` | Sets off, with `goods` if you like, and with all your coin unless `coin` says how much. Answers with the day it `arrives` |
 
 - **Add `?town=harrow`** to look at another town the player has been to, such as at the jobs they hold there. One
@@ -167,6 +167,7 @@ curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' 
 - **In a realm for one player** whoever calls the server runs it, so every town answers and every event is listed from
   the start.
 - **`/v1/step`** answers with `posted` as a list of ids for each town, because two towns can use the same id.
+  A town of the wilds that was made meanwhile lists the quests open there.
 
 ## When something is refused
 
