@@ -29,6 +29,7 @@ import hmac
 import json
 import re
 import secrets
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -589,14 +590,15 @@ def seals(world: Kept, days: Iterable[int], key: SealKey) -> list[str]:
     def line(entry: Any) -> bytes:
         return json.dumps(entry, sort_keys=True, separators=(",", ":")).encode() + b"\n"
 
-    last = max(days, default=0)
-    actions = [(a["tick"], line(a)) for a in world.actions if a["tick"] < last]
+    written, ends = bytearray(), [0]  # the actions in order, and where each one ends
+    ticks = [a["tick"] for a in world.actions]  # never going down
+    for action in world.actions[: bisect_left(ticks, max(days, default=0))]:
+        written += line(action)
+        ends.append(len(written))
     out = []
     for day in days:
         digest = hashlib.sha256(line([day, key.founding]))
-        for tick, written in actions:
-            if tick < day:
-                digest.update(written)
+        digest.update(memoryview(written)[: ends[bisect_left(ticks, day)]])
         if not day:
             pass
         elif isinstance(world, Realm):

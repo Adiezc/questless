@@ -132,7 +132,8 @@ how the link stands, and under `post` when each partner was last heard from and 
 - **A partner who is away costs nothing.** Your days pass as usual. The post tries less and less often, at most
   10 minutes apart.
 - **Keys** are in a file beside the save that ends in `.links`, which only your user can read. They are never in
-  the save or in an [ark](OUTLIVING.md), so if you move a world, move that file too.
+  the save or in an [ark](OUTLIVING.md), so if you move a world, move that file too. Move the one that ends in `.keys` as well:
+  it has the key for your world's [seals](#they-keep-proof-of-each-others-past).
 - **If a key leaks**, both owners close the link and open it again, which makes a new key. Don't use an old key
   again, above all not after starting a world again from day 0: old letters would fit.
 
@@ -153,9 +154,9 @@ HTTPS nobody can copy one.
 
 ### They keep proof of each other's past
 
-With each letter a server sends a **seal**: a short code for every rule its world began with and everything that has
-happened there so far. It gives none of that away. The partner can't check it, but keeps it in its own history, and its
-next seal covers that too. So whoever runs a world can't rewrite what happened there without every world it was linked to
+With each letter a server sends a **seal**: a short code for every rule its world began with and everything that
+happened there before today. Nobody can read any of that from it. The partner can't check it, but keeps it in its own
+history, and its next seal covers that too. So whoever runs a world can't rewrite what happened there without every world it was linked to
 holding proof of how it was.
 
 Years later, with a [copy](OUTLIVING.md) of each:
@@ -165,8 +166,11 @@ questless ark check harbour.ark --witness valley.ark
 # Up to day 410 this is the history that harbour told valley of at the time.
 ```
 
+- **Get the two copies from different people.** Whoever has a copy of Valley can change what it says it heard, and nothing
+  in the file shows that. So ask somebody who ran or played in Valley, never whoever gave you Harbour's copy.
 - It compares **every** seal Valley kept, so changing the past and then going on as if nothing had happened shows too.
-- It also says when Valley heard from Harbour **after** the copy ends, so a copy that leaves out the latest days shows.
+- It also says when Valley heard from Harbour **after** the copy ends, so a copy that leaves out the latest days shows. The same goes for letters that
+  came without a seal, and for a Harbour that once started again.
 - `GET /v1/port` has the newest seal of each partner as `past`. Anybody who plays in Valley can write Harbour's down and
   check it with `--seal`.
 - If a partner goes back to an earlier day, or sends another seal for the same day, everybody in your world is told
@@ -174,7 +178,8 @@ questless ark check harbour.ark --witness valley.ark
 - **A seal that fits is strong evidence. One that doesn't is only a question**, because the witness could have been changed
   instead, or Harbour may have lost the key its seals are made with. Ask a second partner. It also says nothing about
   what Harbour did before the link, or about two owners who changed their worlds together.
-- Two servers do this by themselves. `link.exchange`, for two worlds in one program, sends no seals.
+- Two servers do this by themselves. `link.exchange`, for two worlds in one program, sends no seals. Both servers need a version
+  that knows seals: an older one answers that the letter isn't from a partner.
 
 ### Why the first design changed
 

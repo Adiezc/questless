@@ -20,6 +20,7 @@ import hmac
 import json
 import re
 import secrets
+from collections.abc import Callable
 from typing import Any
 
 from questless.api import Simulation
@@ -97,14 +98,16 @@ def read(envelope: Any, me: str, partner: str, key: str) -> dict[str, Any] | Non
         raise LinkError(f"{partner}'s letter can't be read: {exc}") from None
 
 
-def outgoing(sim: Simulation, partner: str, key: str, past: str | None = None) -> dict[str, str]:
+def outgoing(
+    sim: Simulation, partner: str, key: str, past: Callable[[], str | None] = lambda: None
+) -> dict[str, str]:
     """What to send a partner now: the last letter to them, again and again until they answer it,
     or an empty envelope. Repeating one is harmless. Raises ``LinkError`` while the link
-    isn't open."""
+    isn't open. ``past`` makes this world's seal, for a letter that needs one."""
     me, link = name_of(sim), _with(sim, partner)
     if link.status != port.OPEN:
         raise LinkError(f"the link to {partner} is {link.status}")
-    return seal(me, partner, link.letter, key, past if link.letter else None)
+    return seal(me, partner, link.letter, key, past() if link.letter else None)
 
 
 def receive(sim: Simulation, partner: str, envelope: Any, key: str) -> str:

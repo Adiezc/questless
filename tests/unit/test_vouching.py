@@ -10,6 +10,7 @@ import pytest
 from questless import Simulation, ark, link, persistence, promise
 from questless.cli import main
 from questless.persistence import replay
+from questless.server import Game
 from questless.sim import port
 from tests.unit.test_post import GOODS, KEY, both, days, files, saves, serving, the_link
 
@@ -191,3 +192,46 @@ def test_the_key_for_seals_is_kept_for_a_linked_world_of_one_player(files):
         key = c.server.game.seal_key
     with serving(files / "valley") as c:
         assert key is not None and c.server.game.seal_key == key
+
+
+def test_a_world_that_started_again_is_not_vouched_for(lived, tmp_path):
+    """The seals of what it lived before are from later days than its new history has."""
+    witness = json.loads((lived / "valley").read_text())
+    heard = [a for a in witness["actions"] if a["action"] == "hear_link"]
+    checked = ark.check(made(lived / "harbour", tmp_path))
+    for a, day in zip(heard, range(80, 90), strict=False):  # as if from a longer life before
+        a["args"]["past"] = f"{day}:" + "c" * 40
+    heard[-1]["args"]["past"] = promise.seal(checked.world, 50, checked.seal_key)
+    world = Simulation.load(lived / "valley").world
+    persistence.save(replay(world.original, witness["actions"], world.tick), tmp_path / "v")
+    word = ark.vouch(checked, ark.check(made(tmp_path / "v", tmp_path)))
+    assert word.good is None and "two histories" in word.text
+
+
+def test_letters_without_a_seal_are_mentioned(lived, tmp_path):
+    witness = json.loads((lived / "valley").read_text())
+    del [a for a in witness["actions"] if a["action"] == "hear_link"][-1]["args"]["past"]
+    world = Simulation.load(lived / "valley").world
+    persistence.save(replay(world.original, witness["actions"], world.tick), tmp_path / "v")
+    word = ark.vouch(
+        ark.check(made(lived / "harbour", tmp_path)), ark.check(made(tmp_path / "v", tmp_path))
+    )
+    assert word.good is True and "went on without a seal" in word.text
+
+
+def test_a_bad_witness_is_named(lived, tmp_path, capsys):
+    ours = made(lived / "harbour", tmp_path)
+    assert main(["ark", "check", str(ours), "--witness", str(tmp_path / "nope.ark")]) == 2
+    told = capsys.readouterr()
+    assert "could not use the witness" in told.err and "nope.ark" in told.err
+    assert "harbour.ark" not in told.err and not told.out
+
+
+def test_a_lost_key_for_seals_is_said(lived, tmp_path):
+    shutil.copy(lived / "harbour", tmp_path / "harbour")
+    game = Game(None, save=tmp_path / "harbour")
+    assert any("linked worlds have kept" in w for w in game.warnings)
+    assert game._past() is None  # until the new key is on disk
+    game.write_save()
+    assert game._past() is not None
+    assert not Game(None, save=tmp_path / "harbour").warnings

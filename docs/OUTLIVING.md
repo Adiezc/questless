@@ -146,7 +146,8 @@ A seal that fits is strong evidence. One that doesn't can also mean that whoever
 made with.
 
 **If the world was linked to another**, that one kept its seals, even if nobody wrote any down. With a copy of each,
-`questless ark check found.ark --witness partner.ark` compares them all. See
+`questless ark check found.ark --witness partner.ark` compares them all. Get the two from different people, or one of them
+could have changed both. See
 [LINKED_WORLDS.md](LINKED_WORLDS.md#they-keep-proof-of-each-others-past).
 
 **What is in a copy.** Everything everybody did, private trades and votes included, under the ids they play by.

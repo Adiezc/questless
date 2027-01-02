@@ -615,25 +615,31 @@ def vouch(checked: Checked, witness: Checked) -> Word:
         raise ArkError("the witness has no port, so it can't have heard from another world")
     name, by = world.original.port.name, other.original.port.name
     heard: list[tuple[int, str]] = []
-    again = ""
+    more, lost, bare = "", 0, None
     for a in other.actions:
-        args = a["args"]
-        if a["action"] == "hear_link" and args["partner"] == name and args.get("past"):
-            day = int(args["past"].partition(":")[0])
-            if heard and day < heard[-1][0]:
-                again = (
-                    f" {name} once went back from day {heard[-1][0]} to day {day}: it was started "
-                    "again, or put back to an older copy."
-                )
-            heard.append((day, args["past"]))
+        if a["action"] != "hear_link" or a["args"]["partner"] != name:
+            continue
+        past = a["args"].get("past")
+        if past is None:
+            bare = a["tick"]
+            continue
+        day, bare = int(past.partition(":")[0]), None
+        if heard and day < heard[-1][0]:
+            lost = max(lost, heard[-1][0])
+            more = (
+                f" {name} once went back from day {heard[-1][0]} to day {day}: it was started "
+                "again, or put back to an older copy."
+            )
+        heard.append((day, past))
     if not heard:
         return Word(None, f"{by} never got a seal from {name}, so it can't tell.")
     if checked.seal_key is None:
         raise ArkError("this ark has no key to check seals with")
     last = max(day for day, _ in heard)
-    more = again
     if last > world.tick:
         more += f" {by} heard from it until day {last}, so this copy stops short of that."
+    if bare is not None:
+        more += f" Its letters went on without a seal, the last on {by}'s day {bare}."
     here = [(day, past) for day, past in heard if day <= world.tick]
     if not here:
         return Word(None, f"{by} first heard from {name} on day {heard[0][0]}.{more}")
@@ -642,6 +648,12 @@ def vouch(checked: Checked, witness: Checked) -> Word:
     wrong = [day for (day, past), fits in zip(here, true, strict=True) if past != fits]
     if not wrong:
         until = max(day for day, _ in here)
+        if lost > world.tick:  # the seals of what it lived before can't be tried on this copy
+            return Word(
+                None,
+                f"{name} told {by} of two histories. This copy fits the later one, up to day "
+                f"{until}, and can't be compared with the one before.{more}",
+            )
         text = f"Up to day {until} this is the history that {name} told {by} of at the time."
         return Word(True, text + more)
     return Word(
