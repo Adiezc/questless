@@ -908,15 +908,16 @@ class Game(Place):
 
     def _keep_copy(self, every: int) -> None:
         """Leave a copy of an old world beside its save, so that it opens fast next time. It takes
-        about half a second, and does without if it can't be written."""
+        about half a second (a big realm one or more), and does without if it can't be written."""
         day = self.day
         if self.save is None or day < SNAPSHOT_FROM or day - self._copied < every:
             return
         self._copied = day
         try:
             self._snapshot(self.save)
-        except OSError as exc:
-            print(f"could not write {snapshot.beside(self.save)}: {exc}", file=sys.stderr)
+        except Exception as exc:  # the save has it all, so nothing is lost
+            why = f"{type(exc).__name__}: {exc}"
+            print(f"could not write {snapshot.beside(self.save)}: {why}", file=sys.stderr)
 
     def _leave_whole(self) -> None:
         """Leave one whole save, whatever has happened to the files."""

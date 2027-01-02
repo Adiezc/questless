@@ -1161,6 +1161,8 @@ class Realm:
         """Live ``days`` more of the past of a town of the wilds that a player could soon get near,
         so that setting off takes less time. It changes nothing that anybody can see, and may be
         called or not. Returns whether there was something to do."""
+        if days < 1:
+            raise ValueError("days must be at least 1")
         rules, upto = self.config.quiet, self.day - SETTLED
         if rules is None or not self.config.wilds or upto <= 0:
             return False
@@ -1169,11 +1171,14 @@ class Realm:
         for town_id in self._drafts.keys() - next_:  # the players went another way
             del self._drafts[town_id]
         for town_id in sorted(next_):
-            past = self._drafts.get(town_id)
-            if past is None:
-                past = self._drafts[town_id] = self._day_0(town_id)
-            if past.day < upto:
+            # Taken out while it is lived: one that stopped in the middle of a day is never used.
+            past = self._drafts.pop(town_id, None) or self._day_0(town_id)
+            worked = past.day < upto
+            if worked:
                 self._live(past, min(past.day + days, upto))
+                past.world.ledger.journal.clear()  # recent entries, which no rule reads
+            self._drafts[town_id] = past
+            if worked:
                 return True
         return False
 
@@ -1728,6 +1733,7 @@ class Realm:
             for name in _KEPT:
                 setattr(realm, name, state[name])
             realm.actions = actions
+            realm.asleep = {t: kept for t, (kept, _) in state["asleep"].items()}
             realm.towns = {}
             for town_id in state["towns"]:
                 if town_id in state["awake"]:
@@ -1737,8 +1743,7 @@ class Realm:
                     if log is not None and not log.in_step(world):
                         raise ValueError("the events are of another day")
                 else:
-                    realm.asleep[town_id], packed = state["asleep"][town_id]
-                    realm.towns[town_id] = Town.asleep(realm, town_id, packed)
+                    realm.towns[town_id] = Town.asleep(realm, town_id, state["asleep"][town_id][1])
             realm.check()
             return realm, realm
 

@@ -181,7 +181,7 @@ In Python, `realm.events()` lists what happened in every town, each event with i
 before she first got there. The past of the `start` town is open to everybody.
 
 A server keeps a copy of a realm from day 100 on in a file beside the save, ending in `.snapshot`, and writes it again
-every 30 days and when it stops. With it an old realm opens in about a second, and only what came after the copy is
+every 30 days and when it stops. With it an old realm opens in one or two seconds, and only what came after the copy is
 played again. Without it, or if it doesn't fit, the whole save is replayed: about 7 seconds for each year of three towns,
 and about a second more for every town of the wilds that was seen. In Python, `realm.save(path, quick=True)` and
 `Realm.load(path, quick=True)` do the same. Don't open a stranger's copy: the save alone proves itself.
@@ -370,7 +370,8 @@ there all along. Figures: [wilds.md](../experiments/results/wilds.md).
 - **Getting to a new place takes a moment.** The towns around it are made on the day a traveller sets off. From day 0 that
   takes under half a second, and in an old realm up to about six. `realm.work_ahead()` lives part of their past
   beforehand, which cuts it to about one second and changes nothing else. `questless serve` calls it while nobody needs the
-  realm, so the pause stays long only for somebody who moves on at once.
+  realm, so the pause stays long only for somebody who moves on at once. Each town got ready takes
+  6 to 15 MB of memory until somebody arrives or the players go elsewhere.
 - **A town nobody traded with is a little hungrier and has far more to do.** After 240 days, a mining town made late had
   about 9 quests open, against fewer than 1 in one that had always had neighbours. Farming towns paid two thirds more for
   tools, and mining towns a quarter more for food.

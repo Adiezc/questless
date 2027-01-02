@@ -61,11 +61,14 @@ _WITH_STATE = (
     "questless.events",
     "questless.promise",
     "questless.quests",
-    "questless.realm",
     "questless.sim.",
     "questless.steering",
     "questless.story",
 )
+
+
+# What a realm keeps besides its towns. The module's other classes have no place in a snapshot.
+_OF_A_REALM = ("Asleep", "News", "Person", "Shipment")
 
 
 def beside(save: Path) -> Path:
@@ -187,7 +190,9 @@ def _ours() -> dict[tuple[str, str], type]:
     from questless.sim.shocks import Modifiers
 
     states = (EventLog, Ledger, Modifiers, RngStreams)
-    return {
+    realm = sys.modules.get("questless.realm")
+    found = {("questless.realm", n): getattr(realm, n) for n in _OF_A_REALM if realm}
+    return found | {
         (cls.__module__, cls.__qualname__): cls
         for name, module in list(sys.modules.items())
         if name.startswith(_WITH_STATE)

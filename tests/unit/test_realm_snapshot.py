@@ -87,6 +87,8 @@ def test_it_opens_without_a_replay_and_carries_on_the_same(data, tmp_path, repla
         r.step(40)
     assert same(realm, again) and not replays
     assert again.to_save() == realm.to_save()
+    assert realm.slept  # not in the state's hash, so a lost one would go unnoticed
+    assert same(Realm.load(realm.save(save, quick=True), quick=True), realm) and not replays
     assert again.town("harrow").world.actions == realm.town("harrow").world.actions
 
 
@@ -227,3 +229,59 @@ def test_a_server_works_ahead_by_itself(data):
         server.server_close()
     with game.lock:
         assert game.realm.state_hash() == before
+
+
+@pytest.mark.parametrize("wrong", [MemoryError, KeyboardInterrupt])
+def test_work_ahead_that_was_cut_off_is_never_used(data, monkeypatch, wrong):
+    slow, fast = (Realm(parse_realm(data)) for _ in range(2))
+    for realm in (slow, fast):
+        realm.join("ada")
+        realm.step(60)
+    fast.work_ahead()
+    past = next(iter(fast._drafts.values()))
+    left = [200]
+    real = past.world.ledger.transfer
+
+    def transfer(*args, **kwargs):
+        left[0] -= 1
+        if not left[0]:
+            raise wrong
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(past.world.ledger, "transfer", transfer)
+    with pytest.raises(wrong):
+        while fast.work_ahead():
+            pass
+    monkeypatch.undo()
+    assert past not in fast._drafts.values()
+    for realm in (slow, fast):
+        go(realm, wild(realm))
+    assert same(slow, fast)
+
+
+def test_work_ahead_needs_a_day(data):
+    with pytest.raises(ValueError, match="at least 1"):
+        Realm(parse_realm(data)).work_ahead(0)
+
+
+def test_a_promise_comes_back_too(tmp_path, replays):
+    rules = realm_dict(load_realm(realms()["lasting_valleys"]))
+    realm = Realm(parse_realm(rules | {"quiet": {"after": 31, "near": 0}}))
+    realm.follow()
+    realm.act("check_in", today="2032-01-01")
+    realm.join("ada")
+    realm.step(50)
+    again = Realm.load(realm.save(tmp_path / "r.json", quick=True), quick=True)
+    assert same(realm, again) and again.standing == realm.standing and not replays
+
+
+def test_a_game_goes_on_when_its_copy_cannot_be_made(data, tmp_path, monkeypatch, capsys):
+    def fail(*_):
+        raise MemoryError
+
+    monkeypatch.setattr(Realm, "save_snapshot", fail)
+    game = RealmGame(parse_realm(data), save=tmp_path / "r.json")
+    game.step(SNAPSHOT_FROM)
+    game.close()
+    assert "could not write" in capsys.readouterr().err
+    assert persistence.read_save(tmp_path / "r.json")["tick"] == SNAPSHOT_FROM

@@ -255,7 +255,11 @@ def test_an_engine_updated_while_a_world_runs_does_not_pass_as_the_new_one(tmp_p
 
 def test_only_classes_a_world_is_made_of_are_allowed():
     allowed = snapshot._ours()
-    assert not [m for m, _ in allowed if not m.startswith(snapshot._WITH_STATE)]
+    assert not [
+        m for m, _ in allowed if not m.startswith((*snapshot._WITH_STATE, "questless.realm"))
+    ]
+    of_a_realm = {name for module, name in allowed if module == "questless.realm"}
+    assert of_a_realm <= set(snapshot._OF_A_REALM)
     for cls in allowed.values():  # none may do anything of its own as it is read
         assert not {"__reduce__", "__reduce_ex__", "__del__"} & vars(cls).keys()
 
