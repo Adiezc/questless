@@ -170,8 +170,8 @@ class InUse(OSError):
 def only_one(save: Path) -> Iterator[None]:
     """Hold a save, so that two servers never run the same one: each would write over what the
     other's players did. The system lets go by itself if this program dies. The empty ``.lock``
-    file stays, because removing it would let a third server in beside a second. ``questless serve`` takes it; a program that runs a
-    ``Game`` of its own has to ask for it."""
+    file stays, because removing it would let a third server in beside a second.
+    ``questless serve`` takes it. A program that runs a ``Game`` of its own has to ask for it."""
     real = Path(os.path.realpath(save))
     real.parent.mkdir(parents=True, exist_ok=True)
     with open(real.with_name(real.name + ".lock"), "ab") as file:
