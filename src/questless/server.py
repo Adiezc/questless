@@ -155,6 +155,8 @@ class Place:
                 "days": hub.config.days,  # how long its author meant it to last; it can go on
                 "last_event": hub.event_count(who),
                 "seconds_per_day": hub.clock,
+                # Whether all of it is on disk: null where nothing is kept.
+                "saved": None if hub.save is None else not hub.unsaved,
                 "labels": {
                     "town": cfg.labels.town,
                     "watch": cfg.labels.watch,
@@ -331,7 +333,8 @@ class Place:
                 self.hub.active[who] = self.hub.now()
                 self.hub.ready.discard(who)
             seen = None if self.shared and who is None else self.player(who)
-            return {"result": result, "day": self.sim.day, "player": seen}
+            lost = {"saved": False} if self.hub.unsaved else {}  # it would be gone after a crash
+            return {"result": result, "day": self.sim.day, "player": seen, **lost}
 
 
 class Game(Place):

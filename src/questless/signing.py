@@ -14,8 +14,8 @@ What is signed is a text, so that both sides read the same bytes:
      "args": {"good": "food", "qty": 2}}
 
 ``chain`` ties each one to the one before, to this world and to whoever keeps it, so a signed
-action can't be used twice, left out from the middle, or carried over to a world with another name or to a copy
-that somebody else has taken over.
+action can't be used twice, left out from the middle, or carried over to a world with another name
+or to a copy that somebody else has taken over.
 
 The signatures are Ed25519 (RFC 8032), which browsers and phones can make. Python's standard library
 can't, so the arithmetic is here. It is for checking: making signatures with it takes a time that

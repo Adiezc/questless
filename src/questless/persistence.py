@@ -17,12 +17,14 @@ fits (``questless.snapshot``), which is fast and proves nothing about the days b
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import re
 import secrets
+import sys
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO
 
@@ -47,6 +49,7 @@ KEPT = (
     ".keys",
     ".keys.old",
     ".links",  # questless.post
+    ".lock",
 )  # what a save and the files beside it end in
 
 
@@ -157,6 +160,39 @@ def belongs(save: Path, file: Path) -> bool:
     given = save.parent.resolve() / save.name  # the keys go by the name it was given
     names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}
     return str(file.resolve()).removesuffix(".part").casefold() in names
+
+
+class InUse(OSError):
+    """Another program is running this save."""
+
+
+@contextlib.contextmanager
+def only_one(save: Path) -> Iterator[None]:
+    """Hold a save, so that two servers never run the same one: each would write over what the
+    other's players did. The system lets go by itself if this program dies. The empty ``.lock``
+    file stays, because removing it would let a third server in beside a second."""
+    real = Path(os.path.realpath(save))
+    real.parent.mkdir(parents=True, exist_ok=True)
+    with open(real.with_name(real.name + ".lock"), "ab") as file:
+        if not _hold(file.fileno()):
+            raise InUse(f"{save} is in use by another server")
+        yield
+
+
+def _hold(file: int) -> bool:
+    """False if somebody else holds it. Some network drives can't tell, and then nobody does."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(file, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        return exc.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES, errno.EDEADLK)
+    return True
 
 
 # --- players' keys ------------------------------------------------------------------------------

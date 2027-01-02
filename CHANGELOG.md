@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Two servers can no longer run the same save and write over each other, and players are told when a server can't save:
+  `saved` in `/v1/world`, and `"saved": false` in an action's answer.
 - Players in a shared world can sign what they do (Ed25519, which browsers have). From then on nobody can act as them,
   not even whoever runs the world or a copy of it, and every replay checks the signatures again. New actions `sign_with` and
   `unlock`, events `player.signs` and `player.unlocked`, `{"signed": ...}` in `POST /v1/actions`, `Seat.act_signed` and the
