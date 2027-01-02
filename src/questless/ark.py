@@ -651,8 +651,9 @@ def vouch(checked: Checked, witness: Checked) -> Word:
         if lost > world.tick:  # the seals of what it lived before can't be tried on this copy
             return Word(
                 None,
-                f"{name} told {by} of two histories. This copy fits the later one, up to day "
-                f"{until}, and can't be compared with the one before.{more}",
+                f"{name} told {by} of two histories. This copy fits every seal up to day {until}, "
+                f"but it ends before some that {by} heard first, so it can't tell which of the two "
+                f"it is.{more}",
             )
         text = f"Up to day {until} this is the history that {name} told {by} of at the time."
         return Word(True, text + more)

@@ -230,7 +230,7 @@ def test_a_bad_witness_is_named(lived, tmp_path, capsys):
 def test_a_lost_key_for_seals_is_said(lived, tmp_path):
     shutil.copy(lived / "harbour", tmp_path / "harbour")
     game = Game(None, save=tmp_path / "harbour")
-    assert any("linked worlds have kept" in w for w in game.warnings)
+    assert any("linked worlds kept seals" in w for w in game.warnings)
     assert game._past() is None  # until the new key is on disk
     game.write_save()
     assert game._past() is not None

@@ -397,7 +397,7 @@ class Game(Place):
         self.book = self._read_book()  # partner world -> its link's key and where its server is
         self.calls: dict[str, dict[str, Any]] = {}  # how the last letter to or from each went
         self.post: Post | None = None  # the server's, if this world has a port
-        self._new_seal_key = self._seals and (
+        self._new_seal_key = self._needs_seals and (
             self.seal_key is None or not self.seal_key.fits(self.whole)
         )
         if self._new_seal_key:
@@ -430,7 +430,7 @@ class Game(Place):
         if self._new_seal_key and self.save and self.has_port and self.sim.port()["links"]:
             self.warnings.append(
                 f"{persistence.keys_beside(self.save)} had no key for this world's seals, so there "
-                "is a new one now. The seals that linked worlds have kept will not fit any more."
+                "is a new one now. If linked worlds kept seals of it from before, those will not fit any more."
             )
         self._first_sign()
         self.run = secrets.token_hex(4)  # changes when event numbers start again
@@ -558,13 +558,13 @@ class Game(Place):
                 self.advance()
 
     @property
-    def _seals(self) -> bool:
+    def _needs_seals(self) -> bool:
         """Whether anybody else needs to know that its past wasn't changed."""
         return self.shared or self.has_port
 
     def _read_keys(self) -> dict[str, str]:
         file = persistence.keys_beside(self.save) if self.save else None
-        if not self._seals or self.save is None or file is None or not file.exists():
+        if not self._needs_seals or self.save is None or file is None or not file.exists():
             return {}
         if not self.resumed:  # they belong to a world that's gone, and could open this one
             try:
