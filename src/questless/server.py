@@ -430,7 +430,8 @@ class Game(Place):
         if self._new_seal_key and self.save and self.has_port and self.sim.port()["links"]:
             self.warnings.append(
                 f"{persistence.keys_beside(self.save)} had no key for this world's seals, so there "
-                "is a new one now. If linked worlds kept seals of it from before, those will not fit any more."
+                "is a new one now. If linked worlds kept seals of it from before, those will not "
+                "fit any more."
             )
         self._first_sign()
         self.run = secrets.token_hex(4)  # changes when event numbers start again
