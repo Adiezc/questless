@@ -97,7 +97,7 @@ def test_what_a_browser_signs_is_accepted():
     script = guide.split("```js\n")[1].split("```")[0]
     sim = town()
     script += f"""
-    const me = await newPlayer("ada")
+    const me = await newPlayer("Shared Town", "ada")
     const first = me.signWith()
     const one = await me.sign({sim.day}, "buy", {{good: "food", qty: 2}})
     await me.taken(one.signed)
@@ -164,6 +164,10 @@ def test_whoever_runs_the_world_can_only_say_they_were_there():
     ada.ready()
     for action, args in (
         ("vote", {"by": "ada", "proposal": "P-0001", "yes": True}),
+        ("vote", {"by": " ada", "proposal": "P-0001", "yes": True}),
+        ("propose", {"by": "ada\n", "pressure": "hard_winter", "days": 10, "why": "x"}),
+        ("propose_rule", {"by": "ada ", "rule": "town.market_tax", "value": 0.1, "why": "x"}),
+        ("press", {"by": " ada ", "pressure": "hard_winter", "days": 10, "why": "x"}),
         ("propose", {"by": "ada", "pressure": "drought", "days": 9, "why": "x"}),
         ("press", {"by": "ada", "pressure": "drought", "days": 9, "why": "x"}),
     ):
@@ -190,9 +194,12 @@ def test_a_key_is_changed_with_the_old_one():
     ada, public = sim.seat("ada"), signing.public_of(OTHER)
     with pytest.raises(ActionError, match="signs what they do"):
         ada.sign_with(public, FRESH)  # somebody with their ordinary key
-    ada.act_signed(signed(sim, "sign_with", public=public, fresh=FRESH))
+    ada.act_signed(signed(sim, "sign_with", public=public, fresh=FRESH[::-1]))
     with pytest.raises(ActionError, match="isn't ada's signature"):
         ada.act_signed(signed(sim, "buy", good="food", qty=1))
+    assert sim.world.players["ada"].chain == signing.next_link(
+        sim.world.actions[-1]["signed"]["text"]
+    )
     assert ada.act_signed(signed(sim, "buy", secret=OTHER, good="food", qty=1)) == 1
 
 
@@ -209,6 +216,41 @@ def test_a_lost_key_is_given_up_in_the_open():
     assert [e["type"] for e in told] == ["player.signs", "player.unlocked"]
     assert told[0]["data"]["key"] == PUBLIC and "lost their phone" in told[1]["text"]
     assert [p["signs"] for p in sim.players()] == [False, False]
+
+
+def test_an_old_chain_never_starts_again():
+    sim = signer()
+    buy = signed(sim, "buy", good="food", qty=1)
+    sim.seat("ada").act_signed(buy)
+    sim.act("unlock", who="ada", why="x")
+    with pytest.raises(ActionError, match="used before"):
+        sim.seat("ada").sign_with(PUBLIC, FRESH)
+    sim.seat("ada").sign_with(PUBLIC, FRESH[::-1])
+    with pytest.raises(ActionError, match="doesn't follow"):
+        sim.seat("ada").act_signed(buy)
+
+
+def test_the_same_opening_counts_differently_in_another_world():
+    other = signer("lasting_town").world.players["ada"].chain
+    assert signer().world.players["ada"].chain != other
+
+
+def test_what_a_program_remembers_lets_nothing_wrong_in():
+    sim = signer()
+    plain = signed(sim, "buy", good="food", qty=1)["text"]
+    good = signing.sealed(SECRET, "\n" + plain)
+    signing.check(
+        good,
+        PUBLIC,
+        "ada",
+        sim.day,
+        sim.world.players["ada"].chain,
+        "buy",
+        {"good": "food", "qty": 1},
+    )  # remembered now
+    with pytest.raises(ActionError, match="128"):
+        sim.seat("ada").act_signed({"text": plain, "signature": good["signature"] + "\n"})
+    assert not signing._verified(PUBLIC, plain, good["signature"] + "\n")
 
 
 def test_what_cannot_be_a_key_is_refused():
@@ -247,6 +289,7 @@ def played():
 def test_signatures_are_checked_again_whenever_the_world_is_opened(tmp_path):
     sim = played()
     sim.save(tmp_path / "w.json")
+    signing._seen.clear()  # as in another program
     save = json.loads((tmp_path / "w.json").read_text())
     assert Simulation.load(tmp_path / "w.json").world.state_hash() == sim.world.state_hash()
 
@@ -309,7 +352,7 @@ def table():
 def test_signing_over_http(table):
     assert table.get("ada", "/v1/player")[1]["signing"] is None
     status, said = table.act("ada", "sign_with", public=PUBLIC, fresh=FRESH)
-    chain = signing.first_link("ada", PUBLIC, FRESH)
+    chain = signing.first_link("Shared Town", "ada", PUBLIC, FRESH)
     assert status == 200 and said["player"]["signing"] == {"public": PUBLIC, "chain": chain}
     buy = {"action": "buy", "args": {"good": "food", "qty": 1}}
     assert table.post("ada", "/v1/actions", buy)[0] == 409

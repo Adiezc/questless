@@ -31,6 +31,7 @@ import secrets
 from functools import lru_cache
 from typing import Any
 
+_SIGNATURE = re.compile("[0-9a-f]{128}")
 LONGEST = 64 * 1024  # characters of one signed action
 FIELDS = frozenset({"player", "day", "chain", "action", "args"})
 
@@ -42,9 +43,10 @@ class SigningError(ValueError):
 # --- what is signed -----------------------------------------------------------------------------
 
 
-def first_link(player: str, public: str, fresh: str) -> str:
-    """Where a player's chain starts. ``fresh`` is random, so no two worlds start the same."""
-    return _hash(f"questless-signing/1\n{player}\n{public}\n{fresh}")
+def first_link(world: str, player: str, public: str, fresh: str) -> str:
+    """Where a player's chain starts, in the world with this name. ``fresh`` is random and counts
+    once in a world, so nobody can start the same chain there again."""
+    return _hash(f"questless-signing/1\n{player}\n{public}\n{fresh}\n{world}")
 
 
 def next_link(text: str) -> str:
@@ -87,6 +89,8 @@ def read(signed: Any) -> dict[str, Any]:
         or len(signed["text"]) > LONGEST
     ):
         raise SigningError("signed: expected a text and its signature")
+    if not _SIGNATURE.fullmatch(signed["signature"]):
+        raise SigningError("signature: expected 128 digits and letters a to f")
     try:
         said = json.loads(signed["text"], parse_constant=_no_constant)
     except (ValueError, RecursionError):
@@ -126,7 +130,7 @@ _seen: dict[bytes, None] = {}  # what held before, because a world is replayed a
 
 
 def _verified(public: str, text: str, signature: str) -> bool:
-    mark = hashlib.sha256(_bytes(f"{public}\n{signature}\n{text}")).digest()
+    mark = hashlib.sha256(json.dumps([public, signature, text]).encode()).digest()
     if mark in _seen:
         return True
     if not verify(public, _bytes(text), signature):
@@ -239,7 +243,7 @@ def sign(secret: str, message: bytes) -> str:
 
 def verify(public: str, message: bytes, signature: str) -> bool:
     assert _BASE is not None
-    if not is_public(public) or not re.fullmatch("[0-9a-f]{128}", signature):
+    if not is_public(public) or not _SIGNATURE.fullmatch(signature):
         return False
     key, given = _key(public), bytes.fromhex(signature)
     start, s = _read(given[:32]), int.from_bytes(given[32:], "little")

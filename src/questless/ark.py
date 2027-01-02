@@ -766,6 +766,12 @@ def _notes(ark: Ark, world: World | Realm) -> list[str]:
             f"{len(signers)} {'player has' if len(signers) == 1 else 'players have'} signed what "
             f"they did ({n} actions). Every signature was checked."
         )
+    for a in world.actions:
+        if a["action"] == "unlock":
+            out.append(
+                f"Whoever ran this world turned off {a['args']['who']}'s signing on day "
+                f"{a['tick']}: {a['args']['why']}"
+            )
     return out
 
 

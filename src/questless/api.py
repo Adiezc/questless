@@ -942,10 +942,10 @@ class Seat(Simulation):
             raise ActionError(str(exc)) from exc
         return self._sim._act(self._player_id, said["action"], said["args"], signed)
 
-    def sign_with(self, public: str, fresh: str) -> str:
+    def sign_with(self, public: str, fresh: str) -> None:
         """Show the world the public half of a key. From then on nothing counts as this player's
         unless it's signed with the secret half (docs/SHARED_WORLDS.md)."""
-        return self.act("sign_with", public=public, fresh=fresh)
+        self.act("sign_with", public=public, fresh=fresh)
 
     def events(self, since: int = 0) -> list[dict[str, Any]]:
         """What this player may know has happened: other people's trades are left out, and the

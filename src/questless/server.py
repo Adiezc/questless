@@ -324,6 +324,8 @@ class Place:
                     result = view.act(action, **args)
             except ActionError as exc:
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+            except RecursionError:  # lists in lists in lists, before anything has happened
+                raise _bad("args go too deep") from None
             self.hub._changed()
             if who is not None:  # busy again, so not done for today
                 self.hub.active[who] = self.hub.now()

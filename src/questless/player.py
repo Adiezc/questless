@@ -105,11 +105,11 @@ def _check_signature(
         return
     if player is None:
         by = args.get("by") if action in IN_A_NAME else None
-        named = world.players.get(by) if isinstance(by, str) else None
+        named = world.players.get(by.strip()) if isinstance(by, str) else None
         if signed is not None:
             raise ActionError("only a player signs what they do")
         if named is not None and named.public is not None:
-            raise ActionError(f"{by} signs what they do, so nobody else can do this as them")
+            raise ActionError(f"{named.id} signs what they do, so nobody else can do this as them")
         return
     who = world.players[player]
     if who.public is None:
@@ -183,10 +183,10 @@ def ready(world: World) -> None:
         raise ActionError("this world has one player, so nobody is waiting")
 
 
-def sign_with(world: World, public: str, fresh: str) -> str:
+def sign_with(world: World, public: str, fresh: str) -> None:
     """From now on nothing counts as this player's unless they signed it with the secret half of
     ``public`` (docs/SHARED_WORLDS.md). ``fresh`` is random, made by them for this. Somebody who
-    signs already changes their key this way, with the old one. Returns where their chain is."""
+    signs already changes their key this way, with the old one."""
     who = world.players.get(players.id_of(world.actor) or "")
     if who is None:
         raise ActionError("this world has one player, so nobody else can act as them")
@@ -196,8 +196,11 @@ def sign_with(world: World, public: str, fresh: str) -> str:
         raise ActionError("public: expected an Ed25519 public key as 64 digits and letters a to f")
     if not isinstance(fresh, str) or not re.fullmatch("[0-9a-f]{32,64}", fresh):
         raise ActionError("fresh: expected 32 to 64 random digits and letters a to f")
-    who.public, who.chain = public, signing.first_link(who.id, public, fresh)
-    return who.chain
+    if any(a["action"] == "sign_with" and a["args"]["fresh"] == fresh for a in world.actions):
+        raise ActionError("fresh: that was used before, and then old signatures would count again")
+    who.public = public
+    # After a signed action the chain is that action's, so this is only for the first.
+    who.chain = signing.first_link(world.original.name, who.id, public, fresh)
 
 
 def unlock(world: World, who: str, why: str) -> str:

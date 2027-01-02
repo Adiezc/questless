@@ -336,27 +336,28 @@ game with its own server. It is a lot of trust in a world that is open, linked t
 somebody new.
 
 So a player can **sign what they do**. Their device makes two halves of a key, keeps the secret one and shows the
-world the public one. From then on the world takes nothing in their name unless they signed it, whoever asks:
+world the public one. From then on nobody else can act as them, whoever asks. Anything they do needs their signature:
 
 - Each signature is kept in the history with the action. Every replay, `questless ark check` included, checks them
   all again, so an action can't be made up or changed, or taken out from between two others, by editing the save.
-- Each one is for one action, on one day, and names the one before it. It works once, and only here. When somebody
-  new takes a copy on, the copy and the original take different signatures from then on.
+- Each one is for one action, on one day, and names the one before it, so it works once. When somebody new takes a
+  copy on (`hand_over`), the copy and the original take different signatures from then on.
 - `ready` needs none. It only says that somebody is there.
 
-It's the player's choice, and nothing changes for those who don't. This is all a browser needs:
+It's the player's choice, and nothing changes for those who don't. This is all a browser needs. It has to be a recent
+one, and browsers only offer this on `https://` and `localhost` pages:
 
 ```js
 const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("")
 const bytes = (text) => new TextEncoder().encode(text)
 const hash = async (text) => hex(await crypto.subtle.digest("SHA-256", bytes(text)))
 
-async function newPlayer(id) {
+async function newPlayer(world, id) {  // the `name` in /v1/world, and the player's id
   // false: the secret half can't be read, only used. Keep the pair in IndexedDB.
   const keys = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])
   const key = hex(await crypto.subtle.exportKey("raw", keys.publicKey))
   const fresh = hex(crypto.getRandomValues(new Uint8Array(16)))
-  let chain = await hash(`questless-signing/1\n${id}\n${key}\n${fresh}`)
+  let chain = await hash(`questless-signing/1\n${id}\n${key}\n${fresh}\n${world}`)
   return {
     // POST each of these to /v1/actions. This one comes first.
     signWith: () => ({ action: "sign_with", args: { public: key, fresh } }),
@@ -365,7 +366,7 @@ async function newPlayer(id) {
       const signature = hex(await crypto.subtle.sign("Ed25519", keys.privateKey, bytes(text)))
       return { signed: { text, signature } }
     },
-    // Call this once the server has taken it. One it refused didn't happen.
+    // Call this once the server has taken it.
     async taken(signed) { chain = await hash(signed.text) },
   }
 }
@@ -375,17 +376,23 @@ async function newPlayer(id) {
 `GET /v1/players` says who `signs`. A game should work the chain out itself, as above, and warn the player if the
 server's is different. A server that shows another one may be asking for a signature to use in another copy
 of the world. After a handover it is the SHA-256 of these lines: `handed over`, the old chain, the
-date (`since`), the `origin` and the `keeper`, all from the `hand_over` action.
+date (`since`), the `origin` and the `keeper`, all from the `hand_over` action. `/v1/promise` has them too.
 
-**Changing a key** is `sign_with` again, signed with the old one. **A lost key** can only be given up by whoever runs
+**Changing a key** is `sign_with` again with a new `fresh`, signed with the old one. **A lost key** can only be given up by whoever runs
 the world (`unlock`, with a reason), since nobody else can tell it's them. Everybody is told (`player.unlocked`),
 and it stays in the history, because from there on the host could act for them again. So a host can still turn
 signing off, but not in secret.
 
 **What it doesn't do:**
 
-- It doesn't make a host pass anything on. They can ignore what you sent, or hold it back until the day ends.
+- It doesn't make a host pass anything on. They can ignore what you sent, or hold it back until the day ends. They can
+  also say it was refused and use it later that day. If you then sign something else, they can pick which of the two
+  counts. So sign again only what you'd still want.
   They still decide when days pass and what the world's troubles are, within the world's own rules.
+- The host still records things about you, such as that you took a copy, or that you run the world now.
+- Until a handover, a copy takes the same signatures as the original. A world without a `[promise]` has no handovers.
+  In the same way somebody can make another world with the same name, give somebody your id, and show it what you signed
+  here on the same day.
 - It can't stop a host from starting again from an old save, or from a history in which you never signed. Write
   down [seals](OUTLIVING.md) for that.
 - A game that holds the secret half for its players, or serves the page that makes it, could still misuse it.
