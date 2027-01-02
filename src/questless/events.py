@@ -136,6 +136,19 @@ class EventLog:
             text = f"{player_id} joined."
             self._add(world.tick, "player.joined", player_id, text, _by=players.account(player_id))
         self._here = len(world.players)
+        latest = world.actions[-1]
+        if latest["action"] == "sign_with":
+            who, public = latest["player"], latest["args"]["public"]
+            text = f"{who} signs what they do from now on, so nobody else can act as them."
+            if "signed" in latest:
+                text = f"{who} changed the key they sign with."
+            self._add(world.tick, "player.signs", who, text, _by=players.account(who), key=public)
+        elif latest["action"] == "unlock":
+            who, why = latest["args"]["who"], latest["args"]["why"]
+            text = (
+                f"{who} no longer signs what they do. Whoever runs this world turned it off: {why}"
+            )
+            self._add(world.tick, "player.unlocked", who, text, _by=players.account(who), why=why)
 
     def _add(
         self,

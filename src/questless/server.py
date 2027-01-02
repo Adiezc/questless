@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from questless import __version__, ark, persistence, post, promise, snapshot
+from questless import __version__, ark, persistence, post, promise, signing, snapshot
 from questless.api import Simulation, UnknownIdError
 from questless.config import ConfigError, ScenarioConfig
 from questless.contracts.model import Contract, Status
@@ -288,7 +288,23 @@ class Place:
                 "caravan": quote_caravan(self.sim.world, asset, qty),
             }
 
-    def act(self, action: Any, args: Any, who: str | None = None) -> dict[str, Any]:
+    def act_signed(self, signed: Any, who: str | None = None) -> dict[str, Any]:
+        """Do what a player signed. Whoever brings it, it's theirs, but one player's key can't
+        bring another's."""
+        try:
+            said = signing.read(signed)
+        except signing.SigningError as exc:
+            raise _bad(str(exc)) from None
+        if who is not None and said["player"] != who:
+            raise _host_only("bring what somebody else signed")
+        if not isinstance(said["player"], str) or not self.shared:
+            raise _bad("only players in a shared world sign what they do")
+        self.hub.check_player(said["player"])
+        return self.act(said["action"], said["args"], said["player"], signed)
+
+    def act(
+        self, action: Any, args: Any, who: str | None = None, signed: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         handler = ACTIONS.get(action) if isinstance(action, str) else None
         if handler is None:
             raise _bad(f"action must be one of: {', '.join(ACTIONS)}")
@@ -302,7 +318,10 @@ class Place:
         with self.lock:
             view = self._view(who)
             try:
-                result = view.act(action, **args)
+                if signed is not None and who is not None:
+                    result = self.sim.seat(who).act_signed(signed)
+                else:
+                    result = view.act(action, **args)
             except ActionError as exc:
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
             self.hub._changed()
@@ -1269,6 +1288,10 @@ def _route(
         case ["GET", "v1", "quote"]:
             return place.quote(query.get("good", [""])[-1], number("qty", 1))
         case ["POST", "v1", "actions"]:
+            if "signed" in body:
+                if len(body) > 1:
+                    raise _bad("signed: it says everything, so send nothing beside it")
+                return place.act_signed(body["signed"], who)
             return place.act(body.get("action"), body.get("args", {}), who)
     raise _no_such(target)
 

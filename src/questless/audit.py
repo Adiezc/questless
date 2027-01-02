@@ -43,7 +43,7 @@ STARTS_A_SHOCK = frozenset({"shock", "press"})
 # Actions that touch the economy only through the shocks they lead to.
 STEERS = STARTS_A_SHOCK | {"propose", "propose_rule", "vote", "change_rule"}
 # Actions that change nothing for the people of the town.
-HARMLESS = STEERS | {"join", "ready"} | promise.ACTIONS
+HARMLESS = STEERS | {"join", "ready", "sign_with", "unlock"} | promise.ACTIONS
 
 # Fields that change after a contract is posted (accept, deliver, abandon, expire). Everything
 # else is fixed at posting, so new fields are checked by default.
@@ -305,6 +305,7 @@ def _replay_lenient(
     if prepare is not None:
         prepare(world)
     world.steers_itself = False  # its votes and dice are in the log; a removed one must stay out
+    world.checks_signatures = False  # nobody signed what is redirected here
     by_tick: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for entry in actions:
         by_tick[entry["tick"]].append(entry)

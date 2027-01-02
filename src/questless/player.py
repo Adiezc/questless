@@ -19,12 +19,13 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from questless import promise, steering, story
+from questless import promise, signing, steering, story
 from questless.charter import GUILD_TERMS, parse_charter, parse_dues, parse_guild, parse_terms
 from questless.config import ConfigError, ShockEffect, _check_hoarding, _name
 from questless.contracts import cases, guarding, truces
@@ -51,14 +52,22 @@ class ActionError(ValueError):
 
 
 # In a shared world: what the host does, and what a player does under their own id (``by``).
-HOST_ONLY = frozenset({"join", "shock", "change_rule", *promise.ACTIONS, *roads.ROAD_ACTIONS})
-HOST_ONLY |= port.ACTIONS
+HOST_ONLY = frozenset({"join", "shock", "change_rule", "unlock"})
+HOST_ONLY |= promise.ACTIONS | roads.ROAD_ACTIONS | port.ACTIONS
 IN_A_NAME = frozenset({"press", "propose", "propose_rule", "vote"})
 
 
-def apply_action(world: World, action: str, *, player: str | None = None, **args: Any) -> Any:
+def apply_action(
+    world: World,
+    action: str,
+    *,
+    player: str | None = None,
+    signed: dict[str, str] | None = None,
+    **args: Any,
+) -> Any:
     """``player`` is who acts, in a world that several share. Without it, it's whoever runs that
-    world. A solo world has nobody to name."""
+    world. A solo world has nobody to name. ``signed`` is the player's own signature, needed from
+    those who sign what they do (``questless.signing``)."""
     handler = ACTIONS.get(action)
     if handler is None:
         raise ActionError(f"unknown action {action!r}; known: {', '.join(sorted(ACTIONS))}")
@@ -69,6 +78,7 @@ def apply_action(world: World, action: str, *, player: str | None = None, **args
         _check_turn(world, action, player, args)
     elif player is not None:
         raise ActionError("this world has one player, so don't say who is acting")
+    _check_signature(world, action, player, signed, args)
     usual = world.actor
     world.actor = usual if player is None else players.account(player)
     try:
@@ -79,8 +89,41 @@ def apply_action(world: World, action: str, *, player: str | None = None, **args
     if player is not None:
         entry["player"] = player
         world.players[player].last_seen = world.tick
+    if player is not None and signed is not None:
+        entry["signed"] = dict(signed)
+        world.players[player].chain = signing.next_link(signed["text"])
     world.actions.append(entry)
     return result
+
+
+def _check_signature(
+    world: World, action: str, player: str | None, signed: Any, args: dict[str, Any]
+) -> None:
+    """Nothing is done in the name of somebody who signs unless they signed it. ``ready`` only says
+    that they are there, and the server says it for them."""
+    if not world.checks_signatures:
+        return
+    if player is None:
+        by = args.get("by") if action in IN_A_NAME else None
+        named = world.players.get(by) if isinstance(by, str) else None
+        if signed is not None:
+            raise ActionError("only a player signs what they do")
+        if named is not None and named.public is not None:
+            raise ActionError(f"{by} signs what they do, so nobody else can do this as them")
+        return
+    who = world.players[player]
+    if who.public is None:
+        if signed is not None:
+            raise ActionError(f"{player} hasn't shown this world a key to sign with (sign_with)")
+        return
+    if action == "ready" and signed is None:
+        return
+    try:
+        if signed is not None and action in IN_A_NAME and "by" not in signing.read(signed)["args"]:
+            args = {k: v for k, v in args.items() if k != "by"}  # filled in, and it's them
+        signing.check(signed, who.public, player, world.tick, who.chain, action, args)
+    except signing.SigningError as exc:
+        raise ActionError(str(exc)) from exc
 
 
 def _check_turn(world: World, action: str, player: str | None, args: dict[str, Any]) -> None:
@@ -138,6 +181,39 @@ def ready(world: World) -> None:
     so somebody with nothing to decide keeps their post."""
     if not world.shared:
         raise ActionError("this world has one player, so nobody is waiting")
+
+
+def sign_with(world: World, public: str, fresh: str) -> str:
+    """From now on nothing counts as this player's unless they signed it with the secret half of
+    ``public`` (docs/SHARED_WORLDS.md). ``fresh`` is random, made by them for this. Somebody who
+    signs already changes their key this way, with the old one. Returns where their chain is."""
+    who = world.players.get(players.id_of(world.actor) or "")
+    if who is None:
+        raise ActionError("this world has one player, so nobody else can act as them")
+    if world.config.traders is not None:
+        raise ActionError("players can't sign what they do in a world of several towns yet")
+    if not signing.is_public(public):
+        raise ActionError("public: expected an Ed25519 public key as 64 digits and letters a to f")
+    if not isinstance(fresh, str) or not re.fullmatch("[0-9a-f]{32,64}", fresh):
+        raise ActionError("fresh: expected 32 to 64 random digits and letters a to f")
+    who.public, who.chain = public, signing.first_link(who.id, public, fresh)
+    return who.chain
+
+
+def unlock(world: World, who: str, why: str) -> str:
+    """Somebody lost the key they sign with, so their ordinary key is enough again. Everybody is
+    told, because whoever runs the world could act as them from here on."""
+    player = world.players.get(who) if isinstance(who, str) else None
+    if player is None:
+        raise ActionError(f"no player {who!r}")
+    if player.public is None:
+        raise ActionError(f"{who} doesn't sign what they do")
+    try:
+        story._text(why, "why", story.LONGEST_REASON)
+    except ConfigError as exc:
+        raise ActionError(str(exc)) from exc
+    player.public, player.chain = None, ""
+    return who
 
 
 def accept(world: World, contract_id: str) -> str:
@@ -873,6 +949,10 @@ def hand_over(
     who = _kept(promise.hand_over, world, keeper, why, today, agreed, origin, trust_clock)
     assert world.config.promise is not None  # or that would have been refused
     promise.pass_power(world, world.config.promise.power_passes_to, who)
+    for p in world.players.values():
+        if p.public is not None:  # what's signed for a copy is no good in the original
+            since = world.standing.keepers[-1].since
+            p.chain = signing.after_handover(p.chain, who, since, origin)
     return who
 
 
@@ -936,6 +1016,8 @@ def _kept(action: Callable[..., Any], world: World, *args: Any) -> Any:
 ACTIONS: dict[str, Callable[..., Any]] = {
     "join": join,
     "ready": ready,
+    "sign_with": sign_with,
+    "unlock": unlock,
     "accept": accept,
     "buy": buy,
     "sell": sell,

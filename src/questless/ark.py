@@ -760,6 +760,12 @@ def _notes(ark: Ark, world: World | Realm) -> list[str]:
             f"{n} {'text looks' if n == 1 else 'texts look'} like an email address. Somebody typed "
             "it into the world, and it can't be taken out without changing its history."
         )
+    if signers := {a["player"] for a in world.actions if a["action"] == "sign_with"}:
+        n = sum("signed" in a for a in world.actions)
+        out.append(
+            f"{len(signers)} {'player has' if len(signers) == 1 else 'players have'} signed what "
+            f"they did ({n} actions). Every signature was checked."
+        )
     return out
 
 

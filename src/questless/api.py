@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from questless import audit as checks
-from questless import bugreport, laws, persistence, pieces, promise, snapshot, steering
+from questless import bugreport, laws, persistence, pieces, promise, signing, snapshot, steering
 from questless import story as desk
 from questless.attribution import CauseTester, TestedCause
 from questless.bundled import find_scenario
@@ -249,6 +249,7 @@ class Simulation:
                     "post": post.id if post else None,
                     "institutions": [i.id for i in world.institutions.values() if i.founder == me],
                     "guilds": [g.id for g in world.guilds.values() if g.founder == me],
+                    "signs": p.public is not None,
                 }
             )
         return out
@@ -274,18 +275,31 @@ class Simulation:
         world that several people share, this is whoever runs it: see ``join``."""
         return self._act(None, action, args)
 
-    def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
-        if "player" in args:  # or somebody could act as another player
-            raise ActionError("an action has no argument called 'player'")
+    def _act(
+        self,
+        player: str | None,
+        action: str,
+        args: dict[str, Any],
+        signed: dict[str, str] | None = None,
+    ) -> Any:
+        for name in ("player", "signed"):  # or somebody could act as another player
+            if name in args:
+                raise ActionError(f"an action has no argument called {name!r}")
         if action in ROAD_ACTIONS:  # or goods could arrive that no town had sent
             raise ActionError(f"only the realm this town belongs to does that ({action})")
         if action in harbour.LETTERS:  # or goods could arrive that no partner had sent
             raise ActionError(f"only a partner's signed letter does that ({action})")
-        return self._apply(player, action, args)
+        return self._apply(player, action, args, signed)
 
-    def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
+    def _apply(
+        self,
+        player: str | None,
+        action: str,
+        args: dict[str, Any],
+        signed: dict[str, str] | None = None,
+    ) -> Any:
         log = self._following()
-        result = apply_action(self.world, action, player=player, **args)
+        result = apply_action(self.world, action, player=player, signed=signed, **args)
         if log is not None:
             log.observe(self.world)
         return result
@@ -797,7 +811,12 @@ class Simulation:
             "accepted": self._accepted(me),
             **({"id": self._id, "may_hold": players.job_limit(self.world, me)} if self._id else {}),
             **({"may_give": max(players.spare(self.world, me), 0)} if self._may_give() else {}),
+            **({"signing": self._signing()} if self._id else {}),
         }
+
+    def _signing(self) -> dict[str, str] | None:
+        who = self.world.players[self._id or ""]
+        return {"public": who.public, "chain": who.chain} if who.public else None
 
     def _may_give(self) -> bool:
         rules = self.world.config.players
@@ -914,6 +933,19 @@ class Seat(Simulation):
 
     def act(self, action: str, **args: Any) -> Any:
         return self._sim._act(self._player_id, action, args)
+
+    def act_signed(self, signed: dict[str, str]) -> Any:
+        """Do what this player signed (``questless.signing``): a text and its signature."""
+        try:
+            said = signing.read(signed)
+        except signing.SigningError as exc:
+            raise ActionError(str(exc)) from exc
+        return self._sim._act(self._player_id, said["action"], said["args"], signed)
+
+    def sign_with(self, public: str, fresh: str) -> str:
+        """Show the world the public half of a key. From then on nothing counts as this player's
+        unless it's signed with the secret half (docs/SHARED_WORLDS.md)."""
+        return self.act("sign_with", public=public, fresh=fresh)
 
     def events(self, since: int = 0) -> list[dict[str, Any]]:
         """What this player may know has happened: other people's trades are left out, and the

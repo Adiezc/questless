@@ -82,7 +82,8 @@ def _go_on(
         by_tick[entry["tick"]].append(entry)
     for tick in range(world.tick, until + 1):
         for entry in by_tick.get(tick, []):
-            apply_action(world, entry["action"], player=entry.get("player"), **entry["args"])
+            who, signed = entry.get("player"), entry.get("signed")
+            apply_action(world, entry["action"], player=who, signed=signed, **entry["args"])
             if watch:
                 watch(world)
         if tick < until:

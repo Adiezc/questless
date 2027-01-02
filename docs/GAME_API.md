@@ -138,6 +138,10 @@ curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", 
 - **A job** also has `taken_by`. An event about somebody's action has a `player`, and `player.joined`
   announces each new one. Other people's trades and caravans are left out of a player's events, which are
   numbered on their own.
+- **Players can sign what they do**, so that nobody can act as them, the host included: `sign_with` once, then
+  `POST /v1/actions` with `{"signed": {"text": "...", "signature": "..."}}`. The code for a browser is in
+  [SHARED_WORLDS.md](SHARED_WORLDS.md#8-signing-what-you-do). If somebody loses the key they sign with, the host sends
+  `unlock` with `who` and `why`.
 - **Keys are kept beside the save**, scrambled, in a file ending in `.keys`. Without `--save` they last until
   the server stops. After `/v1/restart` everyone joins again; stopping and starting the server keeps the keys.
 
