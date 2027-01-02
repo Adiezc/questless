@@ -118,7 +118,8 @@ def test_two_servers_trade_when_only_one_can_be_reached(files):
         assert b.get("/v1/port")[1]["post"]["harbour"]["last_heard"] >= 80
         for c in (a, b):
             w = c.server.game.sim.world
-            assert replay(w.original, w.actions, w.tick).state_hash() == w.state_hash()
+            with c.server.game.lock:  # or a letter still on its way changes the world meanwhile
+                assert replay(w.original, w.actions, w.tick).state_hash() == w.state_hash()
 
 
 def test_a_link_goes_on_after_both_servers_start_again(files):
