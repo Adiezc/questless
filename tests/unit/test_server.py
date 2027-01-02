@@ -481,6 +481,8 @@ def test_no_worlds_save_or_keys_are_served_from_the_game_folder(tmp_path):
         last = json.loads(save.read_text())
         last["format"] = last.pop("format")
         (game / "sorted.json").write_text(" " * 5000 + json.dumps({"a": "x" * 2**21, **last}))
+        padded = "{" + " " * (5 * 2**19) + save.read_text().lstrip()[1:]
+        (game / "padded.json").write_text(padded)
         found = sorted(p.name for p in game.iterdir())
         assert {"other.json", "other.json.keys", "other.json.running", "backup.bak"} <= set(found)
     (game / "level.json").write_text('{"format": "my-level/1"}')

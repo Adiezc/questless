@@ -167,10 +167,12 @@ def is_private(file: Path) -> bool:
     they hold what everybody did, or keys. A file that can't be read isn't called private."""
     try:
         with file.open("rb") as fh:
-            last = b""
+            last, started = b"", False
             while block := fh.read(1 << 20):
-                if not last.strip() and block.strip()[:1] not in (b"", b"{"):
-                    return False  # none of them starts like this, so don't read all of a film
+                if not started and (first := block.lstrip()[:1]):
+                    if first != b"{":
+                        return False  # none of them starts like this, so don't read all of a film
+                    started = True
                 last = last[-200:] + block
                 if _PRIVATE.search(last):
                     return True
