@@ -378,8 +378,8 @@ server's is different. A server that shows another one may be asking for a signa
 of the world. After a handover it is the SHA-256 of these lines: `handed over`, the old chain, the
 date (`since`), the `origin` and the `keeper`, all from the `hand_over` action. `/v1/promise` has them too.
 
-**Changing a key** is `sign_with` again with a new `fresh`, signed with the old one. **A lost key** can only be given up by whoever runs
-the world (`unlock`, with a reason), since nobody else can tell it's them. Everybody is told (`player.unlocked`),
+**Changing a key** is `sign_with` again with a new `fresh`, signed with the old one. **A lost key** can only be given
+up by whoever runs the world (`unlock`, with a reason), since nobody else can tell it's them. Everybody is told (`player.unlocked`),
 and it stays in the history, because from there on the host could act for them again. So a host can still turn
 signing off, but not in secret.
 
@@ -387,8 +387,8 @@ signing off, but not in secret.
 
 - It doesn't make a host pass anything on. They can ignore what you sent, or hold it back until the day ends. They can
   also say it was refused and use it later that day. If you then sign something else, they can pick which of the two
-  counts. So sign again only what you'd still want.
-  They still decide when days pass and what the world's troubles are, within the world's own rules.
+  counts, so sign again only what you'd still want. The host also still decides when days pass and what the world's
+  troubles are, within the world's own rules.
 - The host still records things about you, such as that you took a copy, or that you run the world now.
 - Until a handover, a copy takes the same signatures as the original. A world without a `[promise]` has no handovers.
   In the same way somebody can make another world with the same name, give somebody your id, and show it what you signed
