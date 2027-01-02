@@ -302,7 +302,10 @@ class Place:
         if not isinstance(said["player"], str) or not self.shared:
             raise _bad("only players in a shared world sign what they do")
         self.hub.check_player(said["player"])
-        return self.act(said["action"], said["args"], said["player"], signed)
+        return self._signed(said["player"], said["action"], said["args"], signed)
+
+    def _signed(self, who: str, action: str, args: Any, signed: dict[str, str]) -> dict[str, Any]:
+        return self.act(action, args, who, signed)
 
     def act(
         self, action: Any, args: Any, who: str | None = None, signed: dict[str, str] | None = None
@@ -1128,7 +1131,9 @@ class RealmGame(Game):
                 ],
             }
 
-    def travel(self, who: str | None, body: dict[str, Any]) -> dict[str, Any]:
+    def travel(
+        self, who: str | None, body: dict[str, Any], signed: dict[str, str] | None = None
+    ) -> dict[str, Any]:
         unknown = sorted(set(body) - {"to", "goods", "coin"})
         if unknown or "to" not in body:
             raise _bad("this takes: to (a town's id), and if you like goods and coin")
@@ -1137,7 +1142,7 @@ class RealmGame(Game):
                 raise _bad(_SAY_WHO)
             try:
                 arrives = self.realm.travel(
-                    body["to"], body.get("goods"), body.get("coin"), player=who
+                    body["to"], body.get("goods"), body.get("coin"), player=who, signed=signed
                 )
             except ActionError as exc:
                 raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
@@ -1146,6 +1151,50 @@ class RealmGame(Game):
                 self.active[who] = self.now()
                 self.ready.discard(who)
             return {"arrives": arrives, "day": self.day, "journey": self.realm.player(who)}
+
+    def _signed(self, who: str, action: str, args: Any, signed: dict[str, str]) -> dict[str, Any]:
+        if action == "travel":
+            return self.travel(who, args, signed)
+        if action == "sign_with":
+            return self.for_all(who, action, args, signed)
+        return self.place(who).act(action, args, who, signed)
+
+    def for_all(
+        self, who: str | None, action: str, args: Any, signed: dict[str, str] | None = None
+    ) -> dict[str, Any]:
+        """What counts in every town: a player's key to sign with, and giving it up."""
+        if not isinstance(args, dict):
+            raise _bad("args must be an object")
+        _check_args(ACTIONS[action], args)
+        if who is None and action == "sign_with" and self.shared:
+            raise _bad(_SAY_WHO)
+        with self.lock:
+            result = None
+            try:
+                if who is None:
+                    if action == "sign_with":
+                        raise ActionError(
+                            "this world has one player, so nobody else can act as them"
+                        )
+                    result = self.realm.act(action, **args)
+                elif action == "unlock":
+                    raise _host_only("give up somebody's key")
+                elif signed is not None:
+                    result = self.realm.seat(who).act_signed(signed)
+                else:
+                    self.realm.seat(who).sign_with(**args)
+            except ActionError as exc:
+                raise ApiError(HTTPStatus.CONFLICT, "not_allowed", str(exc)) from None
+            self._changed()
+            if who is not None:
+                self.active[who] = self.now()
+                self.ready.discard(who)
+            return {
+                "result": result,
+                "day": self.day,
+                "player": None if who is None else self.realm.player(who),
+                **({"saved": False} if self.unsaved else {}),
+            }
 
     def check_player(self, player_id: str) -> None:
         self.realm.seat(player_id)
@@ -1310,6 +1359,14 @@ def _route(
             pass
         case _:
             raise _no_such(target)
+    if (method, path) == ("POST", ["v1", "actions"]):
+        if "signed" in body:
+            if len(body) > 1:
+                raise _bad("signed: it says everything, so send nothing beside it")
+            return game.act_signed(body["signed"], who)
+        action = body.get("action")
+        if isinstance(game, RealmGame) and action in ("sign_with", "unlock"):
+            return game.for_all(who, action, body.get("args", {}))
     place = game.place(who, query.get("town", [None])[-1])
     match [method, *path]:
         case ["GET", "v1", "world"]:
@@ -1337,10 +1394,6 @@ def _route(
         case ["GET", "v1", "quote"]:
             return place.quote(query.get("good", [""])[-1], number("qty", 1))
         case ["POST", "v1", "actions"]:
-            if "signed" in body:
-                if len(body) > 1:
-                    raise _bad("signed: it says everything, so send nothing beside it")
-                return place.act_signed(body["signed"], who)
             return place.act(body.get("action"), body.get("args", {}), who)
     raise _no_such(target)
 

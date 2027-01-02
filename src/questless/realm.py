@@ -31,7 +31,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from questless import __version__, persistence, promise, snapshot, steering
+from questless import __version__, persistence, promise, signing, snapshot, steering
 from questless import wilds as wild_lands
 from questless.api import Seat, Simulation, UnknownIdError
 from questless.bundled import find_realm
@@ -66,7 +66,7 @@ from questless.contracts.model import Contract
 from questless.contracts.provenance import Evidence
 from questless.events import PRIVATE, promise_news
 from questless.persistence import ReplayMismatch
-from questless.player import IN_A_NAME, ActionError
+from questless.player import IN_A_NAME, ActionError, check_name, give_up
 from questless.promise import PromiseConfig, Standing
 from questless.sim import players, quiet
 from questless.sim.alloc import split
@@ -594,6 +594,9 @@ class TownSeat(_NoWhatIf, Seat):
             raise AttributeError(name)
         return self._sim.world
 
+    def _signer(self, player_id: str) -> signing.Signs:
+        return self._sim._signer(player_id)
+
 
 class Town(_NoWhatIf, Simulation):
     """One town of a realm. It has a simulation's methods, except that only the realm moves time
@@ -645,12 +648,12 @@ class Town(_NoWhatIf, Simulation):
         args: dict[str, Any],
         signed: dict[str, str] | None = None,
     ) -> Any:
-        if signed is not None or action == "sign_with":
-            raise ActionError("players can't sign what they do in a world of several towns yet")
         if self.realm.moving:  # votes and dice acting by themselves; a replay does them again
             return super()._act(player, action, args)
         if action == "join":
             raise ActionError("players join the whole realm: realm.join(player_id)")
+        if player is None:
+            check_name(self.realm.people, action, args)
         who = player
         shared = self.realm.shared
         if shared and who is None and action in IN_A_NAME and isinstance(args.get("by"), str):
@@ -664,9 +667,13 @@ class Town(_NoWhatIf, Simulation):
         if player is not None:
             entry["player"] = player
         kept = json.loads(json.dumps(entry))  # the log must not change if the caller's table does
+        self.realm._check_signed(player, action, args, signed)
         result = super()._act(player, action, args)
-        self.realm.actions.append(kept)
+        self.realm._note(kept, signed)
         return result
+
+    def _signer(self, player_id: str) -> signing.Signs:
+        return self.realm.people[player_id]  # the same in every town
 
     def _apply(
         self,
@@ -720,6 +727,8 @@ class Person:
     trip: Shipment | None = None
     standing: dict[str, Any] = field(default_factory=dict)  # their right to jobs, on the road
     told: int = 0  # jobs that ran out while they were away and that they have paid for
+    public: str | None = None  # the key they sign with, in every town (questless.signing)
+    chain: str = ""
 
 
 class PlayerInRealm:
@@ -747,6 +756,27 @@ class PlayerInRealm:
         self, to: str, goods: Mapping[str, int] | None = None, coin: int | None = None
     ) -> int:
         return self._realm.travel(to, goods, coin, player=self.id)
+
+    def sign_with(self, public: str, fresh: str) -> None:
+        """Show the realm the public half of a key. From then on nothing counts as theirs, in any
+        town or on the way, unless it's signed with the secret half (docs/SHARED_WORLDS.md)."""
+        self._realm._sign_with(self.id, {"public": public, "fresh": fresh})
+
+    def act_signed(self, signed: dict[str, str]) -> Any:
+        """Do what this player signed, where they are. ``travel`` and ``sign_with`` are signed like
+        any other action."""
+        try:
+            said = signing.read(signed)
+        except signing.SigningError as exc:
+            raise ActionError(str(exc)) from exc
+        action, args = said["action"], said["args"]
+        if action == "sign_with":
+            return self._realm._sign_with(self.id, args, signed)
+        if action == "travel":
+            if "to" not in args or set(args) - {"to", "goods", "coin"}:
+                raise ActionError("travel takes: to, and if you like goods and coin")
+            return self._realm.travel(**args, player=self.id, signed=signed)
+        return self.town().act_signed(signed)
 
     def player(self) -> dict[str, Any]:
         return self._realm.player(self.id)
@@ -946,8 +976,14 @@ class Realm:
     def act(self, action: str, **args: Any) -> Any:
         """What whoever runs the realm does for all of it, to keep its ``[promise]``: ``check_in``,
         ``announce_end``, ``call_off_end``, ``hand_over`` and ``copy_taken``, with the same
-        arguments as in one world. Anything else is done in a town:
-        ``realm.town(town_id).act(...)``."""
+        arguments as in one world. So is ``unlock``, for a player who lost the key they sign with.
+        Anything else is done in a town: ``realm.town(town_id).act(...)``."""
+        if action == "unlock":
+            if set(args) != {"who", "why"}:
+                raise ActionError("unlock takes: who and why")
+            give_up(self.people, args["who"], args["why"])
+            self._note({"tick": self.day, "action": action, "args": args})
+            return args["who"]
         if action not in promise.ACTIONS:
             raise ActionError(f"{action!r} is done in a town: realm.town(town_id)")
         entry = {"tick": self.day, "action": action, "args": args}
@@ -965,6 +1001,10 @@ class Realm:
                 self.news.append(News(about, None, 0))
         if action == "hand_over":
             assert self.config.promise is not None  # or that would have been refused
+            keeper = self.standing.keepers[-1]
+            for p in self.people.values():
+                if p.public is not None:  # what's signed for a copy is no good in the original
+                    p.chain = signing.after_handover(p.chain, result, keeper.since, keeper.origin)
             passes = {"to": self.config.promise.power_passes_to, "keeper": result}
             for town in self._awake().values():  # one with votes never sleeps
                 if town.world.config.steering is not None:
@@ -1053,6 +1093,7 @@ class Realm:
         coin: int | None = None,
         *,
         player: str | None = None,
+        signed: dict[str, str] | None = None,
     ) -> int:
         """The player sets off by road for the town ``to``, with ``goods`` and with ``coin`` (all
         they have unless you say). The rest stays theirs in the town they leave, and so do the jobs
@@ -1091,6 +1132,7 @@ class Realm:
             raise ActionError(f"can't take {coin!r} coin: you have {purse}")
         load = dict(sorted(load.items()))
         args = {"to": to, "goods": dict(load), "coin": coin}
+        self._check_signed(player, "travel", args, signed)
         if taken := purse if coin is None else coin:
             load[str(Asset.COIN)] = taken
         who = {} if player is None else {"who": player}
@@ -1102,8 +1144,57 @@ class Realm:
         if player is not None:
             person.standing = players.standing(here.world.players[player])
             entry["player"] = player
-        self.actions.append(entry)
+        self._note(entry, signed)
         return arrives
+
+    # --- signing (questless.signing) ------------------------------------------------------------
+
+    def _sign_with(
+        self, player: str | None, args: dict[str, Any], signed: dict[str, str] | None = None
+    ) -> None:
+        if player is None:
+            raise ActionError("this world has one player, so nobody else can act as them")
+        if set(args) != {"public", "fresh"}:
+            raise ActionError("sign_with takes: public and fresh")
+        person = self._person(player)
+        self._check_signed(player, "sign_with", args, signed)
+        try:
+            signing.begin(person, self.config.name, player, **args, log=self.actions)
+        except signing.SigningError as exc:
+            raise ActionError(str(exc)) from exc
+        entry = {"tick": self.day, "action": "sign_with", "args": dict(args), "player": player}
+        self._note(entry, signed)
+
+    def _check_signed(
+        self, player: str | None, action: str, args: dict[str, Any], signed: Any
+    ) -> None:
+        """A town knows nothing of signatures: a player has one key for all of them."""
+        if player is None:
+            if signed is not None:
+                raise ActionError("only a player signs what they do")
+            return
+        try:
+            if signed is not None and action == "travel":  # written out as the log has it
+                said = signing.read(signed)["args"]
+                goods = {} if said.get("goods") is None else said["goods"]
+                if signing.same({"to": None, "coin": None, **said, "goods": goods}, args):
+                    args = said
+            signing.require(
+                self._person(player), player, self.day, action, args, signed, action in IN_A_NAME
+            )
+        except signing.SigningError as exc:
+            raise ActionError(str(exc)) from exc
+
+    def _note(self, entry: dict[str, Any], signed: dict[str, str] | None = None) -> None:
+        """Write down what was done, and tell everybody if it was about signing."""
+        if signed is not None:
+            entry["signed"] = dict(signed)
+            self.people[entry["player"]].chain = signing.next_link(signed["text"])
+        self.actions.append(entry)
+        if self.news is not None and (heard := signing.news(entry)):
+            type_, who, text, data = heard
+            about = {"day": self.day, "type": type_, "subject": who, "text": text, "data": data}
+            self.news.append(News({**about, "player": who}, None, 0))
 
     def _arrive(self) -> None:
         """Whoever is due comes into town, and each town hears what became of the jobs that people
@@ -1628,7 +1719,11 @@ class Realm:
             "with_you": dict(trip.load) if trip else owns.pop(person.here or "", {}),
             "elsewhere": {t: held for t, held in owns.items() if held},
             **({"to": trip.to, "arrives": trip.arrives} if trip else {}),
+            **({"signing": self._signing(person)} if player is not None else {}),
         }
+
+    def _signing(self, person: Person) -> dict[str, str] | None:
+        return {"public": person.public, "chain": person.chain} if person.public else None
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -1674,7 +1769,12 @@ class Realm:
                 "people": [
                     [name, p.here, _on_road(p.trip) if p.trip else None, p.standing, p.told]
                     for name, p in self.people.items()
-                ]
+                ],
+                **(
+                    {"sign": [[n, p.public, p.chain] for n, p in signing_]}
+                    if (signing_ := [x for x in self.people.items() if x[1].public])
+                    else {}
+                ),
             }
         return {
             **({"here": self.here} if self.here != self.config.start else {}),
@@ -1805,14 +1905,17 @@ class Realm:
         for day in range(self.day, until + 1):
             for entry in by_day[day]:
                 action, args, player = entry["action"], entry["args"], entry.get("player")
+                signed = entry.get("signed")
                 if action == "travel":
-                    self.travel(**args, player=player)
+                    self.travel(**args, player=player, signed=signed)
+                elif action == "sign_with":
+                    self._sign_with(player, args, signed)
                 elif action == "join":
                     self.join(**args)
                 elif "town" not in entry:
                     self.act(action, **args)
                 else:
-                    self.town(entry["town"])._act(player, action, args)
+                    self.town(entry["town"])._act(player, action, args, signed)
             if day < until:
                 self.step()
 

@@ -161,6 +161,9 @@ Each town follows the rules of a [shared world](SHARED_WORLDS.md). What is diffe
 - A post goes back to the deputy after `idle_post_days` away, as usual. Coming into town counts as being there.
 - A seat only opens towns the player has been to.
 - Whoever runs the realm isn't in any town, and can act in all of them.
+- A player who [signs what they do](SHARED_WORLDS.md#8-signing-what-you-do) has one key for every town and the road:
+  `ada.sign_with(...)`, then `ada.act_signed(...)` for anything they do, `travel` included. `realm.act("unlock", who="ada",
+  why="...")` is for a lost key.
 
 ### Over HTTP
 

@@ -383,6 +383,11 @@ up by whoever runs the world (`unlock`, with a reason), since nobody else can te
 and it stays in the history, because from there on the host could act for them again. So a host can still turn
 signing off, but not in secret.
 
+**In a world of several towns** one key counts in all of them and on the road. Setting off is signed as the action
+`travel`, with the same `to`, `goods` and `coin` as `POST /v1/travel`, and sent to `/v1/actions` like the rest. The
+`world` for the first chain is the `name` in `/v1/realm`, not the town's, and `signing` is also in the `journey` there, so a
+player on the road can sign too. An action counts in the town the player is in.
+
 **What it doesn't do:**
 
 - It doesn't make a host pass anything on. They can ignore what you sent, or hold it back until the day ends. They can
@@ -396,7 +401,6 @@ signing off, but not in secret.
 - It can't stop a host from starting again from an old save, or from a history in which you never signed. Write
   down [seals](OUTLIVING.md) for that.
 - A game that holds the secret half for its players, or serves the page that makes it, could still misuse it.
-- Not in worlds of several towns yet.
 
 Checking a signature takes about 3 ms, so opening a save in full takes 5 minutes more for every 100,000 signed
 actions. The copy in section 7 skips those before it. In Python, `questless.signing` makes and checks signatures
