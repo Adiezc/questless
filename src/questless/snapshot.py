@@ -28,19 +28,22 @@ import random
 import sys
 import zlib
 from collections import Counter, deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import copy
 from dataclasses import is_dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from questless.config import to_dict
 from questless.events import EventLog
 from questless.sim.ids import Id
 
 if TYPE_CHECKING:
+    from questless.realm import Realm
     from questless.sim.world import World
+
+Found = TypeVar("Found")
 
 FORMAT = "questless-snapshot/1"
 _PLAIN = {
@@ -58,6 +61,7 @@ _WITH_STATE = (
     "questless.events",
     "questless.promise",
     "questless.quests",
+    "questless.realm",
     "questless.sim.",
     "questless.steering",
     "questless.story",
@@ -73,15 +77,20 @@ def write(save: Path, world: World, log: EventLog) -> None:
     """Keep ``world`` and its events beside ``save``. A crash part-way leaves the last one."""
     bare = copy(world)
     bare.actions = []  # the save has them
-    body = zlib.compress(_pickled((bare, log)), 1)
+    write_state(save, (bare, log), to_dict(world.original), world)
+
+
+def write_state(save: Path, state: Any, rules: dict[str, Any], of: World | Realm) -> None:
+    """Keep ``state`` beside ``save``, with what tells ``read_state`` whether it fits."""
+    body = pack(state)
     header = {
         "format": FORMAT,
         "code": _CODE,
-        "scenario": _digest(to_dict(world.original)),
-        "tick": world.tick,
-        "actions": len(world.actions),
-        "actions_digest": _digest(world.actions),
-        "state_hash": world.state_hash(),
+        "scenario": _digest(rules),
+        "tick": of.tick,
+        "actions": len(of.actions),
+        "actions_digest": _digest(of.actions),
+        "state_hash": of.state_hash(),
         "body": hashlib.sha256(body).hexdigest(),
     }
     path = beside(save)
@@ -93,6 +102,25 @@ def write(save: Path, world: World, log: EventLog) -> None:
 def read(save: Path, data: dict[str, Any]) -> tuple[World, EventLog] | None:
     """The world on the day of the snapshot beside ``save``, whose contents are ``data``, or
     ``None`` if there is none that fits."""
+
+    def build(state: Any, actions: list[dict[str, Any]]) -> tuple[World, tuple[World, EventLog]]:
+        world, log = state
+        world.actions = actions
+        if not log.in_step(world):
+            raise ValueError("the events are of another day")
+        return world, (world, log)
+
+    return read_state(save, data, data.get("scenario"), build)
+
+
+def read_state(
+    save: Path,
+    data: dict[str, Any],
+    rules: Any,
+    build: Callable[[Any, list[dict[str, Any]]], tuple[World | Realm, Found]],
+) -> Found | None:
+    """What ``build`` makes of the state beside ``save`` and the actions until then. It returns the
+    world too, which must have the hash that was written down."""
     try:
         first, body = beside(save).read_bytes().split(b"\n", 1)
         header = json.loads(first)
@@ -102,22 +130,21 @@ def read(save: Path, data: dict[str, Any]) -> tuple[World, EventLog] | None:
             header["format"] != FORMAT
             or header["code"] != _CODE
             or header["body"] != hashlib.sha256(body).hexdigest()
-            or header["scenario"] != _digest(data["scenario"])
+            or header["scenario"] != _digest(rules)
             or header["tick"] > data["tick"]
             or len(actions) != done
             or header["actions_digest"] != _digest(actions)
         ):
             return None
-        world, log = _unpickled(zlib.decompress(body))
-        world.actions = actions
-        same = world.state_hash() == header["state_hash"] and log.in_step(world)
+        world, found = build(unpack(body), actions)
+        same = world.state_hash() == header["state_hash"]
     except Exception:  # whatever is wrong with it, the save can still be replayed
         return None
-    return (world, log) if same else None
+    return found if same else None
 
 
 def pack(state: Any) -> bytes:
-    """Part of a running world, out of the way. It never leaves the computer's memory."""
+    """Part of a running world as bytes, to keep out of the way or beside a save."""
     return zlib.compress(_pickled(state), 1)
 
 

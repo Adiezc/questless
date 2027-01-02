@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Realms open fast too. `questless serve` keeps a copy of a realm beside its save, as it does for one world, and
+  `Realm.save(path, quick=True)` and `Realm.load(path, quick=True)` do so in Python.
+- `Realm.work_ahead()` gets towns of the wilds ready before somebody is near, and `questless serve` calls it, so setting
+  off for a new place takes about one second in an old realm instead of four to six. Results are unchanged.
 - Towns that sleep. With `asleep` in a realm's `[quiet]` table, a town that nobody has been near for that many days stops,
   takes 60 to 100 KB and no time, and lives the days it missed when somebody comes back. `Realm.asleep` lists them.
   Existing state hashes are unchanged. Guide: [docs/REALMS.md](docs/REALMS.md#sleeping-towns).

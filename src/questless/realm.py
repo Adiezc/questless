@@ -24,7 +24,7 @@ import hashlib
 import json
 import os
 import re
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
@@ -73,7 +73,7 @@ from questless.sim.alloc import split
 from questless.sim.entities import PLAYER, TOWN, trader_account
 from questless.sim.ledger import Asset, ConservationError
 from questless.sim.market import asks, in_yards
-from questless.sim.world import build_world
+from questless.sim.world import World, build_world
 from questless.wilds import KindConfig, WildsConfig
 
 FORMAT = "questless-realm/1"
@@ -600,10 +600,18 @@ class Town(_NoWhatIf, Simulation):
     and saves. A player acts in the town where they are. In a realm that several share, whoever
     runs it can act in any town."""
 
-    def __init__(self, realm: Realm, town_id: str, config: ScenarioConfig) -> None:
-        super().__init__(build_world(config))
+    def __init__(self, realm: Realm, town_id: str, world: World) -> None:
+        super().__init__(world)
         self.realm, self.id = realm, town_id
         self._packed: bytes | None = None  # the world and its events, while the town sleeps
+
+    @classmethod
+    def asleep(cls, realm: Realm, town_id: str, packed: bytes) -> Town:
+        """A sleeping town from what was kept of it."""
+        town = cls.__new__(cls)
+        town.realm, town.id, town._packed = realm, town_id, packed
+        town.put_away()
+        return town
 
     def pack(self) -> None:
         """Keep the town as a small block of bytes. Whoever reads it gets it unpacked."""
@@ -760,6 +768,7 @@ class Realm:
     news: list[News] | None = field(default=None, init=False)  # once somebody follows it
     _told: dict[str, int] = field(default_factory=dict, init=False)  # events heard, by town
     _seen: dict[str, tuple[int, list[News]]] = field(default_factory=dict, init=False)
+    _drafts: dict[str, Simulation] = field(default_factory=dict, init=False)  # ``work_ahead``
     _making: str | None = field(default=None, init=False)  # the town whose past is under way
     _opened: set[str] = field(default_factory=set, init=False)  # sleeping, but unpacked to read
     _roads: dict[str, list[RouteConfig]] = field(default_factory=dict, init=False)  # by town
@@ -776,16 +785,19 @@ class Realm:
 
     def _new_town(self, town_id: str) -> Town:
         """A town as it is on day 0."""
+        return Town(self, town_id, build_world(self._local(town_id)))
+
+    def _local(self, town_id: str) -> ScenarioConfig:
+        """A town's own rules, with what the realm adds."""
         start, rules = self.config.start, self.config.players
         wallet = self.config.towns[start].player_wallet
-        local = dataclasses.replace(
+        return dataclasses.replace(
             self.config.towns[town_id],
             traders={r.id: self.config.trade.coin for r in self._routes_of(town_id)},
             player_wallet=wallet if rules is not None or town_id == start else 0,
             players=rules,
             newcomers=town_id == start,
         )
-        return Town(self, town_id, local)
 
     @classmethod
     def from_file(cls, realm: str | Path | RealmConfig, *, seed: int | None = None) -> Realm:
@@ -876,6 +888,13 @@ class Realm:
         if self.day or self.actions:
             past = Realm.from_save(self.to_save(), follow=True)
             self.news, self._told, self._seen = past.news, past._told, {}
+            for town_id, town in self.towns.items():  # and each town's own, which are the same
+                if town_id in self.asleep:
+                    town._packed = past.towns[town_id]._packed
+                    town.put_away()
+                else:
+                    town._log = past.towns[town_id]._log
+            self._opened.clear()
             return
         self.news = []
         for town in self.towns.values():
@@ -1109,21 +1128,67 @@ class Realm:
         """Make a town of the wilds that somebody is near for the first time, with the past it had
         on its own: no wagon came, because nobody had been to the towns around it. It follows from
         the town's seed and the day alone, whatever else happened in the realm."""
-        rules = self.config.quiet
-        assert rules is not None  # or the realm wouldn't have been read
-        self.towns[town_id] = town = self._new_town(town_id)
-        world = town.world
+        past = self._drafts.pop(town_id, None) or self._day_0(town_id)
+        self._live(past, self.day, self.day)
+        self.towns[town_id] = town = Town(self, town_id, past.world)
+        town._log = past._log
         self._making = town_id
-        while town.day < self.day:
-            Simulation.step(town)
-            left = self.day - town.day
-            if world.quiet is not None:
-                if left <= SETTLED:
-                    town._apply(None, "wake", {})
-            elif town.day >= rules.after and left > SETTLED and quiet.why_not(world) is None:
-                town._apply(None, "fall_quiet", {})
         self._heard(town)
         self._making = None
+
+    def _day_0(self, town_id: str) -> Simulation:
+        sim = Simulation(build_world(self._local(town_id)))
+        if self.news is not None:
+            sim._events()  # keep them from the start
+        return sim
+
+    def _live(self, past: Simulation, upto: int, seen: int | None = None) -> None:
+        """Live the past of a town on its own up to a day. ``seen`` is the day somebody gets near,
+        or ``None`` if that is still more than ``SETTLED`` days after ``upto``."""
+        rules = self.config.quiet
+        assert rules is not None  # or the realm wouldn't have been read
+        world = past.world
+        while past.day < upto:
+            soon = seen is not None and seen - past.day <= SETTLED
+            if world.quiet is not None:
+                if soon:
+                    past._apply(None, "wake", {})
+            elif past.day >= rules.after and not soon and quiet.why_not(world) is None:
+                past._apply(None, "fall_quiet", {})
+            past.step()
+
+    def work_ahead(self, days: int = 5) -> bool:
+        """Live ``days`` more of the past of a town of the wilds that a player could soon get near,
+        so that setting off takes less time. It changes nothing that anybody can see, and may be
+        called or not. Returns whether there was something to do."""
+        rules, upto = self.config.quiet, self.day - SETTLED
+        if rules is None or not self.config.wilds or upto <= 0:
+            return False
+        seen = self._around(rules.near)
+        next_ = {r.other(t) for t in seen for r in self._routes_of(t)} - self.towns.keys()
+        for town_id in self._drafts.keys() - next_:  # the players went another way
+            del self._drafts[town_id]
+        for town_id in sorted(next_):
+            past = self._drafts.get(town_id)
+            if past is None:
+                past = self._drafts[town_id] = self._day_0(town_id)
+            if past.day < upto:
+                self._live(past, min(past.day + days, upto))
+                return True
+        return False
+
+    def _around(self, near: int) -> set[str]:
+        """The towns within ``near`` roads of a player, or of where one is going."""
+        found = {
+            t for p in self.people.values() for t in (p.here, p.trip.to if p.trip else None) if t
+        }
+        edge = found
+        for _ in range(near):
+            edge = {r.other(t) for t in edge for r in self._routes_of(t)} - found
+            if not edge:
+                break
+            found = found | edge
+        return found
 
     def _awake(self) -> dict[str, Town]:
         return {t: town for t, town in self.towns.items() if t not in self.asleep}
@@ -1175,15 +1240,7 @@ class Realm:
         rules = self.config.quiet
         if rules is None:
             return []
-        busy = {
-            t for p in self.people.values() for t in (p.here, p.trip.to if p.trip else None) if t
-        }
-        edge = busy
-        for _ in range(rules.near):
-            edge = {r.other(t) for t in edge for r in self._routes_of(t)} - busy
-            if not edge:
-                break
-            busy |= edge
+        busy = self._around(rules.near)
         # A town in full keeps its neighbours from sleeping, or its trade would stop.
         full = busy | {t for t, town in self._awake().items() if town.world.quiet is None}
         beside = {r.other(t) for t in full for r in self._routes_of(t)} | busy
@@ -1630,52 +1687,122 @@ class Realm:
             "state_hash": self.state_hash(),
         }
 
-    def save(self, path: str | Path) -> Path:
+    def save(self, path: str | Path, *, quick: bool = False) -> Path:
         """One file with the realm's rules and what the player did. A crash part-way leaves the
-        last good one."""
+        last good one. ``quick`` also leaves a copy of the realm beside it, ending in
+        ``.snapshot``, for ``load(path, quick=True)``."""
         path = Path(os.path.realpath(path))
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_name(path.name + ".part")
         part.write_text(json.dumps(self.to_save(), indent=2) + "\n")
         os.replace(part, path)
+        if quick:
+            self.save_snapshot(path)
         return path
 
+    def save_snapshot(self, path: str | Path) -> None:
+        """Leave a copy of the realm as it is now beside the save at ``path``, for
+        ``load(path, quick=True)``."""
+        self.follow()
+        journals = {t: town.world.ledger.journal for t, town in self._awake().items()}
+        state = {
+            "awake": {t: (town.world, town._log) for t, town in self._awake().items()},
+            "asleep": {t: (a, self.towns[t]._packed) for t, a in self.asleep.items()},
+            "towns": list(self.towns),
+            **{name: getattr(self, name) for name in _KEPT},
+        }
+        try:
+            for town in self._awake().values():  # most of the size, and no rule reads them
+                town.world.ledger.journal = deque(maxlen=town.world.ledger.journal.maxlen)
+            snapshot.write_state(Path(path), state, realm_dict(self.config), self)
+        finally:
+            for town_id, journal in journals.items():
+                self.towns[town_id].world.ledger.journal = journal
+
     @classmethod
-    def load(cls, path: str | Path) -> Realm:
-        """The realm in a save, with whatever its running file has added since."""
-        return cls.from_save(persistence.read_save(Path(path)))
+    def _from_snapshot(cls, path: Path, data: dict[str, Any]) -> Realm | None:
+        """The realm on the day of the copy beside its save, or ``None`` if none fits."""
+
+        def build(state: Any, actions: list[dict[str, Any]]) -> tuple[Realm, Realm]:
+            realm = cls(parse_realm(data["realm"]))
+            for name in _KEPT:
+                setattr(realm, name, state[name])
+            realm.actions = actions
+            realm.towns = {}
+            for town_id in state["towns"]:
+                if town_id in state["awake"]:
+                    world, log = state["awake"][town_id]
+                    realm.towns[town_id] = town = Town(realm, town_id, world)
+                    town._log = log
+                    if log is not None and not log.in_step(world):
+                        raise ValueError("the events are of another day")
+                else:
+                    realm.asleep[town_id], packed = state["asleep"][town_id]
+                    realm.towns[town_id] = Town.asleep(realm, town_id, packed)
+            realm.check()
+            return realm, realm
+
+        return snapshot.read_state(path, data, data.get("realm"), build)
+
+    @classmethod
+    def load(cls, path: str | Path, *, quick: bool = False) -> Realm:
+        """The realm in a save, with whatever its running file has added since. ``quick`` starts
+        from the copy that ``save_snapshot`` left beside it, if it fits: fast for an old realm, but
+        whoever could write that file is trusted."""
+        data = persistence.read_save(Path(path))
+        realm = cls._from_snapshot(Path(path), data) if quick and _is_save(data) else None
+        if realm is not None:
+            try:
+                realm._go_on(data["actions"][len(realm.actions) :], data["tick"])
+            except Exception:  # noqa: BLE001 (the full replay says what is wrong, if anything is)
+                return cls.from_save(data, follow=quick)
+            if realm.state_hash() == data["state_hash"]:
+                return realm
+        return cls.from_save(data, follow=quick)
 
     @classmethod
     def from_save(cls, data: dict[str, Any], *, follow: bool = False) -> Realm:
         """Play the realm again from its rules and actions, and check that it ends the same.
         ``follow`` keeps its events on the way (``events``)."""
-        if not isinstance(data, dict) or data.get("format") != FORMAT:
+        if not _is_save(data):
             raise ValueError(f"not a {FORMAT} file")
         realm = cls(parse_realm(data["realm"]))
         if follow:
             realm.follow()
-        by_day: dict[int, list[dict[str, Any]]] = defaultdict(list)
-        for entry in data["actions"]:
-            by_day[entry["tick"]].append(entry)
-        for day in range(data["tick"] + 1):
-            for entry in by_day[day]:
-                action, args, player = entry["action"], entry["args"], entry.get("player")
-                if action == "travel":
-                    realm.travel(**args, player=player)
-                elif action == "join":
-                    realm.join(**args)
-                elif "town" not in entry:
-                    realm.act(action, **args)
-                else:
-                    realm.town(entry["town"])._act(player, action, args)
-            if day < data["tick"]:
-                realm.step()
+        realm._go_on(data["actions"], data["tick"])
         if realm.state_hash() != data["state_hash"]:
             raise ReplayMismatch(
                 "replay did not reproduce the saved realm (saved with questless "
                 f"{data.get('questless_version')}, running {__version__})"
             )
         return realm
+
+    def _go_on(self, actions: list[dict[str, Any]], until: int) -> None:
+        """Do ``actions``, each on its day, and step to the day ``until``."""
+        by_day: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for entry in actions:
+            by_day[entry["tick"]].append(entry)
+        for day in range(self.day, until + 1):
+            for entry in by_day[day]:
+                action, args, player = entry["action"], entry["args"], entry.get("player")
+                if action == "travel":
+                    self.travel(**args, player=player)
+                elif action == "join":
+                    self.join(**args)
+                elif "town" not in entry:
+                    self.act(action, **args)
+                else:
+                    self.town(entry["town"])._act(player, action, args)
+            if day < until:
+                self.step()
+
+
+# What a copy of a realm holds besides its towns. The save has the rules and the actions.
+_KEPT = ("day", "on_the_road", "shipments", "people", "near", "slept", "standing", "news", "_told")
+
+
+def _is_save(data: Any) -> bool:
+    return isinstance(data, dict) and data.get("format") == FORMAT
 
 
 def _on_road(s: Shipment) -> list[Any]:
