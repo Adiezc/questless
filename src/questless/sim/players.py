@@ -46,6 +46,10 @@ class Player:
     away: bool = False  # in another town, or on the road
     elsewhere: int = 0  # jobs they hold in other towns, as this one last heard
     ran_out: int = 0  # jobs from here that ever ran out while they were away
+    # For somebody who signs what they do (questless.signing): their public key, and what the next
+    # thing they sign has to name.
+    public: str | None = None
+    chain: str = ""
 
 
 def account(player_id: str) -> str:
@@ -185,6 +189,11 @@ def state(world: World) -> dict[str, Any]:
         **(
             {"apart": [[p.id, p.away, p.elsewhere, p.ran_out] for p in world.players.values()]}
             if world.config.traders is not None
+            else {}
+        ),
+        **(
+            {"sign": [[p.id, p.public, p.chain] for p in signing]}
+            if (signing := [p for p in world.players.values() if p.public])
             else {}
         ),
         "took": {c.id: c.accepted_by for c in world.contracts.contracts.values() if c.accepted_by},

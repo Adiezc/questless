@@ -67,6 +67,10 @@ day 0, so give a surprise crisis a neutral credit name.
 
 `POST /v1/actions` with `{"action": ..., "args": {...}}`. The answer has the action's `result`, the
 `day` and the `player` afterwards.
+If the server can't write its save, because the disk is full for example, the answer also has `"saved": false`, and
+so does `/v1/step`. The action counts, but it would be lost if the computer went down now. The server tries again at the
+next change and when it stops. `saved` in `/v1/world` and `/v1/realm` says how it stands at any time (`null` without
+`--save`), so a game can warn its players.
 
 | Action | Arguments | Result |
 |---|---|---|
@@ -138,6 +142,10 @@ curl -X POST -H "$J" -H "$H" -d '{"id": "ada"}' $W/players      # {"id": "ada", 
 - **A job** also has `taken_by`. An event about somebody's action has a `player`, and `player.joined`
   announces each new one. Other people's trades and caravans are left out of a player's events, which are
   numbered on their own.
+- **Players can sign what they do**, so that nobody can act as them, the host included: `sign_with` once, then
+  `POST /v1/actions` with `{"signed": {"text": "...", "signature": "..."}}`. The code for a browser is in
+  [SHARED_WORLDS.md](SHARED_WORLDS.md#8-signing-what-you-do). If somebody loses the key they sign with, the host sends
+  `unlock` with `who` and `why`.
 - **Keys are kept beside the save**, scrambled, in a file ending in `.keys`. Without `--save` they last until
   the server stops. After `/v1/restart` everyone joins again; stopping and starting the server keeps the keys.
 
@@ -248,7 +256,7 @@ A change that breaks this gets a new number.
 | Option | What it does |
 |---|---|
 | `questless serve station` | A built-in world by name, or a path. The default is `world.toml` in this folder. |
-| `--save my-save.json` | Saves the world after every change and resumes from it. While the server runs, the newest changes are in a second file beside it, ending in `.running`. If that file is there, copy both. A stopped server leaves the save; one that was killed leaves both, and carries on from them. A save keeps the rules it started with, so later changes to the world file don't reach it. Once a world is 100 days old there is also a copy of it, ending in `.snapshot`, so that the server opens it in under a second, or one or two with several towns. You can delete that file or leave it behind: the save alone is enough, and then opens by replaying from day 0, which can take ten seconds or more for each simulated year. Don't use a `.snapshot` from somebody else: delete it, and the save alone will do. The server doesn't show these files, even in the game's folder. |
+| `--save my-save.json` | Saves the world after every change and resumes from it. Only one server at a time can run a save: a second says so and stops. An empty file ending in `.lock` is how they tell. It stays there and is harmless, but don't delete it while a server runs. While the server runs, the newest changes are in a second file beside it, ending in `.running`. If that file is there, copy both. A stopped server leaves the save; one that was killed leaves both, and carries on from them. A save keeps the rules it started with, so later changes to the world file don't reach it. Once a world is 100 days old there is also a copy of it, ending in `.snapshot`, so that the server opens it in under a second, or one or two with several towns. You can delete that file or leave it behind: the save alone is enough, and then opens by replaying from day 0, which can take ten seconds or more for each simulated year. Don't use a `.snapshot` from somebody else: delete it, and the save alone will do. The server doesn't show these files, even in the game's folder. |
 | `--day-every 60` | A day passes every 60 seconds, and `/v1/step` is refused. |
 | `--when-ready 10` | In a [shared world](#several-players): the day ends once everyone who did something in the last 10 minutes says they're done. Only looking doesn't count. One person playing while the others are away can end day after day. Not together with `--day-every`. |
 | `--game folder` | Serves a web game from that folder. The default is `game/` beside the world file. |

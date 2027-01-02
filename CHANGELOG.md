@@ -10,6 +10,13 @@ All notable changes to this project are documented here. The format follows
   `Realm.save(path, quick=True)` and `Realm.load(path, quick=True)` do so in Python.
 - `Realm.work_ahead()` gets towns of the wilds ready before somebody is near, and `questless serve` calls it, so setting
   off for a new place takes about one second in an old realm instead of four to six. Results are unchanged.
+- Two servers can no longer run the same save and write over each other, and players are told when a server can't save:
+  `saved` in `/v1/world`, and `"saved": false` in an action's answer.
+- Players in a shared world can sign what they do (Ed25519, which browsers have). From then on nobody can act as them,
+  not even whoever runs the world or a copy of it, and every replay checks the signatures again. New actions `sign_with` and
+  `unlock`, events `player.signs` and `player.unlocked`, `{"signed": ...}` in `POST /v1/actions`, `Seat.act_signed` and the
+  module `questless.signing`. Existing state hashes are unchanged. Guide:
+  [docs/SHARED_WORLDS.md](docs/SHARED_WORLDS.md#8-signing-what-you-do).
 - Players can make sure that a copy of their world is never only on its studio's computer. `fresh_copy_days` in a `[promise]` lets
   any player take one whenever none of them has a recent one, and `/v1/promise` shows who took one last.
   `questless ark keep` fetches a copy, checks it, and refuses one whose history isn't the one in the copy before it

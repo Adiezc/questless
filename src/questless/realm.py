@@ -638,7 +638,15 @@ class Town(_NoWhatIf, Simulation):
         self.realm._opened.add(self.id)
         return self.__dict__[name]
 
-    def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
+    def _act(
+        self,
+        player: str | None,
+        action: str,
+        args: dict[str, Any],
+        signed: dict[str, str] | None = None,
+    ) -> Any:
+        if signed is not None or action == "sign_with":
+            raise ActionError("players can't sign what they do in a world of several towns yet")
         if self.realm.moving:  # votes and dice acting by themselves; a replay does them again
             return super()._act(player, action, args)
         if action == "join":
@@ -660,8 +668,14 @@ class Town(_NoWhatIf, Simulation):
         self.realm.actions.append(kept)
         return result
 
-    def _apply(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
-        result = super()._apply(player, action, args)
+    def _apply(
+        self,
+        player: str | None,
+        action: str,
+        args: dict[str, Any],
+        signed: dict[str, str] | None = None,
+    ) -> Any:
+        result = super()._apply(player, action, args, signed)
         self.realm._heard(self)
         return result
 

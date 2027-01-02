@@ -238,6 +238,7 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
     named = {
         "job_news": {"who": "ada", "ran_out": 0, "elsewhere": 0},
         "copy_taken": {"who": "ada", "today": "2032-01-01"},
+        "unlock": {"who": "ada", "why": "x"},
     }
     assert {*tries, *named} == HOST_ONLY
     for action, args in named.items():
