@@ -19,9 +19,8 @@ from __future__ import annotations
 import copy
 import dataclasses
 import math
-import re
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -106,26 +105,25 @@ def _check_signature(
     if not world.checks_signatures:
         return
     if player is None:
-        by = args.get("by") if action in IN_A_NAME else None
-        named = world.players.get(by.strip()) if isinstance(by, str) else None
         if signed is not None:
             raise ActionError("only a player signs what they do")
-        if named is not None and named.public is not None:
-            raise ActionError(f"{named.id} signs what they do, so nobody else can do this as them")
+        check_name(world.players, action, args)
         return
-    who = world.players[player]
-    if who.public is None:
-        if signed is not None:
-            raise ActionError(f"{player} hasn't shown this world a key to sign with (sign_with)")
-        return
-    if action == "ready" and signed is None:
-        return
+    named = action in IN_A_NAME
     try:
-        if signed is not None and action in IN_A_NAME and "by" not in signing.read(signed)["args"]:
-            args = {k: v for k, v in args.items() if k != "by"}  # filled in, and it's them
-        signing.check(signed, who.public, player, world.tick, who.chain, action, args)
+        signing.require(
+            world.players[player], player, world.tick, action, args, signed, named=named
+        )
     except signing.SigningError as exc:
         raise ActionError(str(exc)) from exc
+
+
+def check_name(people: Mapping[Any, signing.Signs], action: str, args: dict[str, Any]) -> None:
+    """Whoever runs a world can't say what somebody who signs has voted or proposed."""
+    by = args.get("by") if action in IN_A_NAME else None
+    who = people.get(by.strip()) if isinstance(by, str) else None
+    if who is not None and who.public is not None:
+        raise ActionError(f"{by} signs what they do, so nobody else can do this as them")
 
 
 def _check_turn(world: World, action: str, player: str | None, args: dict[str, Any]) -> None:
@@ -193,32 +191,34 @@ def sign_with(world: World, public: str, fresh: str) -> None:
     if who is None:
         raise ActionError("this world has one player, so nobody else can act as them")
     if world.config.traders is not None:
-        raise ActionError("players can't sign what they do in a world of several towns yet")
-    if not signing.is_public(public):
-        raise ActionError("public: expected an Ed25519 public key as 64 digits and letters a to f")
-    if not isinstance(fresh, str) or not re.fullmatch("[0-9a-f]{32,64}", fresh):
-        raise ActionError("fresh: expected 32 to 64 random digits and letters a to f")
-    if any(a["action"] == "sign_with" and a["args"]["fresh"] == fresh for a in world.actions):
-        raise ActionError("fresh: that was used before, and then old signatures would count again")
-    who.public = public
-    # After a signed action the chain is that action's, so this is only for the first.
-    who.chain = signing.first_link(world.original.name, who.id, public, fresh)
+        raise ActionError("players sign for the whole realm: realm.seat(id).sign_with(...)")
+    try:
+        signing.begin(who, world.original.name, who.id, public, fresh, world.actions)
+    except signing.SigningError as exc:
+        raise ActionError(str(exc)) from exc
 
 
 def unlock(world: World, who: str, why: str) -> str:
     """Somebody lost the key they sign with, so their ordinary key is enough again. Everybody is
     told, because whoever runs the world could act as them from here on."""
-    player = world.players.get(who) if isinstance(who, str) else None
-    if player is None:
+    if world.config.traders is not None:
+        raise ActionError("players sign for the whole realm: realm.act('unlock', ...)")
+    give_up(world.players, who, why)
+    return who
+
+
+def give_up(people: Mapping[Any, signing.Signs], who: Any, why: Any) -> None:
+    """Whoever this is signs no more."""
+    person = people.get(who) if isinstance(who, str) else None
+    if person is None:
         raise ActionError(f"no player {who!r}")
-    if player.public is None:
+    if person.public is None:
         raise ActionError(f"{who} doesn't sign what they do")
     try:
         story._text(why, "why", story.LONGEST_REASON)
     except ConfigError as exc:
         raise ActionError(str(exc)) from exc
-    player.public, player.chain = None, ""
-    return who
+    person.public, person.chain = None, ""
 
 
 def accept(world: World, contract_id: str) -> str:

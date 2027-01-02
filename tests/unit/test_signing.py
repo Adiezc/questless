@@ -12,7 +12,6 @@ from questless import Simulation, ark, persistence, signing
 from questless.audit import _replay_lenient
 from questless.bundled import find_scenario
 from questless.player import ActionError, apply_action
-from questless.realm import Realm
 from tests.unit.test_server import serving
 from tests.unit.test_shared_server import HOST, Table
 
@@ -264,14 +263,6 @@ def test_what_cannot_be_a_key_is_refused():
         Simulation.from_scenario(find_scenario("baseline")).act(
             "sign_with", public=PUBLIC, fresh=FRESH
         )
-
-
-def test_not_yet_in_a_world_of_several_towns():
-    realm = Realm.from_file(find_docs().parent / "scenarios/realms/shared_valleys.toml")
-    realm.join("ada")
-    here = realm.town(realm.people["ada"].here)
-    with pytest.raises(ActionError, match="several towns"):
-        here.seat("ada").sign_with(PUBLIC, FRESH)
 
 
 # --- the history --------------------------------------------------------------------------------

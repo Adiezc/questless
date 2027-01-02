@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Players can sign what they do in worlds of several towns too, with one key for every town and for the road.
+  `PlayerInRealm.sign_with` and `act_signed`, `travel` as a signed action, and `signing` in the `journey` of `GET /v1/realm`.
+  Existing state hashes are unchanged. Guide: [docs/SHARED_WORLDS.md](docs/SHARED_WORLDS.md#8-signing-what-you-do).
 - Linked worlds keep proof of each other's past. Each letter between two servers brings a seal of the sender's whole history,
   which stays in the receiver's. `questless ark check harbour.ark --witness valley.ark` says whether a copy is the
   history that Harbour told Valley of at the time. New event `link.retold`, `past` in `GET /v1/port`, `questless.ark.vouch` and

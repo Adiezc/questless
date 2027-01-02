@@ -168,9 +168,11 @@ curl -X POST -H "$J" -d '{"to": "stonepit", "goods": {"food": 5}, "coin": 200}' 
 - **Add `?town=harrow`** to look at another town the player has been to, such as at the jobs they hold there. One
   they have never seen answers 404. They can act only where they are.
   A town that [sleeps](REALMS.md#sleeping-towns) answers as it was when it stopped, with that `day` and `asleep_since`.
-- **On the road** a player is in no town, so anything about a town needs `?town=`, and actions answer 409. The road
+- **On the road** a player is in no town, so anything about a town needs `?town=`, and actions answer 409 (`sign_with` is the one that works). The road
   map, events and `/v1/ready` still work. With `--when-ready` the day waits for travellers too.
 - **With the host's key**, say which town (`?town=`) or which player (`?as=`).
+- **Players can [sign what they do](SHARED_WORLDS.md#8-signing-what-you-do)** here too. `sign_with` and `unlock` count in every
+  town. Whoever signs must sign `travel` as well, and sends it to `/v1/actions`. `journey` in `/v1/realm` has the `signing`.
 - **Each event has a `town`**, or `null` for news of the whole realm. A player's list has the past of the town where
   everybody starts, and of the others what happened since they first got there.
 - **In a realm for one player** whoever calls the server runs it, so every town answers and every event is listed from

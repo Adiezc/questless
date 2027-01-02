@@ -29,7 +29,7 @@ import json
 import re
 import secrets
 from functools import lru_cache
-from typing import Any
+from typing import Any, Protocol
 
 _SIGNATURE = re.compile("[0-9a-f]{128}")
 LONGEST = 64 * 1024  # characters of one signed action
@@ -105,6 +105,69 @@ def read(signed: Any) -> dict[str, Any]:
     return said
 
 
+class Signs(Protocol):
+    """Somebody who may sign what they do: a player of one world, or a person in a realm."""
+
+    public: str | None
+    chain: str
+
+
+def begin(
+    who: Signs, world: str, player: str, public: Any, fresh: Any, log: list[dict[str, Any]]
+) -> None:
+    """From now on ``who`` signs with the secret half of ``public``. ``log`` is what everybody has
+    done so far. Raises ``SigningError``."""
+    if not is_public(public):
+        raise SigningError("public: expected an Ed25519 public key as 64 digits and letters a to f")
+    if not isinstance(fresh, str) or not re.fullmatch("[0-9a-f]{32,64}", fresh):
+        raise SigningError("fresh: expected 32 to 64 random digits and letters a to f")
+    if any(a["action"] == "sign_with" and a["args"]["fresh"] == fresh for a in log):
+        raise SigningError("fresh: that was used before, and then old signatures would count again")
+    who.public = public
+    # After a signed action the chain is that action's, so this is only for the first.
+    who.chain = first_link(world, player, public, fresh)
+
+
+def require(
+    who: Signs,
+    player: str,
+    day: int,
+    action: str,
+    args: dict[str, Any],
+    signed: Any,
+    named: bool = False,
+) -> None:
+    """Raise ``SigningError`` if somebody who signs didn't sign this. ``ready`` only says that they
+    are there, and the server says it for them. ``named`` is for an action with ``by`` in it, which
+    was filled in if they left it out."""
+    if who.public is None:
+        if signed is not None:
+            raise SigningError(f"{player} hasn't shown this world a key to sign with (sign_with)")
+        return
+    if action == "ready" and signed is None:
+        return
+    if signed is not None and named and "by" not in read(signed)["args"]:
+        args = {k: v for k, v in args.items() if k != "by"}
+    check(signed, who.public, player, day, who.chain, action, args)
+
+
+def news(entry: dict[str, Any]) -> tuple[str, str, str, dict[str, Any]] | None:
+    """What everybody hears of an action about signing: its type, whom it's about, the text and the
+    data. ``None`` for any other."""
+    args = entry["args"]
+    if entry["action"] == "sign_with":
+        who = entry["player"]
+        text = f"{who} signs what they do from now on, so nobody else can act as them."
+        if "signed" in entry:
+            text = f"{who} changed the key they sign with."
+        return "player.signs", who, text, {"key": args["public"]}
+    if entry["action"] == "unlock":
+        who, why = args["who"], args["why"]
+        text = f"{who} no longer signs what they do. Whoever runs this world turned it off: {why}"
+        return "player.unlocked", who, text, {"why": why}
+    return None
+
+
 def _no_constant(name: str) -> None:
     raise ValueError(f"{name} isn't a number")
 
@@ -116,7 +179,7 @@ def check(
     if signed is None:
         raise SigningError(f"{player} signs what they do, so nothing else counts as theirs")
     said = read(signed)
-    if said["player"] != player or said["action"] != action or not _same(said["args"], args):
+    if said["player"] != player or said["action"] != action or not same(said["args"], args):
         raise SigningError("what was signed is something else")
     if type(said["day"]) is not int or said["day"] != day:
         raise SigningError(f"that was signed for day {str(said['day'])[:20]}, and it's day {day}")
@@ -141,7 +204,7 @@ def _verified(public: str, text: str, signature: str) -> bool:
     return True
 
 
-def _same(a: Any, b: Any) -> bool:
+def same(a: Any, b: Any) -> bool:
     """Equal as JSON, where ``1``, ``1.0`` and ``true`` aren't the same."""
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 

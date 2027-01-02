@@ -249,7 +249,7 @@ class Simulation:
                     "post": post.id if post else None,
                     "institutions": [i.id for i in world.institutions.values() if i.founder == me],
                     "guilds": [g.id for g in world.guilds.values() if g.founder == me],
-                    "signs": p.public is not None,
+                    "signs": self._signer(p.id).public is not None,
                 }
             )
         return out
@@ -815,8 +815,12 @@ class Simulation:
         }
 
     def _signing(self) -> dict[str, str] | None:
-        who = self.world.players[self._id or ""]
+        who = self._signer(self._id or "")
         return {"public": who.public, "chain": who.chain} if who.public else None
+
+    def _signer(self, player_id: str) -> signing.Signs:
+        """Who keeps their key and chain."""
+        return self.world.players[player_id]
 
     def _may_give(self) -> bool:
         rules = self.world.config.players
