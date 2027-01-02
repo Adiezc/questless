@@ -5,8 +5,10 @@ import json
 
 import pytest
 
+from questless import Simulation
 from questless.cli import main
 from questless.config import ConfigError, load_scenario, parse_scenario, to_dict
+from questless.player import ActionError
 from tests.conftest import SCENARIOS
 
 
@@ -105,3 +107,22 @@ def test_cli_run_causes_prints_tested_causes_only_when_asked(capsys):
     assert main([*run, "--json", "--causes"]) == 0
     cause = json.loads(capsys.readouterr().out)["contracts"][0]["tested_causes"][0]
     assert (cause["name"], cause["verdict"], cause["cited"]) == ("Mine collapse", "needed", True)
+
+
+@pytest.mark.parametrize("world", ["baseline", "three_valleys"])
+def test_nowhere_to_save_is_said_before_the_run(tmp_path, capsys, world):
+    assert main(["run", world, "--days", "1", "--save", str(tmp_path)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and "it is a folder" in err and len(err.strip().splitlines()) == 1
+
+
+def test_tables_cannot_go_where_a_file_is(tmp_path, capsys):
+    (tmp_path / "out").write_text("mine")
+    args = ["export", "baseline", "--seeds", "1", "--days", "1", "--out", str(tmp_path / "out")]
+    assert main(args) == 2
+    assert len(capsys.readouterr().err.strip().splitlines()) == 1
+
+
+def test_an_id_that_is_not_text_is_refused_in_words():
+    with pytest.raises(ActionError, match="no contract"):
+        Simulation.from_scenario(SCENARIOS / "baseline.toml").act("accept", contract_id=[])

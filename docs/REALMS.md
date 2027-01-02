@@ -202,8 +202,9 @@ gained or lost, and quests start again once people have waited long enough for s
 - A town needs 30 days in full first, also after waking. One whose mine, fields or other sites were
   hit by trouble waits until that has been over for 30 days, or it would go on as poor as it was then.
 - A quest posted after waking compares with the town's last days in full, never with quiet ones.
-- It stays in full while a player holds a job from it or runs a guild there, or if it has institutions,
-  claims, legitimacy or a `[steering]` table, which need every person.
+- It stays in full while a player holds a job from it or runs a guild there, while an institution is open or
+  still paying what it owes, or if its world file has institutions, claims, legitimacy or a `[steering]` table.
+  Those need every person.
 - Falling quiet and waking are in the town's log, so a town still replays and its quests still verify alone.
 - `summary()` says `"quiet": true`. `npc()` shows empty pockets until the town wakes.
 - Without `[quiet]`, every town always runs in full, as before.

@@ -212,3 +212,27 @@ def test_bad_raids_are_refused(bad):
     raw = load_raw(SCENARIOS / "pirate_road.toml")["institutions"]["crew"]
     with pytest.raises(ConfigError):
         parse_charter({**raw, "raids": {**raw["raids"], **bad}}, "x", CharteringConfig())
+
+
+@pytest.mark.parametrize("wage", [2, 100_000])
+def test_a_founder_makes_nothing_from_a_crew_that_never_pays_its_hands(wage):
+    """A crew robs on its first day, before anybody finds out that the wage can't be paid. Its
+    loot then stayed in the treasury, and closing the crew handed it to the founder."""
+    sim = Simulation.from_scenario(SCENARIOS / "pirate_road.toml")
+    sim.step(1)
+    purse = sim.world.ledger.balance("player", Asset.COIN)
+    for i in range(5):
+        charter = {
+            "name": "C",
+            "treasury": 100,
+            "staff": {"title": "hand", "seats": 1, "wage": wage},
+            "raids": {"reach": 60, "ransom": 0.5},
+            "if_it_fails": {"grace_days": 30, "pay_first": [], "remainder": "founder"},
+        }
+        sim.found(f"c{i}", charter)
+        sim.step(1)
+        sim.close(f"c{i}")
+        assert sim.world.ledger.balance("player", Asset.COIN) <= purse
+    left = [e for e in sim.world.ledger.journal if e.reason == "loot left over"]
+    assert bool(left) == (wage > 2) and all(e.dst == "town" for e in left)
+    assert not any(sim.audit().values())

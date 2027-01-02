@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from questless.sim.world import World
 
 
+MAX_DURATION = 1_000_000_000_000  # a shock's, in days; a save can't hold a number of any length
 MAX_FACTOR = 1_000_000  # a shock's; output beyond what numbers can hold would stop the world
 
 
@@ -545,7 +546,8 @@ def shock(
     where = Site(site) if site else None
     if eff is ShockEffect.SITE_OUTPUT and where is None:
         raise ActionError("site_output shocks need a site")
-    _positive(duration)
+    if _positive(duration) > MAX_DURATION:
+        raise ActionError(f"duration must be at most {MAX_DURATION:,} days")
     if not isinstance(name, str) or not name.strip():
         raise ActionError("a shock needs a name")
     if isinstance(factor, bool) or not isinstance(factor, int | float):
@@ -1053,7 +1055,8 @@ def receive_caravans(world: World) -> None:
 
 
 def _contract(world: World, contract_id: str):
-    c = world.contracts.contracts.get(contract_id)
+    known = world.contracts.contracts
+    c = known.get(contract_id) if isinstance(contract_id, str) else None
     if c is None:
         raise ActionError(f"no contract {contract_id}")
     if world.tick >= c.deadline_tick:

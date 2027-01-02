@@ -47,6 +47,7 @@ KEPT = (
     ".keys",
     ".keys.old",
     ".links",  # questless.post
+    ".lock",
 )  # what a save and the files beside it end in
 
 
@@ -156,6 +157,21 @@ def belongs(save: Path, file: Path) -> bool:
     given = save.parent.resolve() / save.name  # the keys go by the name it was given
     names = {f"{path}{end}".casefold() for path in (real, given) for end in KEPT}
     return str(file.resolve()).removesuffix(".part").casefold() in names
+
+
+_PRIVATE = re.compile(
+    rb'\s*\{.*?"format"\s*:\s*"questless-(save|realm|running|snapshot|keys|links)/', re.DOTALL
+)
+
+
+def is_private(file: Path) -> bool:
+    """Whether ``file`` is a save, or something kept beside one, of any world and under any name:
+    they hold what everybody did, or keys. A file that can't be read isn't called private."""
+    try:
+        with file.open("rb") as fh:
+            return _PRIVATE.match(fh.read(4096)) is not None
+    except OSError:
+        return False
 
 
 # --- players' keys ------------------------------------------------------------------------------

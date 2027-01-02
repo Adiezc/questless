@@ -469,6 +469,9 @@ def _pay_claims(world: World, inst: Institution) -> None:
     if inst.gifts and to != TOWN:  # what it spent counts as the founder's own coin first
         given = min(inst.gifts, cash(world, inst))
         pay(world, inst.account, TOWN, given, "gifts left over")
+    if inst.charter.raids and to != TOWN:  # loot its hands were never paid to share isn't profit
+        loot = max(cash(world, inst) - inst.charter.treasury, 0)
+        pay(world, inst.account, TOWN, loot, "loot left over")
     pay(world, inst.account, to, cash(world, inst), "institution remainder")
     tell(world, inst, "closed", repaid=inst.repaid, lost=inst.owed)
     inst.standing = Standing.CLOSED

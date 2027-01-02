@@ -351,6 +351,9 @@ def _game_files(
                 continue
             if not path.resolve().is_relative_to(root):
                 continue
+            if persistence.is_private(path):
+                left_out.append(f"game/{inside}, because it is a save or keys of another world.")
+                continue
             low = inside.casefold()
             above = {low[:i] for i, c in enumerate(low) if c == "/"}
             if not _safe(f"game/{inside}") or low in seen | used or above & seen:

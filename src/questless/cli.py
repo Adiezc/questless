@@ -446,7 +446,7 @@ def _export(args: argparse.Namespace) -> int:
             transactions=args.transactions,
             command=" ".join(["questless", *sys.argv[1:]]),
         )
-    except (ConfigError, FileNotFoundError, IsADirectoryError) as exc:
+    except (ConfigError, OSError) as exc:
         print(exc, file=sys.stderr)
         return 2
     elapsed = time.perf_counter() - started
@@ -650,11 +650,16 @@ def _run_realm(args: argparse.Namespace) -> int:
     except BAD_INPUT as exc:
         return _bad_input(args.scenario, exc)
     days = args.days if args.days is not None else 1 if saved else realm.config.days
+    if args.save and (problem := _unsavable(args.save)):
+        return _bad_input(args.save, problem, "save to")
     started = time.perf_counter()
     realm.step(days)
     elapsed = time.perf_counter() - started
     if args.save:
-        realm.save(args.save)
+        try:
+            realm.save(args.save)
+        except OSError as exc:
+            return _bad_input(args.save, exc, "save to")
     if args.json:
         data = {"realm": realm.config.name, "seed": realm.config.seed, **realm.summary()}
         print(json.dumps({**data, "runtime_s": round(elapsed, 3)}, indent=2))
@@ -692,6 +697,17 @@ def _run_realm(args: argparse.Namespace) -> int:
     return 0
 
 
+def _unsavable(path: str) -> OSError | None:
+    """Why nothing can be saved at ``path``, found out before a long run and not after it."""
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        if Path(path).is_dir():
+            return IsADirectoryError("it is a folder")
+    except OSError as exc:
+        return exc
+    return None
+
+
 def _words(good: str) -> str:
     return good.replace("_", " ")
 
@@ -710,6 +726,8 @@ def _run(args: argparse.Namespace) -> int:
             plan = load_plan(args.story)
         except BAD_INPUT as exc:
             return _bad_input(args.story, exc)
+    if args.save and (problem := _unsavable(args.save)):
+        return _bad_input(args.save, problem, "save to")
     started = time.perf_counter()
     unreached: list[PlannedPress] = []
     if plan is None:
@@ -722,7 +740,10 @@ def _run(args: argparse.Namespace) -> int:
             return 2
     elapsed = time.perf_counter() - started
     if args.save:
-        sim.save(args.save)
+        try:
+            sim.save(args.save)
+        except OSError as exc:
+            return _bad_input(args.save, exc, "save to")
     if args.json:
         data = _as_json(
             sim, elapsed, causes=args.causes, plan=plan, unreached=unreached, tales=args.tales

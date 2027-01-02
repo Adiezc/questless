@@ -333,6 +333,8 @@ def raid_chain(
     for prof, pc in world.config.professions.items():
         if pc.role is not Role.GUARD or walk.base_tick < RECENT_DAYS:
             continue
+        if not world.config.law.watch:  # guards here never keep raiders off, however fit they are
+            continue
         found = [_share_rise(walk, prof, "hungry", "hunger", world.config.needs.staple, 0)]
         if pc.equipment is not None:
             found.append(_share_rise(walk, prof, "broken", "equipment_shortage", pc.equipment, 0))
