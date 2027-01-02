@@ -294,11 +294,12 @@ def test_players_take_their_realm_home(lasting, tmp_path):
     assert lasting.get("ben", "/v1/world")[1]["closes"] == news["data"]["last"]
 
     copy = tmp_path / "copy.ark"
+    then = lasting.client.server.game.whole.state_hash()  # that she took one is recorded after
     status, data = download(lasting, "ada")
     assert status == 200
     copy.write_bytes(data)
     checked = ark.check(copy)
-    assert checked.world.state_hash() == lasting.client.server.game.whole.state_hash()
+    assert checked.world.state_hash() == then
     assert checked.seal_matches(seal)
     assert not checked.seal_matches(seal[:-1] + ("0" if seal[-1] != "0" else "1"))
     assert checked.whose(lasting.keys["ada"]) == "ada"

@@ -49,7 +49,11 @@ if TYPE_CHECKING:
 SUCCESSORS, PLAYERS, KEEPER = "successors", "players", "keeper"
 LEAST_DAYS, MOST_DAYS = 7, 3650  # of notice and of silence
 LONGEST_LICENCE = 200  # characters
-ACTIONS = frozenset({"check_in", "announce_end", "call_off_end", "hand_over"})
+NO_PROMISE = (
+    "This world makes no promise. If whoever runs it stops, it may be gone, with everything that "
+    "was done in it."
+)
+ACTIONS = frozenset({"check_in", "announce_end", "call_off_end", "hand_over", "copy_taken"})
 
 
 @dataclass(frozen=True)
@@ -64,6 +68,8 @@ class PromiseConfig:
     power_passes_to: str = KEEPER  # who steers after a handover: KEEPER or PLAYERS
     includes_game: bool = True  # whether a copy has the game's own files too
     keeps_name: bool = True  # whether it may carry on under its name
+    # Real days after which the newest copy a player has is too old, so that everybody may take one.
+    fresh_copy_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -93,6 +99,7 @@ class Standing:
     latest: str | None = None  # the latest day any of this was done on; it never goes back
     ending: Ending | None = None
     keepers: list[Keeper] = field(default_factory=list)
+    copies: dict[str, str] = field(default_factory=dict)  # the day each player last took a copy
 
 
 def today() -> date:
@@ -119,10 +126,13 @@ def parse_promise(table: Any) -> PromiseConfig:
             "power_passes_to",
             "includes_game",
             "keeps_name",
+            "fresh_copy_days",
         },
     )
     days: dict[str, Any] = {}
-    for key in ("notice_days", "silence_days"):
+    for key in ("notice_days", "silence_days", "fresh_copy_days"):
+        if key not in table and key == "fresh_copy_days":
+            continue
         days[key] = _pos_int(table[key], f"{where}.{key}")
         if not LEAST_DAYS <= days[key] <= MOST_DAYS:
             raise ConfigError(f"{where}.{key}: from {LEAST_DAYS} to {MOST_DAYS} days")
@@ -176,7 +186,10 @@ def check_promise(cfg: KeptConfig) -> None:
 def promise_dict(promise: PromiseConfig) -> dict[str, Any]:
     """The TOML-shaped table, for saves. A field added later must be left out while it has its
     default, or the ``promise_id`` of every older promise would change."""
-    return {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(promise).items()}
+    table = {k: list(v) if isinstance(v, tuple) else v for k, v in asdict(promise).items()}
+    if promise.fresh_copy_days is None:
+        del table["fresh_copy_days"]
+    return table
 
 
 def promise_id(promise: PromiseConfig) -> str:
@@ -186,7 +199,12 @@ def promise_id(promise: PromiseConfig) -> str:
 
 
 def standing_dict(standing: Standing) -> dict[str, Any]:
-    return asdict(standing)
+    """For saves' state hashes and arks. ``copies`` is left out while nobody has taken one, or the
+    hashes of every older world would change."""
+    out = asdict(standing)
+    if not standing.copies:
+        del out["copies"]
+    return out
 
 
 # --- keeping it ---------------------------------------------------------------------------------
@@ -301,6 +319,17 @@ def hand_over(
     return keeper
 
 
+def copy_taken(world: Kept, who: str, today: str) -> str:
+    """Record that a player was sent a whole copy. It isn't a sign of life from whoever runs the
+    world: a server hands out copies by itself."""
+    _promise(world)
+    now = _date(today, "today")
+    if not isinstance(who, str) or who not in world.players:
+        raise ConfigError(f"no player {who!r}")
+    world.standing.copies[who] = str(now)
+    return str(now)
+
+
 def pass_power(world: World, to: str, keeper: str) -> None:
     """The last keeper steers no more. ``world.original`` stays as it was, as with votes."""
     from questless.steering import Window
@@ -386,6 +415,16 @@ def still_kept(world: Kept, today: date) -> str | None:
     )
 
 
+def copy_overdue(world: Kept, today: date) -> bool:
+    """Whether the promise wants a player to have a fresher copy than any of them has. A server that
+    is switched off hands out nothing, so this asks while it still runs."""
+    days = _promise(world).fresh_copy_days
+    if days is None:
+        return False
+    taken = [_date(day, "copies") for day in world.standing.copies.values()]
+    return all((today - day).days > days for day in taken)
+
+
 def may_copy(world: Kept, player: str | None, today: date) -> bool:
     """Whether a player may take a whole copy today. ``None`` is whoever runs the world."""
     if player is None:
@@ -398,6 +437,7 @@ def may_copy(world: Kept, player: str | None, today: date) -> bool:
         or player in promise.successors
         or world.standing.ending is not None
         or gone_silent(world, today)
+        or copy_overdue(world, today)
     )
 
 
@@ -422,6 +462,11 @@ def describe(cfg: KeptConfig, keeper: str | None = None) -> list[str]:
         out.append(
             f"{who} may take a whole copy of this world at any time. Once an end is announced, or "
             f"{by} has gone silent, every player may."
+        )
+    if p.fresh_copy_days is not None and p.copies != PLAYERS:
+        out.append(
+            f"Whenever no player has a copy from the last {_days(p.fresh_copy_days)}, any of them "
+            "may take one."
         )
     has = "its rules, its whole history and the engine it runs on"
     out.append(
@@ -462,6 +507,9 @@ def news(world: Kept, today: date | None = None) -> list[str]:
     if s.ending:
         ended = today is not None and has_ended(world, today)
         out.append(f"{'It ended on' if ended else 'It ends on'} {s.ending.last}: {s.ending.why}")
+    if s.copies:
+        who, day = max(s.copies.items(), key=lambda c: c[1])
+        out.append(f"The newest copy that a player has is from {day} ({who}).")
     if s.last_sign:
         out.append(f"The last sign of life from whoever keeps it was on {s.last_sign}.")
         if today is not None and wrong_clock(world, today):
@@ -567,7 +615,7 @@ def public(world: Kept, today: date) -> Mapping[str, Any]:
     """Everything about the promise that everybody may read."""
     promise = world.config.promise
     if promise is None:
-        return {"promise": None, "text": []}
+        return {"promise": None, "text": [NO_PROMISE]}
     keeper = world.standing.keepers[-1].who if world.standing.keepers else None
     return {
         "promise": promise_dict(promise),
@@ -578,5 +626,7 @@ def public(world: Kept, today: date) -> Mapping[str, Any]:
         "silent_days": silent_for(world, today),
         "gone_silent": gone_silent(world, today),
         "ended": has_ended(world, today),
+        "copies": dict(world.standing.copies),
+        "copy_overdue": copy_overdue(world, today),
         "may_be_carried_on": still_kept(world, today) is None,
     }

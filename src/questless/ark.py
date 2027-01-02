@@ -63,6 +63,9 @@ _BLOCK = 1024 * 1024
 _SAME_DATE = (2026, 1, 1, 0, 0, 0)  # so that the same world always makes the same file
 # What a file in an ark may not be called, because some computer would put it somewhere else.
 _UNSAFE = re.compile(r'[\\:*?"<>|\x00-\x1f\x7f]|[. ]$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)', re.I)
+_TEXT = (".html", ".htm", ".js", ".mjs", ".css", ".json", ".toml", ".txt", ".cfg", ".ini")
+_ADDRESS = re.compile(r"""(?:\b(?:https?|wss?):|["'(=]\s*)//([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)""")
+_NO_MATTER = {"www.w3.org"}  # the names of formats, which nothing ever asks for
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 _START = """\
@@ -587,6 +590,50 @@ def check(path: str | Path, *, large: bool = False) -> Checked:
     return Checked(ark, world, keys, seal_key, _notes(ark, world))
 
 
+def _inside(ark: Ark) -> dict[str, Any]:
+    """The save in an ark that ``read`` has passed."""
+    with _opened(ark.path) as inside:
+        save = json.loads(_bytes(inside, WORLD, ark.manifest["files"][WORLD]["size"]))
+    if not isinstance(save, dict):
+        raise ArkError(f"{WORLD} isn't a whole save")
+    return save
+
+
+def _rules(save: dict[str, Any]) -> Any:
+    """What a world began with. Read by this engine, because another may write the same rules
+    differently."""
+    from questless.config import parse_scenario
+    from questless.realm import parse_realm
+
+    if save.get("format") == REALM_FORMAT:
+        return parse_realm(save["realm"])
+    return parse_scenario(save["scenario"], source="save")
+
+
+def departs(older: Ark, newer: Ark) -> str | None:
+    """Why ``newer`` isn't what became of the world in ``older``, or ``None`` if it is: the same
+    rules, everything that was done by then, and nothing slipped in since. ``check`` both first if
+    you don't know where they came from."""
+    was, now = _inside(older), _inside(newer)
+    if _rules(was) != _rules(now):
+        return "this world began with other rules than the older copy, or another promise"
+    if now["tick"] < was["tick"]:
+        return f"this copy is from day {now['tick']}, before the older one's day {was['tick']}"
+    done, since = was["actions"], now["actions"]
+    for n, action in enumerate(done):
+        if n >= len(since) or since[n] != action:
+            return (
+                f"its history isn't the one in the older copy: what was done on day "
+                f"{action['tick']} is different"
+            )
+    if since[len(done) :] and since[len(done)]["tick"] < was["tick"]:
+        return (
+            f"its history isn't the one in the older copy: something was added to day "
+            f"{since[len(done)]['tick']}, which was over"
+        )
+    return None
+
+
 def _plausible(save: dict[str, Any], large: bool) -> None:
     """Refuse what no world could have written, before spending time on it."""
     until, actions = save["tick"], save["actions"]
@@ -604,8 +651,27 @@ def _plausible(save: dict[str, Any], large: bool) -> None:
         before = day
 
 
+def addresses(ark: Ark) -> list[str]:
+    """Other computers that the game's own files name, such as ``api.harbour.example``. A game that
+    needs one stops working when that one does. It only reads text files, so it can't see into a
+    game that was built into a program."""
+    found: set[str] = set()
+    with _opened(ark.path) as inside:
+        for name, said in ark.manifest["files"].items():
+            if name.startswith("game/") and name.lower().endswith(_TEXT) and said["size"] <= _BLOCK:
+                text = _bytes(inside, name, _BLOCK).decode("utf-8", "replace")
+                found |= {host.lower().rstrip(".") for host in _ADDRESS.findall(text)}
+    return sorted(h for h in found if h not in _NO_MATTER and not h.startswith("127."))
+
+
 def _notes(ark: Ark, world: World | Realm) -> list[str]:
     out = [f"Left out: {line}" for line in ark.manifest["left_out"]]
+    if hosts := addresses(ark):
+        more = f" and {len(hosts) - 5} more" if hosts[5:] else ""
+        out.append(
+            f"The game's files name other computers: {', '.join(hosts[:5])}{more}. If the game "
+            "needs them to run, it stops when they do."
+        )
     rules = realm_dict(world.config) if isinstance(world, Realm) else to_dict(world.original)
     if n := sum(1 for _ in _emails([rules, world.actions])):
         out.append(

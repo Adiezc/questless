@@ -818,6 +818,17 @@ class Game(Place):
             self._copy = (self.now(), out.getvalue())
             return self._copy[1]
 
+    def copy_sent(self, who: str | None) -> None:
+        """Keep that a player has a copy now, for the promise and for everybody to see. Once a day
+        for each of them is enough."""
+        with self.lock:
+            today = str(self.today())
+            if who is None or self.config.promise is None or self.stopped:
+                return
+            if self.whole.standing.copies.get(who) != today:
+                self._keep("copy_taken", who=who, today=today)
+                self._changed()
+
     def events(self, since: int = 0, who: str | None = None) -> dict[str, Any]:
         with self.lock:
             events = self._events(since, who)
@@ -1312,6 +1323,7 @@ class Handler(BaseHTTPRequestHandler):
         who = self._who()
         if path.rstrip("/") == "/v1/ark":  # the only answer that isn't JSON
             self._send(HTTPStatus.OK, self.server.game.copy(who), "application/zip")
+            self.server.game.copy_sent(who)
             return
         self._json(respond(self.server.game, "GET", self.path, who=who))
 

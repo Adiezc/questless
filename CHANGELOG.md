@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Players can make sure that a copy of their world is never only on its studio's computer. `fresh_copy_days` in a `[promise]` lets
+  any player take one whenever none of them has a recent one, and `/v1/promise` shows who took one last.
+  `questless ark keep` fetches a copy, checks it, and refuses one whose history isn't the one in the copy before it
+  (also `questless ark check --since`). `ark check` lists other computers that a game's files name, and a world without a promise
+  says so. Existing promises and state hashes are unchanged. Guide: [docs/OUTLIVING.md](docs/OUTLIVING.md).
 - Realms of up to 100,000 towns. `[wilds]` in a realm file lays out towns and roads from the seed, and each town is only made
   when somebody first gets near, with the past it had on its own. `Realm.known()` gives the towns for a map,
   `Realm.unseen` how many nobody has been near, and `GET /v1/realm` has `unknown`. New realm: `open_country.toml`, with
