@@ -180,8 +180,12 @@ In Python, `realm.events()` lists what happened in every town, each event with i
 `realm.seat("ada").events()` leaves out what she may not know: other players' business, and what happened in a town
 before she first got there. The past of the `start` town is open to everybody.
 
-A server opens a realm by replaying it from day 0, about 7 seconds for each year of three towns. The copy that opens
-an old world in a second (`.snapshot`) is only made for single worlds. Every change is written down with a
+A server keeps a copy of a realm from day 100 on in a file beside the save, ending in `.snapshot`, and writes it again
+every 30 days and when it stops. With it an old realm opens in one or two seconds, and only what came after the copy is
+played again. Without it, or if it doesn't fit, the whole save is replayed: about 7 seconds for each year of three towns,
+and about a second more for every town of the wilds that was seen. In Python, `realm.save(path, quick=True)` and
+`Realm.load(path, quick=True)` do the same. Don't open a stranger's copy: the save alone proves itself.
+Every change is written down with a
 checksum of all the towns, which takes about a tenth of a second with 60 of them.
 
 ### Quiet towns
@@ -365,11 +369,15 @@ there all along. Figures: [wilds.md](../experiments/results/wilds.md).
 - **A country of 10,000 towns opens in under half a second,** and its save starts at 27 KB. With 100,000 it's about three
   seconds. A day takes as long as the towns that have been made need, whatever lies beyond.
 - **Getting to a new place takes a moment.** The towns around it are made on the day a traveller sets off. From day 0 that
-  takes under half a second, and in an old realm about six, in which a server answers nobody.
+  takes under half a second, and in an old realm up to about six. `realm.work_ahead()` lives part of their past
+  beforehand, which cuts it to about one second and changes nothing else. `questless serve` calls it while nobody needs the
+  realm, so the pause stays long only for somebody who moves on at once. Each town got ready takes
+  6 to 15 MB of memory until somebody arrives or the players go elsewhere.
 - **A town nobody traded with is a little hungrier and has far more to do.** After 240 days, a mining town made late had
   about 9 quests open, against fewer than 1 in one that had always had neighbours. Farming towns paid two thirds more for
   tools, and mining towns a quarter more for food.
-- **Opening a save takes as long as making its towns did.** Every town that was seen is made again, about a second each.
+- **Opening a save without its copy takes as long as making its towns did,** about a second each. With the copy, a realm
+  with 16 towns seen, 10 of them asleep, opened in 1 second instead of 11.
 
 ### Sleeping towns
 
@@ -391,4 +399,3 @@ there all along. Figures: [wilds.md](../experiments/results/wilds.md).
 ## 6. What's next
 
 1. `questless check` (`ark check` works), `web`, `export`, the dashboard and `--tales` only know single worlds.
-2. A copy of an old realm that opens fast, as single worlds have.

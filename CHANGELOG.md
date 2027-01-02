@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Realms open fast too. `questless serve` keeps a copy of a realm beside its save, as it does for one world, and
+  `Realm.save(path, quick=True)` and `Realm.load(path, quick=True)` do so in Python.
+- `Realm.work_ahead()` gets towns of the wilds ready before somebody is near, and `questless serve` calls it, so setting
+  off for a new place takes about one second in an old realm instead of four to six. Results are unchanged.
 - Two servers can no longer run the same save and write over each other, and players are told when a server can't save:
   `saved` in `/v1/world`, and `"saved": false` in an action's answer.
 - Players in a shared world can sign what they do (Ed25519, which browsers have). From then on nobody can act as them,
