@@ -5,11 +5,14 @@ there all along.
 
     uv run python experiments/wilds.py speed                 # about a minute
     uv run python experiments/wilds.py past --seeds 8        # about four minutes on 4 cores
+    uv run python experiments/wilds.py asleep --seeds 6      # about three minutes on 4 cores
 
 ``speed`` opens The Open Country with more and more towns, lets a traveller walk outwards, and times
 it. ``past`` runs a small country twice from the same seeds for ``--days``: once with every town in
 full and trading from the first day, and once with each town of the wilds made on the last day, with
-the past it had on its own. It prints means over the last 30 days, and the quests open at the end.
+the past it had on its own. ``asleep`` times a country of 200 towns that were all seen once, and
+compares towns that slept from day 150 to day 480 with towns that stayed quiet. Both print means
+over the last 30 days, and the quests open at the end.
 """
 
 import argparse
@@ -17,6 +20,7 @@ import dataclasses
 import json
 import statistics
 import time
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 
 from questless import Realm
@@ -26,6 +30,7 @@ from questless.sim.ledger import Asset
 from questless.wilds import lay_out
 
 LAST = 30
+Measure = Callable[[tuple[int, int, int, bool]], dict[str, list[dict[str, float]]]]
 
 
 def country(towns: int, **rules: object) -> RealmConfig:
@@ -83,16 +88,20 @@ def past(job: tuple[int, int, int, bool]) -> dict[str, list[dict[str, float]]]:
     near = 0 if late else 10 * towns
     realm = Realm.from_file(country(towns, quiet=QuietConfig(120, near=near)), seed=seed)
     realm.step(days)
-    wilds = realm.config.wilds
-    assert wilds is not None
     for town_id in sorted(realm.config.wild) if late else ():
         realm._make(town_id)
+    return by_kind(realm, seed, LAST)
+
+
+def by_kind(realm: Realm, seed: int, last: int) -> dict[str, list[dict[str, float]]]:
+    wilds = realm.config.wilds
+    assert wilds is not None
     places, _ = lay_out(wilds, seed, realm.config.towns.keys() - realm.config.wild)
     out: dict[str, list[dict[str, float]]] = {k: [] for k in wilds.kinds}
     for place in places:
         town = realm.towns[place.id]
         world = town.world
-        rows = world.stats[-LAST:]
+        rows = world.stats[-last:]
         found = {
             "hungry a day": statistics.mean(s.hungry_npcs for s in rows),
             "quests open": float(len(town.contracts("open"))),
@@ -106,16 +115,46 @@ def past(job: tuple[int, int, int, bool]) -> dict[str, list[dict[str, float]]]:
     return out
 
 
-def compare(seeds: int, towns: int, days: int) -> None:
+def slept(job: tuple[int, int, int, bool]) -> dict[str, list[dict[str, float]]]:
+    seed, towns, days, asleep = job
+    rules = QuietConfig(120, near=10 * towns)
+    realm = Realm.from_file(country(towns, quiet=rules), seed=seed)
+    realm.step()  # everybody is near once
+    rules = QuietConfig(120, near=0, asleep=150 if asleep else None)
+    realm.config = dataclasses.replace(realm.config, quiet=rules)
+    realm.step(days - 2)
+    rules = QuietConfig(120, near=10 * towns)
+    realm.config = dataclasses.replace(realm.config, quiet=rules)
+    realm.step()
+    return by_kind(realm, seed, LAST)
+
+
+def resting(towns: int) -> None:
+    realm = Realm(country(towns, quiet=QuietConfig(30, near=10 * towns)))
+    realm.step()
+    realm.config = dataclasses.replace(realm.config, quiet=QuietConfig(30, near=1, asleep=40))
+    for upto, what in ((32, "quiet"), (42, "asleep")):
+        realm.step(upto - realm.day)
+        start = time.perf_counter()
+        realm.step(5)
+        a_day = (time.perf_counter() - start) / 5
+        packed = sum(len(realm.towns[t]._packed or b"") for t in realm.asleep) / 1024**2
+        print(
+            f"{len(realm.towns)} towns seen, others {what} ({len(realm.asleep)} asleep): "
+            f"{a_day * 1000:.0f} ms a day, sleeping towns take {packed:.1f} MB"
+        )
+
+
+def compare(measure: Measure, names: tuple[str, str], seeds: int, towns: int, days: int) -> None:
     jobs = [(s, towns, days, late) for s in range(1, seeds + 1) for late in (False, True)]
     with ProcessPoolExecutor() as pool:
-        found = dict(zip(jobs, pool.map(past, jobs), strict=True))
+        found = dict(zip(jobs, pool.map(measure, jobs), strict=True))
     for kind in found[jobs[0]]:
         lived, late = (
             [t for s in range(1, seeds + 1) for t in found[s, towns, days, how][kind]]
             for how in (False, True)
         )
-        print(f"\n{kind} ({len(lived)} towns){'':>10} {'all along':>10} {'made late':>10}")
+        print(f"\n{kind} ({len(lived)} towns){'':>10} {names[0]:>10} {names[1]:>10}")
         for what in lived[0] if lived else ():
             a, b = (statistics.mean(t[what] for t in ts) for ts in (lived, late))
             print(f"  {what:<24} {a:>10.2f} {b:>10.2f}")
@@ -123,12 +162,14 @@ def compare(seeds: int, towns: int, days: int) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("what", choices=("speed", "past"))
+    parser.add_argument("what", choices=("speed", "past", "asleep"))
     parser.add_argument("--seeds", type=int, default=8)
     parser.add_argument("--towns", type=int, default=20)
-    parser.add_argument("--days", type=int, default=240)
     args = parser.parse_args()
     if args.what == "speed":
         speed()
+    elif args.what == "past":
+        compare(past, ("all along", "made late"), args.seeds, args.towns, 240)
     else:
-        compare(args.seeds, args.towns, args.days)
+        resting(200)
+        compare(slept, ("quiet", "slept"), args.seeds, args.towns, 480)

@@ -116,6 +116,15 @@ def read(save: Path, data: dict[str, Any]) -> tuple[World, EventLog] | None:
     return (world, log) if same else None
 
 
+def pack(state: Any) -> bytes:
+    """Part of a running world, out of the way. It never leaves the computer's memory."""
+    return zlib.compress(_pickled(state), 1)
+
+
+def unpack(blob: bytes) -> Any:
+    return _unpickled(zlib.decompress(blob))
+
+
 def _pickled(state: Any) -> bytes:
     out = io.BytesIO()
     pickler = pickle.Pickler(out, protocol=5)

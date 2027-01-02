@@ -31,7 +31,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from questless import __version__, persistence, promise, steering
+from questless import __version__, persistence, promise, snapshot, steering
 from questless import wilds as wild_lands
 from questless.api import Seat, Simulation, UnknownIdError
 from questless.bundled import find_realm
@@ -150,6 +150,7 @@ class QuietConfig:
 
     after: int = 120
     near: int = 1  # a player keeps towns this many roads away in full
+    asleep: int | None = None  # days without a player near before one stops. ``None``: never
 
 
 @dataclass(frozen=True)
@@ -455,11 +456,12 @@ def _travel(table: Any) -> TravelConfig:
 
 def _quiet(table: Any) -> QuietConfig:
     default = QuietConfig()
-    _keys(table, "quiet", required=set(), optional={"after", "near"})
-    return QuietConfig(
-        after=_pos_int(table.get("after", default.after), "quiet.after"),
-        near=_nonneg_int(table.get("near", default.near), "quiet.near"),
-    )
+    _keys(table, "quiet", required=set(), optional={"after", "near", "asleep"})
+    after = _pos_int(table.get("after", default.after), "quiet.after")
+    asleep = _pos_int(table["asleep"], "quiet.asleep") if "asleep" in table else None
+    if asleep is not None and asleep <= after:
+        raise ConfigError("quiet.asleep: must be more than quiet.after, since towns go quiet first")
+    return QuietConfig(after, _nonneg_int(table.get("near", default.near), "quiet.near"), asleep)
 
 
 def _fund(table: Any) -> FundConfig:
@@ -551,12 +553,16 @@ def realm_dict(config: RealmConfig) -> dict[str, Any]:
             for s in config.shocks
         ],
         "travel": dataclasses.asdict(config.travel),
-        **({"quiet": dataclasses.asdict(config.quiet)} if config.quiet else {}),
+        **({"quiet": _quiet_dict(config.quiet)} if config.quiet else {}),
         **({"players": dataclasses.asdict(config.players)} if config.players else {}),
         **({"common_fund": dataclasses.asdict(config.fund)} if config.fund else {}),
         **({"promise": promise.promise_dict(config.promise)} if config.promise else {}),
         **({"wilds": _wilds_dict(config.wilds)} if config.wilds else {}),
     }
+
+
+def _quiet_dict(rules: QuietConfig) -> dict[str, Any]:
+    return {k: v for k, v in dataclasses.asdict(rules).items() if v is not None}
 
 
 def _wilds_dict(wilds: WildsConfig) -> dict[str, Any]:
@@ -588,6 +594,32 @@ class Town(_NoWhatIf, Simulation):
     def __init__(self, realm: Realm, town_id: str, config: ScenarioConfig) -> None:
         super().__init__(build_world(config))
         self.realm, self.id = realm, town_id
+        self._packed: bytes | None = None  # the world and its events, while the town sleeps
+
+    def pack(self) -> None:
+        """Keep the town as a small block of bytes. Whoever reads it gets it unpacked."""
+        self.world.ledger.journal.clear()  # recent entries, which no rule reads
+        self._packed = snapshot.pack((self.world, self._log))
+        self.put_away()
+
+    def put_away(self) -> None:
+        """Let go of what was unpacked to be read."""
+        assert self._packed is not None
+        self._twin = self._tester = None
+        self.__dict__.pop("world", None)
+        self.__dict__.pop("_log", None)
+
+    def unpack(self) -> None:
+        assert self._packed is not None
+        (self.world, self._log), self._packed = snapshot.unpack(self._packed), None
+
+    def __getattr__(self, name: str) -> Any:  # only for what isn't there, so a packed town's
+        packed = self.__dict__.get("_packed")
+        if name not in ("world", "_log") or packed is None:
+            raise AttributeError(name)
+        self.world, self._log = snapshot.unpack(packed)
+        self.realm._opened.add(self.id)
+        return self.__dict__[name]
 
     def _act(self, player: str | None, action: str, args: dict[str, Any]) -> Any:
         if self.realm.moving:  # votes and dice acting by themselves; a replay does them again
@@ -601,6 +633,8 @@ class Town(_NoWhatIf, Simulation):
         if (person := self.realm.people.get(who)) is not None and person.here != self.id:
             at = f"on the road to {person.trip.to}" if person.trip else f"in {person.here}"
             raise ActionError(f"you are {at}, so you can't do this in {self.id}")
+        if self.id in self.realm.asleep:
+            raise ActionError(f"{self.id} is asleep: nobody has been near it for a long time")
         entry = {"tick": self.day, "town": self.id, "action": action, "args": args}
         if player is not None:
             entry["player"] = player
@@ -633,6 +667,18 @@ class Town(_NoWhatIf, Simulation):
 
     def bug_report(self, note: str, observation: dict[str, Any] | None = None) -> dict[str, Any]:
         raise ActionError("a town can't be reported without its realm: realm.save(path)")
+
+
+@dataclass
+class Asleep:
+    """What the realm needs to know of a town that sleeps, so that it can stay packed."""
+
+    since: int
+    state_hash: str
+    crossed: Counter[str]  # units that have left the town less those that came
+    summary: dict[str, Any]
+    people: dict[str | None, tuple[dict[str, int], int]]  # what each player has there, and the
+    # jobs of theirs that ran out. ``None`` is the player of a realm that nobody shares
 
 
 @dataclass
@@ -699,11 +745,14 @@ class Realm:
     near: dict[str, int] = field(default_factory=dict, init=False)  # last day anybody was near
     moving: bool = field(default=False, init=False)  # true while a day is being simulated
     day: int = field(default=0, init=False)
+    asleep: dict[str, Asleep] = field(default_factory=dict, init=False)  # towns whose day stopped
+    slept: list[tuple[str, int, int]] = field(default_factory=list, init=False)  # town, from, to
     standing: Standing = field(default_factory=Standing, init=False)  # how its promise stands
     news: list[News] | None = field(default=None, init=False)  # once somebody follows it
     _told: dict[str, int] = field(default_factory=dict, init=False)  # events heard, by town
     _seen: dict[str, tuple[int, list[News]]] = field(default_factory=dict, init=False)
     _making: str | None = field(default=None, init=False)  # the town whose past is under way
+    _opened: set[str] = field(default_factory=set, init=False)  # sleeping, but unpacked to read
     _roads: dict[str, list[RouteConfig]] = field(default_factory=dict, init=False)  # by town
 
     def __post_init__(self) -> None:
@@ -745,10 +794,13 @@ class Realm:
             raise ValueError("Days must be non-negative")
         posted: dict[str, list[str]] = {t: [] for t in self.towns}
         for _ in range(days):
+            for town_id in self._opened:
+                self.towns[town_id].put_away()
+            self._opened.clear()
             self.moving = True
             heard = len(self.news or [])
             try:
-                for town_id, town in self.towns.items():
+                for town_id, town in self._awake().items():
                     posted[town_id] += Simulation.step(town)
                     self._heard(town)
                 self.day += 1
@@ -793,7 +845,7 @@ class Realm:
         upto, seen = self._seen.get(player, (0, []))
         if upto == len(self.news):
             return seen
-        order = {t: list(town.world.players) for t, town in self.towns.items()}
+        order = {t: self._visitors(t) for t in self.towns}
         # Their place among those who came to each town: an event is theirs to read from then on.
         came = {t: names.index(player) for t, names in order.items() if player in names}
 
@@ -1025,13 +1077,15 @@ class Realm:
                 self._job_news(player, person, person.here)
 
     def _job_news(self, player: str, person: Person, here: str) -> None:
-        me, worlds = players.account(player), {t: town.world for t, town in self.towns.items()}
+        me, worlds = players.account(player), {t: w.world for t, w in self._awake().items()}
         held = sum(
             players.jobs_held(world, me)
             for town_id, world in worlds.items()
             if town_id != here and player in world.players
         )
         ran_out = sum(w.players[player].ran_out for w in worlds.values() if player in w.players)
+        # Nobody holds a job in a town that sleeps, but some may have run out before.
+        ran_out += sum(a.people[player][1] for a in self.asleep.values() if player in a.people)
         news = ran_out - person.told
         if news or held != worlds[here].players[player].elsewhere:
             args = {"who": player, "ran_out": news, "elsewhere": held}
@@ -1062,9 +1116,53 @@ class Realm:
         self._heard(town)
         self._making = None
 
+    def _awake(self) -> dict[str, Town]:
+        return {t: town for t, town in self.towns.items() if t not in self.asleep}
+
+    def _visitors(self, town_id: str) -> list[str]:
+        """The players who have been to a town of a shared realm, in the order they came."""
+        if town_id in self.asleep:
+            return [p for p in self.asleep[town_id].people if p is not None]
+        return list(self.towns[town_id].world.players)
+
+    def _sleep(self, town_id: str) -> None:
+        """Stop a quiet town's days until somebody is near again."""
+        town = self.towns[town_id]
+        world = town.world
+        here: list[str | None] = [*world.players] if self.shared else [None]
+        people = {
+            p: (_belongings(town, _account(p)), 0 if p is None else world.players[p].ran_out)
+            for p in here
+        }
+        self.asleep[town_id] = Asleep(
+            self.day, world.state_hash(), _crossed(town), town.summary(), people
+        )
+        town.pack()
+
+    def _rouse(self, town_id: str) -> None:
+        """Live the days that a sleeping town missed, by habit. Wagons that were on their way to it
+        come in on the day they were due. None has left for it since, and none left it."""
+        town = self.towns[town_id]
+        self.slept.append((town_id, self.asleep.pop(town_id).since, self.day))
+        town.unpack()
+        self._opened.discard(town_id)
+        due = [s for s in self.on_the_road if s.to == town_id and s.arrives < self.day]
+        self.on_the_road = [s for s in self.on_the_road if s.to != town_id or s.arrives >= self.day]
+        self._making = town_id
+        while town.day < self.day:
+            for route in self._routes_of(town_id):
+                load: Counter[str] = Counter()
+                for s in due:
+                    if s.route == route.id and s.arrives == town.day:
+                        load.update(s.load)
+                self._unload(town_id, route.id, load)
+            Simulation.step(town)
+        self._heard(town)
+        self._making = None
+
     def _hush(self) -> list[str]:
         """Wake towns that somebody is near or on the way to, and let the others fall quiet once
-        nobody has been near for a while. Returns the towns of the wilds made for it."""
+        nobody has been near for a while, and then asleep. Returns the towns made for it."""
         rules = self.config.quiet
         if rules is None:
             return []
@@ -1077,47 +1175,68 @@ class Realm:
             if not edge:
                 break
             busy |= edge
+        # A town that somebody sees keeps its neighbours from sleeping, or its trade would stop.
+        beside = {r.other(t) for t in edge for r in self._routes_of(t)} | busy
+        for town_id in sorted(beside & self.asleep.keys()):
+            self._rouse(town_id)
         new = sorted(busy - self.towns.keys())
         for town_id in new:
             self._make(town_id)
-        for town_id, town in self.towns.items():
+        for town_id, town in self._awake().items():
             if town_id in busy:
                 self.near[town_id] = self.day
                 if town.world.quiet is not None:
                     self._wake(town_id)
                 continue
-            idle = self.day - self.near.get(town_id, 0) >= rules.after
-            if idle and town.world.quiet is None and quiet.why_not(town.world) is None:
-                town._apply(None, "fall_quiet", {})
+            idle = self.day - self.near.get(town_id, 0)
+            if town.world.quiet is None:
+                if idle >= rules.after and quiet.why_not(town.world) is None:
+                    town._apply(None, "fall_quiet", {})
+            elif (
+                rules.asleep is not None
+                and idle >= rules.asleep
+                and town_id not in beside
+                and town_id != self.config.start  # people join there
+                and not town.world.pending_caravans  # what a player ordered must still arrive
+            ):
+                self._sleep(town_id)
         return new
 
     def _trade(self) -> None:
         """The morning's trade: wagons unload everywhere, then set off. Which house goes first
         changes daily, so none always has the pick of the market."""
         loads: dict[tuple[str, str], Counter[str]] = defaultdict(Counter)
+        still: list[Shipment] = []
         for s in self.on_the_road:
-            if s.arrives <= self.day:
+            if s.arrives > self.day or s.to in self.asleep:  # it waits there until the town wakes
+                still.append(s)
+            else:
                 loads[s.to, s.route].update(s.load)
-        self.on_the_road = [s for s in self.on_the_road if s.arrives > self.day]
+        self.on_the_road = still
         n = len(self.config.routes)
         turns = [self.config.routes[(self.day + i) % n] for i in range(n)]
-        # No house sets off for a town that nobody has been near.
-        turns = [r for r in turns if r.between[0] in self.towns and r.between[1] in self.towns]
+        awake = self._awake()
         for route in turns:
             for town_id in route.between:
-                load = dict(sorted(loads[town_id, route.id].items()))
-                if load or self._stock(town_id, route.id):
-                    self.towns[town_id]._apply(None, "wagon_in", {"house": route.id, "load": load})
+                if town_id in awake:
+                    self._unload(town_id, route.id, loads[town_id, route.id])
         for route in turns:
-            for town_id in route.between:
-                self._send(route, town_id)
+            # No house sets off for a town that sleeps, or that nobody has been near.
+            if route.between[0] in awake and route.between[1] in awake:
+                for town_id in route.between:
+                    self._send(route, town_id)
+
+    def _unload(self, town_id: str, house: str, load: Mapping[str, int]) -> None:
+        if load or self._stock(town_id, house):
+            args = {"house": house, "load": dict(sorted(load.items()))}
+            self.towns[town_id]._apply(None, "wagon_in", args)
 
     def _share_taxes(self) -> None:
         """The common fund, on its day. Payments settle at once, on paper."""
         fund = self.config.fund
         if fund is None or self.day % fund.every:
             return
-        worlds = {t: town.world for t, town in self.towns.items()}
+        worlds = {t: town.world for t, town in self._awake().items()}
         has = {t: w.ledger.balance(TOWN, Asset.COIN) for t, w in worlds.items()}
         each = sum(has.values()) / sum(len(w.npcs) for w in worlds.values())
         gap = {t: int((has[t] - each * len(w.npcs)) * fund.share) for t, w in worlds.items()}
@@ -1237,7 +1356,7 @@ class Realm:
             seen = set(self.towns)
         else:
             self.seat(player)
-            seen = {t for t, town in self.towns.items() if player in town.world.players}
+            seen = {t for t in self.towns if player in self._visitors(t)}
         seen |= self.config.towns.keys() - self.config.wild
         return seen | {r.other(t) for t in seen for r in self._routes_of(t)}
 
@@ -1247,8 +1366,16 @@ class Realm:
         return len(self.config.towns) - len(self.towns)
 
     def prices(self) -> dict[str, dict[str, float]]:
-        """What each good costs, by town."""
-        return {t: town.prices() for t, town in self.towns.items()}
+        """What each good costs, by town. Of a town that sleeps, what it cost then."""
+        return {
+            t: dict(self.asleep[t].summary["prices"]) if t in self.asleep else town.prices()
+            for t, town in self.towns.items()
+        }
+
+    def _summary(self, town_id: str) -> dict[str, Any]:
+        if (asleep := self.asleep.get(town_id)) is not None:
+            return {**copy.deepcopy(asleep.summary), "asleep_since": asleep.since}
+        return self.towns[town_id].summary()
 
     def contracts(self, status: str | None = None) -> list[tuple[str, Contract]]:
         """Every town's quests, as (town, quest). Ids start again in each town."""
@@ -1318,14 +1445,29 @@ class Realm:
             if origin not in path and question not in asked:
                 asked.add(question)
                 # Wagons load in the morning, so what they carried was settled the day before.
-                there = scarcity(self.towns[origin].world, good, before, until - 1)
-                out += self._follow(origin, there, path | {origin}, asked)
+                slept = self._slept_since(origin, until)
+                if slept is not None:
+                    text = f"Day {slept}: {self._name(origin)} came to rest, with nobody near it."
+                    out.append(Cause(None, text, road=route.id))
+                else:
+                    there = scarcity(self.towns[origin].world, good, before, until - 1)
+                    out += self._follow(origin, there, path | {origin}, asked)
             text = (
                 f"Day {until}: {self._name(origin)} sent {self._name(to)} {now:g} "
                 f"{str(good).replace('_', ' ')} a day (normal {normal:g})."
             )
             out.append(Cause(None, text, road=route.id))
         return out
+
+    def _slept_since(self, town_id: str, until: int) -> int | None:
+        """The day a town fell asleep, if it slept on one of the last few days to ``until``."""
+        spans = [s for s in self.slept if s[0] == town_id]
+        if town_id in self.asleep:
+            spans.append((town_id, self.asleep[town_id].since, self.day + 1))
+        first = until - RECENT_DAYS + 1
+        return next(
+            (since for _, since, to in reversed(spans) if since <= until and to > first), None
+        )
 
     def _held_up(
         self, shock: RouteShock, route: RouteConfig, origin: str, good: Asset, until: int
@@ -1387,9 +1529,11 @@ class Realm:
         person = self._person(player)
         trip = person.trip
         owns = {
-            t: _belongings(town, _account(player))
+            t: dict(self.asleep[t].people[player][0])
+            if t in self.asleep
+            else _belongings(town, _account(player))
             for t, town in self.towns.items()
-            if player is None or player in town.world.players
+            if player is None or player in self._visitors(t)
         }
         return {
             "town": person.here,
@@ -1407,8 +1551,7 @@ class Realm:
                 else {"player": self.player()}
             ),
             "towns": {
-                t: {"name": self.config.towns[t].name, **town.summary()}
-                for t, town in self.towns.items()
+                t: {"name": self.config.towns[t].name, **self._summary(t)} for t in self.towns
             },
             **({"unseen": self.unseen} if self.config.wilds else {}),
             "carried": [
@@ -1424,7 +1567,11 @@ class Realm:
     def state_hash(self) -> str:
         state = {
             "day": self.day,
-            "towns": {t: town.world.state_hash() for t, town in self.towns.items()},
+            "towns": {
+                t: self.asleep[t].state_hash if t in self.asleep else town.world.state_hash()
+                for t, town in self.towns.items()
+            },
+            **({"asleep": {t: a.since for t, a in self.asleep.items()}} if self.asleep else {}),
             "road": [_on_road(s) for s in self.on_the_road],
             "actions": len(self.actions),
             **self._whereabouts(),
@@ -1450,11 +1597,11 @@ class Realm:
         """Whatever left a town has arrived in another or is on the road. Each town's ledger checks
         itself every day too, so together no coin or goods appear or vanish in the realm."""
         balance: Counter[str] = Counter()
-        for town in self.towns.values():
+        for asleep in self.asleep.values():
+            balance.update(asleep.crossed)
+        for town in self._awake().values():
             town.world.ledger.check_conservation()
-            crossed = town.world.ledger.crossings()
-            balance.update({str(a): q for a, q in crossed["left"].items()})
-            balance.subtract({str(a): q for a, q in crossed["arrived"].items()})
+            balance.update(_crossed(town))
         for s in [*self.on_the_road, *(p.trip for p in self.people.values() if p.trip)]:
             balance.subtract(s.load)
         if wrong := {a: q for a, q in sorted(balance.items()) if q}:
@@ -1526,6 +1673,14 @@ def _on_road(s: Shipment) -> list[Any]:
 
 def _account(player: str | None) -> str:
     return PLAYER if player is None else players.account(player)
+
+
+def _crossed(town: Town) -> Counter[str]:
+    """Units that have left a town by road, less those that came."""
+    crossed = town.world.ledger.crossings()
+    out = Counter({str(a): q for a, q in crossed["left"].items()})
+    out.subtract({str(a): q for a, q in crossed["arrived"].items()})
+    return out
 
 
 def _belongings(town: Town, account: str) -> dict[str, int]:
