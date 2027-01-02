@@ -230,15 +230,19 @@ def test_a_player_cannot_reach_anything_the_host_does(table):
     tries |= {"check_in": {"today": "2032-01-01"}, "call_off_end": {"today": "2032-01-01"}}
     tries["announce_end"] = {"last": "2033-01-01", "why": "x", "today": "2032-01-01"}
     tries["hand_over"] = {"keeper": "ada", "why": "x", "today": "2032-01-01"}
-    tries["copy_taken"] = {"who": "ada", "today": "2032-01-01"}
     for action in ("pause_link", "close_link", "settle_link"):
         tries[action] = {"partner": "valley", "why": "x"}
     tries["open_link"] = {"partner": "valley", "goods": ["food"]}
     tries |= {"resume_link": {"partner": "valley"}, "trust_link": {"partner": "valley"}}
     tries |= {"take_stock": {}, "hear_link": {"partner": "valley", "letter": {}}}
-    assert {*tries, "job_news"} == HOST_ONLY  # which the next line tries
-    news = {"action": "job_news", "args": {"who": "ada", "ran_out": 0, "elsewhere": 0}}
-    assert table.post("ada", "/v1/actions", news)[0] in (400, 409)
+    named = {
+        "job_news": {"who": "ada", "ran_out": 0, "elsewhere": 0},
+        "copy_taken": {"who": "ada", "today": "2032-01-01"},
+    }
+    assert {*tries, *named} == HOST_ONLY
+    for action, args in named.items():
+        sent = {"action": action, "args": args}
+        assert table.post("ada", "/v1/actions", sent)[0] in (400, 409), action
     for action, args in tries.items():
         assert table.act("ada", action, **args)[0] in (400, 409), action
     ask = {"rule": "town.market_tax", "value": 0.1, "why": "To pay the guards."}
